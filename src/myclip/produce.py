@@ -327,6 +327,7 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         clips_dir / f"{stem}.src.mp4",
         cfg["video_height"],
         meta=ctx.get("meta"),
+        audio_track=int(cfg.get("audio_track", 0) or 0),
     )
     info = probe(src_part)
     if not info["width"]:
@@ -343,14 +344,21 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
             say(f"  weak sound match ({conf:.2f}); using requested times (~1s tolerance)", "warn")
 
     enhance = bool(cfg.get("speech_enhance", True))
-    samples = decode(src_part, transcribe.RATE, offset, length, enhance=enhance)
-    words, cap_lang = transcribe.transcribe(
-        cfg["caption_model"],
-        samples,
-        language=ctx["language"],
-        cfg=cfg,
-        initial_prompt=ctx.get("prompt_hint"),
-    )
+    if not info.get("has_audio", True) or (ctx.get("meta") and not ctx["meta"].get("has_audio", True)):
+        words, cap_lang = [], str(ctx.get("language") or "en")
+    else:
+        samples = decode(src_part, transcribe.RATE, offset, length, enhance=enhance)
+        req_cap_lang = cfg.get("caption_language")
+        tx_task = "translate" if (req_cap_lang == "en" and ctx["language"] not in ("en", None)) else "transcribe"
+        words, cap_lang = transcribe.transcribe(
+            cfg["caption_model"],
+            samples,
+            language=ctx["language"],
+            cfg=cfg,
+            initial_prompt=ctx.get("prompt_hint"),
+            task=tx_task,
+        )
+    raw_words_snapshot = [dict(w) for w in words]
 
     active_part = src_part
     active_offset = offset
@@ -415,7 +423,8 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         spike_times=spike_times,
     )
 
-    # Save caption JSON & clip studio config for instant web editing
+    # Save original raw transcript + editable caption JSON for Studio
+    write_json(studio_dir / "transcript_raw.json", {"words": raw_words_snapshot, "language": cap_lang})
     subs.save_captions_json(
         words,
         studio_dir / "captions.json",

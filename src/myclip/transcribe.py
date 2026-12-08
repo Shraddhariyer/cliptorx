@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .common import Problem, decode, model_path, read_json, run, say, writable_models_dir, write_json
+from .common import Problem, decode, model_path, probe, read_json, run, say, writable_models_dir, write_json
 from .security import validate_remote_url
 
 os.environ.setdefault("HF_HUB_VERBOSITY", "error")
@@ -348,11 +348,22 @@ def whisper(name: str, device: str = "cpu", compute_type: str = "int8"):
         return _models[key]
 
 
+DOMAIN_VOCABULARIES: dict[str, list[str]] = {
+    "gaming": ["clutch", "ace", "headshot", "GG", "respawn", "nerf", "buff", "stream snipe", "ranked", "lobby"],
+    "valorant": ["Valorant", "Vandal", "Phantom", "Radiant", "spike", "Radiant", "Jett", "Omen", "clutch", "ace"],
+    "gta": ["GTA", "GTA 6", "Vice City", "Lucia", "Jason", "wanted level", "heist", "RP", "Mythpat"],
+    "minecraft": ["Minecraft", "Nether", "Ender Dragon", "Creeper", "speedrun", "hardcore", "redstone"],
+    "podcast": ["episode", "guest", "podcast", "subscribe", "clip", "perspective"],
+    "hinglish": ["bhai", "yaar", "kya", "matlab", "accha", "scene", "bro", "OP", "arre"],
+}
+
+
 def build_initial_prompt(
     topic: str | None = None,
     creator: str | None = None,
     title: str | None = None,
     vocabulary: list[str] | None = None,
+    language: str | None = None,
 ) -> str | None:
     """Build a short context prompt to boost proper nouns, game terms, and creator names."""
     parts: list[str] = []
@@ -364,10 +375,16 @@ def build_initial_prompt(
         clean_title = re.sub(r"[|#\[\]()]+", " ", title).strip()
         if clean_title:
             parts.append(f"Stream: {clean_title[:90]}.")
+    merged_vocab: list[str] = []
+    low_topic = (topic or "").lower()
+    for key, terms in DOMAIN_VOCABULARIES.items():
+        if key in low_topic or (language and key == str(language).lower()):
+            merged_vocab.extend(terms)
     if vocabulary:
-        vocab = [str(v).strip() for v in vocabulary if str(v).strip()]
-        if vocab:
-            parts.append("Terms: " + ", ".join(vocab[:30]) + ".")
+        merged_vocab.extend(str(v).strip() for v in vocabulary if str(v).strip())
+    deduped = list(dict.fromkeys(v for v in merged_vocab if v))
+    if deduped:
+        parts.append("Terms: " + ", ".join(deduped[:35]) + ".")
     return " ".join(parts) if parts else None
 
 
@@ -578,6 +595,107 @@ def _whisper_language(lang: str | None) -> tuple[str | None, bool]:
     return low, False
 
 
+def _turn_signature(seg: np.ndarray, rate: int = RATE) -> np.ndarray | None:
+    """Extract an 8-D acoustic voice signature (ZCR, centroid, rolloff, 5 log-band energies)."""
+    if len(seg) < int(rate * 0.25):
+        return None
+    x = seg.astype(np.float32)
+    x = x - np.mean(x)
+    rms = float(np.sqrt(np.mean(x ** 2)))
+    if rms < 1e-4:
+        return None
+    x = x / (rms + 1e-6)
+    zcr = float(np.mean(np.abs(np.diff(np.signbit(x)))))
+    spec = np.abs(np.fft.rfft(x * np.hanning(len(x)))) + 1e-8
+    freqs = np.fft.rfftfreq(len(x), d=1.0 / rate)
+    mag_sum = float(np.sum(spec)) + 1e-8
+    centroid = float(np.sum(freqs * spec) / mag_sum) / 4000.0
+    cum = np.cumsum(spec) / mag_sum
+    rolloff = float(freqs[min(len(freqs) - 1, int(np.searchsorted(cum, 0.85)))]) / 4000.0
+    bands = [(80, 260), (260, 600), (600, 1400), (1400, 3000), (3000, 6500)]
+    band_vals = []
+    for f0, f1 in bands:
+        mask = (freqs >= f0) & (freqs < f1)
+        band_vals.append(float(np.log10(np.mean(spec[mask] ** 2) + 1e-6)) if np.any(mask) else -6.0)
+    vec = np.array([zcr * 10.0, centroid, rolloff, *band_vals], dtype=np.float32)
+    norm = float(np.linalg.norm(vec))
+    return vec / (norm + 1e-6)
+
+
+def diarize_words(
+    samples: np.ndarray,
+    words: list[dict],
+    rate: int = RATE,
+    max_speakers: int = 4,
+    pause_split: float = 0.55,
+) -> list[dict]:
+    """Assign lightweight acoustic speaker labels ('Speaker 1', 'Speaker 2', ...) to words."""
+    if not words or len(samples) < rate:
+        return words
+
+    turns: list[list[dict]] = []
+    cur: list[dict] = []
+    for w in words:
+        if cur and float(w["s"]) - float(cur[-1]["e"]) > pause_split:
+            turns.append(cur)
+            cur = [w]
+        else:
+            cur.append(w)
+    if cur:
+        turns.append(cur)
+
+    sigs: list[np.ndarray | None] = []
+    for turn in turns:
+        i0 = max(0, int(float(turn[0]["s"]) * rate))
+        i1 = min(len(samples), int(float(turn[-1]["e"]) * rate))
+        sigs.append(_turn_signature(samples[i0:i1], rate=rate))
+
+    valid_sigs = [s for s in sigs if s is not None]
+    if not valid_sigs:
+        for w in words:
+            w["spk"] = "Speaker 1"
+        return words
+
+    centroids: list[np.ndarray] = [valid_sigs[0]]
+    turn_labels: list[int] = []
+    # Cosine similarity threshold separating distinct voices without over-splitting one voice
+    sim_threshold = 0.965
+    for sig in sigs:
+        if sig is None:
+            turn_labels.append(turn_labels[-1] if turn_labels else 1)
+            continue
+        sims = [float(np.dot(sig, c)) for c in centroids]
+        best_idx = int(np.argmax(sims))
+        if sims[best_idx] >= sim_threshold or len(centroids) >= max_speakers:
+            # Update running centroid gently
+            c = centroids[best_idx] * 0.8 + sig * 0.2
+            centroids[best_idx] = c / (float(np.linalg.norm(c)) + 1e-6)
+            turn_labels.append(best_idx + 1)
+        else:
+            centroids.append(sig)
+            turn_labels.append(len(centroids))
+
+    for turn, spk_num in zip(turns, turn_labels):
+        label = f"Speaker {spk_num}"
+        for w in turn:
+            w["spk"] = label
+    return words
+
+
+def attach_translations(words: list[dict], tr_segments: list[dict]) -> list[dict]:
+    """Attach segment-level English translations (`tr`) onto overlapping primary words."""
+    if not words or not tr_segments:
+        return words
+    for seg in tr_segments:
+        ss, se, stxt = float(seg["s"]), float(seg["e"]), str(seg["text"]).strip()
+        if not stxt:
+            continue
+        matched = [w for w in words if float(w["e"]) > ss and float(w["s"]) < se]
+        if matched:
+            matched[0]["tr"] = stxt
+    return words
+
+
 def transcribe(
     model_name: str,
     samples: np.ndarray,
@@ -585,12 +703,13 @@ def transcribe(
     offset: float = 0.0,
     cfg: dict | None = None,
     initial_prompt: str | None = None,
+    task: str = "transcribe",
 ) -> tuple[list[dict], str]:
-    """Transcribe audio samples -> (word list [{s, e, w, p}], detected_language)."""
+    """Transcribe (or translate) audio samples -> (word list [{s, e, w, p, low_conf, ...}], detected_language)."""
     cfg = cfg or {}
     device, compute_type = resolve_runtime(cfg)
     w_lang, auto_romanize = _whisper_language(language)
-    romanize = bool(cfg.get("romanize")) or auto_romanize
+    romanize = (bool(cfg.get("romanize")) or auto_romanize) and task == "transcribe"
     hallucination_filter = cfg.get("hallucination_filter", True)
 
     np.seterr(all="ignore")
@@ -598,6 +717,7 @@ def transcribe(
     segments, info = model.transcribe(
         samples,
         language=w_lang,
+        task=task,
         word_timestamps=True,
         vad_filter=True,
         vad_parameters={"min_silence_duration_ms": 350, "speech_pad_ms": 180},
@@ -608,11 +728,15 @@ def transcribe(
     )
 
     raw_words: list[dict] = []
+    tr_segments: list[dict] = []
     for seg in segments:
         no_speech = getattr(seg, "no_speech_prob", 0.0) or 0.0
         avg_logprob = getattr(seg, "avg_logprob", 0.0) or 0.0
         if hallucination_filter and no_speech > 0.78 and avg_logprob < -1.05:
             continue
+        seg_text = str(getattr(seg, "text", "") or "").strip()
+        if task == "translate" and seg_text:
+            tr_segments.append({"s": float(seg.start) + offset, "e": float(seg.end) + offset, "text": seg_text})
         seg_raw: list[dict] = []
         for w in seg.words or []:
             raw_txt = w.word
@@ -633,11 +757,34 @@ def transcribe(
         raw_words.extend(seg_merged)
 
     words = clean_words(raw_words, hallucination_filter=hallucination_filter)
+    for w in words:
+        if float(w.get("p", 1.0)) < 0.62:
+            w["low_conf"] = True
     if romanize:
         for w in words:
             w["w"] = devanagari_to_hinglish(w["w"])
     words = apply_glossary(words, cfg.get("glossary"))
     words = clean_words(words, hallucination_filter=False)
+    if cfg.get("diarize") and task == "transcribe" and offset == 0.0:
+        words = diarize_words(samples, words)
+    if cfg.get("dual_language") and task == "transcribe" and (getattr(info, "language", None) or w_lang) != "en":
+        # Run paired English translation pass for dual-language captions
+        _, _ = tr_segments, None
+        tr_segs = []
+        t_segs, _ = model.transcribe(
+            samples,
+            language=w_lang,
+            task="translate",
+            vad_filter=True,
+            beam_size=2,
+            condition_on_previous_text=True,
+        )
+        for ts in t_segs:
+            txt = str(getattr(ts, "text", "") or "").strip()
+            if txt:
+                tr_segs.append({"s": float(ts.start) + offset, "e": float(ts.end) + offset, "text": txt})
+        attach_translations(words, tr_segs)
+
     detected = getattr(info, "language", None) or (w_lang or "en")
     return words, detected
 
@@ -714,6 +861,11 @@ def scan(
     prompt_hint: str | None = None,
 ) -> dict:
     """Scan [lo, hi) in cached blocks for words, resolved language, and per-second volume."""
+    if not probe(audio_path).get("has_audio", True):
+        secs = max(1, int(np.ceil(total)))
+        curve = np.full(secs, -60.0, dtype=np.float32)
+        return {"words": [], "language": cfg.get("language") or "en", "volume": curve, "silent": True}
+
     size = cfg["block_minutes"] * 60
     folder = work / "blocks"
     folder.mkdir(exist_ok=True)
@@ -721,6 +873,7 @@ def scan(
     language = cfg.get("language")
     scan_lang_arg = None if (not language or str(language).lower() == "auto") else language
     enhance = bool(cfg.get("speech_enhance", True))
+    audio_track = int(cfg.get("audio_track", 0) or 0)
     words: list[dict] = []
     volume: dict[int, float] = {}
     lang_votes: Counter[str] = Counter()
@@ -745,9 +898,11 @@ def scan(
             or block.get("model") != cfg["scan_model"]
             or block.get("lang_req") != (scan_lang_arg or "auto")
         ):
-            raw_samples = decode(audio_path, RATE, start, length, enhance=False)
+            raw_samples = decode(audio_path, RATE, start, length, enhance=False, audio_track=audio_track)
             tx_samples = (
-                decode(audio_path, RATE, start, length, enhance=True) if enhance else raw_samples
+                decode(audio_path, RATE, start, length, enhance=True, audio_track=audio_track)
+                if enhance
+                else raw_samples
             )
             got, lang = transcribe(
                 cfg["scan_model"],
@@ -791,9 +946,6 @@ def scan(
         for i, db in enumerate(block["volume"]):
             volume[start + i] = db
 
-    if not words:
-        raise Problem("no speech was found in this part of the stream")
-
     resolved_language = scan_lang_arg or (lang_votes.most_common(1)[0][0] if lang_votes else "en")
     secs = int(np.ceil(total))
     typical = float(np.median(list(volume.values()))) if volume else -40.0
@@ -801,7 +953,7 @@ def scan(
     for t, db in volume.items():
         if t < secs:
             curve[t] = db
-    return {"words": words, "language": resolved_language, "volume": curve}
+    return {"words": words, "language": resolved_language, "volume": curve, "silent": not bool(words)}
 
 
 def spikes(curve: np.ndarray, window: int = 180) -> np.ndarray:

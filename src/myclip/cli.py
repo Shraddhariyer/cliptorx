@@ -110,7 +110,11 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--cam", help="facecam box as fractions x,y,w,h (e.g. 0.72,0.0,0.28,0.3)")
     c.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS) + ["cinematic"], help="caption preset")
     c.add_argument("--title-style", choices=list(config.TITLE_STYLES), help="title bar style")
-    c.add_argument("--language", help='speech language ("auto", "hinglish", "en", "hi", ...)')
+    c.add_argument("--language", help='speech language ("auto", "hinglish", "en", "hi", "mr", "ta", "te", "bn", ...)')
+    c.add_argument("--audio-track", type=int, default=None, help="audio stream index for multi-track OBS recordings")
+    c.add_argument("--diarize", action="store_true", default=None, help="detect and label multiple speakers")
+    c.add_argument("--dual-subs", dest="dual_language", action="store_true", default=None, help="show primary + English translation subtitles")
+    c.add_argument("--speaker-colors", action="store_true", default=None, help="color captions per detected speaker")
     c.add_argument("--scan-model", help="Whisper model for scanning (tiny/base/small/...)")
     c.add_argument("--caption-model", help="Whisper model for clip captions (base/small/medium/large-v3-turbo)")
     c.add_argument("--min", dest="min_len", type=int, help="minimum clip length (seconds)")
@@ -587,6 +591,10 @@ def main(argv: list[str] | None = None) -> int:
                     "min_len": getattr(opts, "min_len", None),
                     "max_len": getattr(opts, "max_len", None),
                     "language": getattr(opts, "language", None),
+                    "audio_track": getattr(opts, "audio_track", None),
+                    "diarize": getattr(opts, "diarize", None),
+                    "dual_language": getattr(opts, "dual_language", None),
+                    "speaker_colors": getattr(opts, "speaker_colors", None),
                     "punch_zoom": getattr(opts, "punch_zoom", None),
                     "jump_cuts": getattr(opts, "jump_cuts", None),
                     "watermark": getattr(opts, "watermark", None),
@@ -624,6 +632,7 @@ def main(argv: list[str] | None = None) -> int:
             urls += [s["url"] for s in found]
         if not urls:
             raise Problem("provide stream URL(s), local video path(s), or --find --topic \"...\"")
+        urls = media.expand_inputs(urls)
 
         if any(not media.is_local_source(u) for u in urls):
             need("yt-dlp", "Run `myclip setup` first.")

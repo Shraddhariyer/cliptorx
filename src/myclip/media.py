@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import time
@@ -53,6 +54,65 @@ def resolve_local_path(source: str | Path) -> Path:
     return p
 
 
+def source_fingerprint(source: str) -> str:
+    """Compute stable fingerprint for deduplicating local media files or remote URLs."""
+    if is_local_source(source):
+        p = resolve_local_path(source)
+        st = p.stat()
+        h = hashlib.sha256()
+        h.update(str(st.st_size).encode())
+        with open(p, "rb") as fh:
+            h.update(fh.read(65536))
+            if st.st_size > 65536:
+                fh.seek(max(0, st.st_size - 65536))
+                h.update(fh.read(65536))
+        return f"file:{h.hexdigest()[:16]}"
+    return f"url:{hashlib.sha256(source.strip().encode()).hexdigest()[:16]}"
+
+
+def expand_inputs(sources: list[str]) -> list[str]:
+    """Expand directories into sorted media files and deduplicate by source fingerprint."""
+    expanded: list[str] = []
+    for raw in sources:
+        s = str(raw or "").strip()
+        if not s:
+            continue
+        if s.startswith(("http://", "https://")):
+            expanded.append(s)
+            continue
+        p = Path(s).expanduser()
+        if p.is_dir():
+            files = sorted(
+                (f for f in p.rglob("*") if f.is_file() and f.suffix.lower() in LOCAL_EXTENSIONS),
+                key=lambda f: str(f).lower(),
+            )
+            if not files:
+                raise Problem(f"no supported video/audio files found in directory: {p}")
+            expanded.extend(str(f.resolve()) for f in files)
+        else:
+            expanded.append(s)
+
+    unique: list[str] = []
+    seen_fps: set[str] = set()
+    for item in expanded:
+        try:
+            fp = source_fingerprint(item)
+        except Problem:
+            fp = item
+        if fp not in seen_fps:
+            seen_fps.add(fp)
+            unique.append(item)
+    return unique
+
+
+def validate_media_integrity(path: Path) -> dict:
+    """Confirm media file has valid playable streams and non-zero duration."""
+    info = probe(path)
+    if info["duration"] <= 0.1 or (not info["has_video"] and not info["has_audio"]):
+        raise Problem(f"corrupted or empty media file: {path.name}")
+    return info
+
+
 def ytdlp_args(url: str, cookies: str | None = None) -> list[str]:
     """Options needed by yt-dlp calls for this URL."""
     args = ["--no-playlist", "--no-warnings"]
@@ -94,9 +154,9 @@ def metadata(source: str, args: list[str], work: Path, refresh: bool = False) ->
     """Fetch metadata for either a local file or a remote stream URL."""
     if is_local_source(source):
         local = resolve_local_path(source)
-        info = probe(local)
-        if not info["has_audio"]:
-            raise Problem(f"local media '{local.name}' has no audio track to transcribe")
+        info = validate_media_integrity(local)
+        if not info["has_audio"] and not info["has_video"]:
+            raise Problem(f"local media '{local.name}' has no valid streams")
         title = local.stem.replace("_", " ").replace("-", " ").strip() or local.name
         meta = {
             "id": local.stem,
@@ -105,6 +165,10 @@ def metadata(source: str, args: list[str], work: Path, refresh: bool = False) ->
             "uploader": "Local",
             "name": local.parent.name or "Local",
             "duration": info["duration"],
+            "has_video": info["has_video"],
+            "has_audio": info["has_audio"],
+            "audio_tracks": info["audio_tracks"],
+            "fingerprint": source_fingerprint(str(local)),
             "view_count": 0,
             "live_status": "not_live",
             "is_live": False,
@@ -131,6 +195,7 @@ def metadata(source: str, args: list[str], work: Path, refresh: bool = False) ->
     meta = {k: full.get(k) for k in META_KEYS}
     meta["name"] = meta.get("channel") or meta.get("uploader") or "creator"
     meta["is_local"] = False
+    meta["fingerprint"] = source_fingerprint(safe_url)
     meta["_at"] = time.time()
     write_json(cached, meta)
     return meta
@@ -194,6 +259,7 @@ def video_slice(
     dest: Path,
     max_height: int,
     meta: dict | None = None,
+    audio_track: int = 0,
 ) -> Path:
     """Slice [start, end] seconds of video into `dest` (.mp4)."""
     if dest.exists() and dest.stat().st_size > 20_000:
@@ -210,7 +276,6 @@ def video_slice(
         info = probe(local)
         if not info["has_video"]:
             raise Problem(f"local file '{local.name}' has no video stream (audio-only files cannot be clipped yet)")
-        # Frame-accurate re-encode slice so timestamps start cleanly at 0.0
         scale_filter = (
             f"scale=-2:'min({max_height},ih)'" if info["height"] > max_height else "null"
         )
@@ -221,12 +286,23 @@ def video_slice(
             cmd += ["-i", local, "-ss", f"{s:.3f}"]
         else:
             cmd += ["-i", local]
-        cmd += ["-t", f"{dur:.3f}"]
+        cmd += ["-t", f"{dur:.3f}", "-map", "0:v:0"]
+        if info["has_audio"]:
+            idx = max(0, min(int(audio_track), max(0, len(info.get("audio_tracks", [])) - 1)))
+            cmd += ["-map", f"0:a:{idx}"]
+        else:
+            # Synthesize silent audio stream for silent video clips so downstream mux/loudnorm works cleanly
+            cmd = [
+                "ffmpeg", "-y", "-v", "error", "-nostdin",
+                *(["-ss", f"{s - 2.0:.3f}", "-i", local, "-ss", "2.000"] if s > 4.0 else (["-i", local, "-ss", f"{s:.3f}"] if s > 0.0 else ["-i", local])),
+                "-f", "lavfi", "-i", f"anullsrc=channel_layout=stereo:sample_rate=48000:d={dur:.3f}",
+                "-t", f"{dur:.3f}", "-map", "0:v:0", "-map", "1:a:0",
+            ]
         if scale_filter != "null":
             cmd += ["-vf", scale_filter]
         cmd += [
             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", dest,
+            "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", dest,
         ]
         run(cmd, timeout=600)
         if not dest.exists():

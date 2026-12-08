@@ -143,11 +143,12 @@ def _preset_style(preset: str, cfg: dict) -> dict:
     back_color = "&H80000000"
     cap_y = float(cfg["cap_y"])
 
-    if preset == "minimal":
+    if preset == "minimal" or preset == "cinematic":
         upper = False
-        size = max(44, int(size * 0.72))
+        size = max(42, int(size * (0.68 if preset == "cinematic" else 0.72)))
         outline = max(2, outline // 2)
-        shadow = 2
+        shadow = 2 if preset == "minimal" else 3
+        spacing = 2 if preset == "cinematic" else 1
         bold = 0
         back_color = "&H66000000"
         cap_y = max(cap_y, 0.76)
@@ -205,6 +206,17 @@ def _non_overlapping_events(raw_events: list[dict]) -> list[dict]:
     return clean
 
 
+SPEAKER_PALETTE = ("FFD400", "00E5FF", "FF6B9D", "7CFF6B")
+
+
+def _speaker_colour(spk: str | None, fallback_ass: str) -> str:
+    if not spk:
+        return fallback_ass
+    digits = "".join(c for c in str(spk) if c.isdigit())
+    idx = (int(digits) - 1) if digits else 0
+    return _colour(SPEAKER_PALETTE[idx % len(SPEAKER_PALETTE)])
+
+
 def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | None:
     """Render word list to `.ass` at `path` (or return None if cap_preset == 'none')."""
     preset = str(cfg.get("cap_preset") or "hormozi").lower()
@@ -216,6 +228,9 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
     active = _colour(cfg["cap_active"])
     secondary = _colour(cfg.get("cap_secondary", "00E5FF"))
     box_col = _colour(cfg.get("cap_box_color", "111111"), "38")
+    kw_set = {str(k).strip().lower() for k in (cfg.get("highlight_keywords") or []) if str(k).strip()}
+    use_spk_colors = bool(cfg.get("speaker_colors"))
+    use_dual = bool(cfg.get("dual_language"))
 
     font_name = font_family_for_ass(cfg.get("cap_font"))
     font_path = font_file("bold")
@@ -246,6 +261,8 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
             "s": max(0.0, float(w["s"])),
             "e": min(length, max(float(w["s"]) + 0.04, float(w["e"]))),
             "w": _clean_word(w["w"]),
+            "spk": w.get("spk"),
+            "tr": w.get("tr"),
         }
         for w in words
         if float(w["e"]) > 0 and float(w["s"]) < length and _clean_word(w["w"])
@@ -259,6 +276,7 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
             texts = [t.upper() for t in texts]
         wrapped = _wrap_indices(texts, max_line_px, st["size"], font_path)
         hard_stop = groups[gi + 1][0]["s"] if gi + 1 < len(groups) else length
+        tr_text = next((_clean_word(w["tr"]) for w in group if w.get("tr")), None) if use_dual else None
 
         for wi, w in enumerate(group):
             start = max(0.0, w["s"])
@@ -270,11 +288,12 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
                 end = w["e"] + 0.35
             end = min(max(end, start + 0.05), length)
 
-            active_col = (
-                secondary
-                if (preset == "mrbeast" and (gi + wi) % 2 == 1)
-                else active
-            )
+            if use_spk_colors and w.get("spk"):
+                active_col = _speaker_colour(w["spk"], active)
+            elif preset == "mrbeast" and (gi + wi) % 2 == 1:
+                active_col = secondary
+            else:
+                active_col = active
             raw_events.append({
                 "start": start,
                 "end": end,
@@ -282,6 +301,7 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
                 "wrapped": wrapped,
                 "wi": wi,
                 "active_col": active_col,
+                "tr_text": tr_text,
             })
 
     events = _non_overlapping_events(raw_events)
@@ -299,6 +319,7 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
             measured_widths.append(_measure_px(" ".join(texts[j] for j in line_idxs), st["size"], font_path))
             for j in line_idxs:
                 t = texts[j]
+                is_kw = t.lower().strip(".,!?") in kw_set
                 if j == wi:
                     if preset == "hormozi":
                         parts.append(
@@ -310,17 +331,22 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
                             f"{{\\c{acol}&\\fscx120\\fscy120\\t(0,90,\\fscx109\\fscy109)}}"
                             f"{t}{{\\c{fill}&\\fscx100\\fscy100}}"
                         )
-                    elif preset == "minimal":
+                    elif preset in ("minimal", "cinematic"):
                         parts.append(f"{{\\c{acol}&}}{t}{{\\c{fill}&}}")
                     elif preset == "pill":
                         parts.append(f"{{\\c{acol}&\\fscx106\\fscy106}}{t}{{\\c{fill}&\\fscx100\\fscy100}}")
                     else:  # karaoke
                         parts.append(f"{{\\c{acol}&\\fscx110\\fscy110}}{t}{{\\c{fill}&\\fscx100\\fscy100}}")
+                elif is_kw:
+                    parts.append(f"{{\\c{secondary}&}}{t}{{\\c{fill}&}}")
                 else:
                     parts.append(t)
             line_strs.append(" ".join(parts))
 
         body = "\\N".join(line_strs)
+        if ev.get("tr_text"):
+            sub_sz = max(28, int(st["size"] * 0.56))
+            body += f"\\N{{\\fs{sub_sz}\\c&H00DDDDDD&}}{ev['tr_text']}{{\\fs{st['size']}\\c{fill}&}}"
         if preset == "pill":
             pad_x = int(st["size"] * 0.65)
             pad_y = int(st["size"] * 0.34)

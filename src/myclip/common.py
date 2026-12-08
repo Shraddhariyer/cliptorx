@@ -213,8 +213,9 @@ def decode(
     start: float | None = None,
     length: float | None = None,
     enhance: bool = False,
+    audio_track: int = 0,
 ) -> np.ndarray:
-    """Decode audio to mono float32 samples with two-stage sample-accurate seeking."""
+    """Decode audio stream `audio_track` to mono float32 samples with two-stage seeking."""
     cmd: list[str] = ["ffmpeg", "-nostdin", "-v", "error"]
     start_val = max(0.0, float(start)) if start else 0.0
     if start_val > 4.0:
@@ -232,8 +233,13 @@ def decode(
     if enhance:
         cmd += ["-af", "highpass=f=85,lowpass=f=7800,dynaudnorm=f=150:g=13:p=0.9:m=10"]
 
-    cmd += ["-map", "0:a:0", "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"]
+    track_idx = max(0, int(audio_track))
+    cmd += ["-map", f"0:a:{track_idx}", "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"]
     proc = subprocess.run(cmd, capture_output=True)
+    if proc.returncode != 0 and track_idx > 0:
+        # Fallback cleanly to default primary audio stream if requested track index is absent
+        cmd_fb = [("-map" if x == "-map" else ("0:a:0" if x == f"0:a:{track_idx}" else x)) for x in cmd]
+        proc = subprocess.run(cmd_fb, capture_output=True)
     if proc.returncode != 0:
         raise Problem(
             "ffmpeg could not read the audio: "
@@ -250,7 +256,8 @@ def probe(path: str | Path) -> dict:
     data = json.loads(out or "{}")
     streams = data.get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video"), None)
-    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    audios = [s for s in streams if s.get("codec_type") == "audio"]
+    audio = audios[0] if audios else None
     fps = 30.0
     if video:
         num, _, den = (video.get("avg_frame_rate") or "30/1").partition("/")
@@ -258,6 +265,17 @@ def probe(path: str | Path) -> dict:
             fps = float(num) / float(den or 1) or 30.0
         except (ValueError, ZeroDivisionError):
             fps = 30.0
+    audio_tracks = [
+        {
+            "track": idx,
+            "codec": s.get("codec_name"),
+            "channels": int(s.get("channels") or 0),
+            "sample_rate": int(s.get("sample_rate") or 0),
+            "language": (s.get("tags") or {}).get("language"),
+            "title": (s.get("tags") or {}).get("title"),
+        }
+        for idx, s in enumerate(audios)
+    ]
     return {
         "width": int(video["width"]) if video else 0,
         "height": int(video["height"]) if video else 0,
@@ -265,6 +283,7 @@ def probe(path: str | Path) -> dict:
         "duration": float(data.get("format", {}).get("duration") or 0),
         "has_video": video is not None,
         "has_audio": audio is not None,
+        "audio_tracks": audio_tracks,
         "video_start": float(video.get("start_time") or 0) if video else 0.0,
         "audio_start": float(audio.get("start_time") or 0) if audio else 0.0,
     }

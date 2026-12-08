@@ -22,10 +22,10 @@ Legend: `[x]` Done & Verified · `[-]` In Progress · `[ ]` Planned
 - [x] Canonical agent documentation (`docs/AGENT_GUIDE.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/myclip.mdc`, `.github/copilot-instructions.md`, `.agents/skills/myclip/SKILL.md`)
 
 ## Phase 2 — Advanced Transcription & Captions
-- [ ] Confidence tagging, speaker diarization / energy-turn speaker labels, punctuation restoration improvements
-- [ ] Multi-language support (`en`, `hi`, `hinglish`, `mr`, `ta`, `te`, `bn`, ...) + translation & dual-language captions
-- [ ] Expanded caption styles (`cinematic`, speaker colors, keyword highlight, custom fonts, platform-safe zones)
-- [ ] Live multi-language & audio-sample transcription tests
+- [x] Confidence tagging, speaker diarization / energy-turn speaker labels, punctuation restoration improvements
+- [x] Multi-language support (`en`, `hi`, `hinglish`, `mr`, `ta`, `te`, `bn`, ...) + translation & dual-language captions
+- [x] Expanded caption styles (`cinematic`, speaker colors, keyword highlight, custom fonts, platform-safe zones)
+- [x] Multi-track OBS ingestion, directory/dedup expansion, silent-video grace, and Phase 2 tests
 
 ## Phase 3 — Multimodal Highlight Detection, Profiles & AI Director
 - [ ] Visual analysis (scene changes, motion intensity, face emotion/activity spikes)

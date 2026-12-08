@@ -14,7 +14,7 @@ ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
     "16:9": (1920, 1080),
 }
 
-CAPTION_PRESETS = ("hormozi", "karaoke", "pill", "minimal", "mrbeast", "none")
+CAPTION_PRESETS = ("hormozi", "karaoke", "pill", "minimal", "mrbeast", "cinematic", "none")
 TITLE_STYLES = ("pill", "dark", "accent", "none")
 LAYOUT_MODES = ("auto", "stack", "crop", "duo", "blur")
 WATERMARK_POSITIONS = ("bottom-right", "bottom-left", "top-right", "top-left")
@@ -30,8 +30,12 @@ DEFAULTS: dict[str, Any] = {
     "caption_model": "small",        # Whisper model for final clip captions (small/medium/large-v3-turbo)
     "device": "auto",                # auto | cpu | cuda
     "compute_type": "auto",          # auto | int8 | float16 | int8_float16
-    "language": "auto",              # auto | hinglish | en | hi | es | ...
+    "language": "auto",              # auto | hinglish | en | hi | mr | ta | te | bn | es | ...
+    "caption_language": None,        # optional override/translation target (e.g. "en")
     "romanize": False,               # transliterate Devanagari to Roman script (auto-True for hinglish)
+    "dual_language": False,          # show primary + translated English caption line together
+    "diarize": False,                # label acoustic speaker turns (Speaker 1, Speaker 2, ...)
+    "audio_track": 0,                # audio stream index for multi-track OBS recordings
     "speech_enhance": True,          # gentle speech bandpass + dynamic norm before Whisper
     "hallucination_filter": True,    # remove Whisper silence hallucinations & n-gram loops
     "vocabulary": [],                # extra names/terms passed in Whisper initial_prompt
@@ -92,6 +96,8 @@ DEFAULTS: dict[str, Any] = {
     "cap_outline": 7,
     "cap_upper": True,
     "cap_y": 0.70,                   # vertical anchor (0 top, 1 bottom)
+    "speaker_colors": False,         # color active captions by speaker label when diarized
+    "highlight_keywords": [],        # words emphasized in accent color regardless of active word
     "export_srt": True,
     "export_vtt": False,
 
