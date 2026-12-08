@@ -47,7 +47,7 @@ Legend: `[x]` Done & Verified · `[-]` In Progress · `[ ]` Planned
 - [x] Timeline/clip boundary adjustment (non-destructive `src.orig.mp4` trim + reset), undo/redo caption history, brand kit CRUD manager, QA report viewer, batch re-render, and job cancellation (`web/app.py`, `web/templates/index.html`; verified `63 passed, 1 skipped`)
 
 ## Phase 7 — Optional Live Stream Clipping
-- [ ] Rolling capture buffer, OBS WebSocket/directory watcher, incremental transcription, hotkey/real-time triggers
+- [x] Rolling FFmpeg capture ring buffer, OBS directory watcher, audio spike & hotkey/trigger-file capture, incremental transcription & instant clip rendering (`live.py`, `cli.py` `myclip live`, `tests/test_phase7_live.py`; `ruff` clean, `2 passed`)
 
 ## Phase 8 — Public Distribution & Static Website
 - [ ] Static creator-aesthetic website (`website/`)

@@ -18,6 +18,7 @@ from . import (
     discover,
     hardware,
     highlights,
+    live,
     media,
     pipeline,
     produce,
@@ -215,6 +216,17 @@ def parser() -> argparse.ArgumentParser:
 
     doc = sub.add_parser("doctor", help="check installed tools, hardware, GPU/encoders, models, and backends")
     _output_flags(doc)
+
+    lv = sub.add_parser("live", help="optional rolling-buffer live stream or OBS folder clipper")
+    lv.add_argument("--source", help="live URL, RTMP/HLS stream, or test video feed")
+    lv.add_argument("--watch-dir", help="OBS recording / replay folder to watch")
+    lv.add_argument("--trigger-file", help="path to hotkey/StreamDeck trigger file (touch to clip)")
+    lv.add_argument("--out", help="output folder for live clips (default: ~/MyClip/live)")
+    lv.add_argument("--pre", type=float, default=30.0, help="seconds of rolling history to include per clip")
+    lv.add_argument("--segment-sec", type=int, default=5, help="rolling buffer segment length in seconds")
+    lv.add_argument("--auto-spike", action="store_true", help="auto-trigger instant clips on reaction audio spikes")
+    lv.add_argument("--iterations", type=int, default=None, help="optional max poll cycles before stopping")
+    _output_flags(lv)
 
     su = sub.add_parser("setup", help="install dependencies and download speech/face models")
     su.add_argument("--current-env", action="store_true", help="install into current Python environment")
@@ -444,6 +456,30 @@ def main(argv: list[str] | None = None) -> int:
                 _emit_json({"ok": True, "resumed": True, **res, "outdir": str(res["outdir"])}, True)
             else:
                 say(f"resumed {res['job_id']} -> {res['outdir']}", "good")
+            return 0
+        if opts.command == "live":
+            need("ffmpeg", "Install ffmpeg.")
+            if not opts.source and not opts.watch_dir:
+                raise Problem("provide --source or --watch-dir for `myclip live`")
+            cfg_live = config.load(data_dir=DATA_DIR)
+            outdir = Path(opts.out).expanduser() if opts.out else live.live_default_outdir(DATA_DIR)
+            trigger_p = Path(opts.trigger_file).expanduser() if opts.trigger_file else (outdir / "CLIP_NOW.txt")
+            watch_p = Path(opts.watch_dir).expanduser() if opts.watch_dir else None
+            clips_made = live.run_live_watcher(
+                outdir=outdir,
+                cfg=cfg_live,
+                source=opts.source,
+                watch_dir=watch_p,
+                trigger_file=trigger_p,
+                pre_sec=opts.pre,
+                segment_sec=opts.segment_sec,
+                auto_spike=bool(opts.auto_spike),
+                max_iterations=opts.iterations,
+            )
+            if json_out:
+                _emit_json({"ok": True, "outdir": str(outdir), "clips": clips_made}, True)
+            else:
+                say(f"live session ended: {len(clips_made)} clip(s) saved in {outdir}", "good")
             return 0
         if opts.command == "brand":
             bdir = branding.brand_kits_dir(data_dir=DATA_DIR)
