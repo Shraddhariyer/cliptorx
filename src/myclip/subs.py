@@ -9,7 +9,6 @@ Fixes common ASS subtitle issues:
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from .common import font_family_for_ass, font_file, write_json

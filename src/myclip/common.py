@@ -22,6 +22,9 @@ IS_MAC = sys.platform == "darwin"
 
 
 def _add_winget_to_path() -> None:
+    venv_bin = str(Path(sys.executable).resolve().parent)
+    if venv_bin not in os.environ.get("PATH", ""):
+        os.environ["PATH"] = venv_bin + os.pathsep + os.environ.get("PATH", "")
     if IS_WIN:
         winget_links = Path.home() / "AppData/Local/Microsoft/WinGet/Links"
         if winget_links.exists() and str(winget_links) not in os.environ.get("PATH", ""):
@@ -33,7 +36,7 @@ _add_winget_to_path()
 DATA_DIR = Path(os.environ.get("MYCLIP_HOME", Path.home() / "MyClip"))
 CACHE_DIR = DATA_DIR / ".cache"
 ENV_DIR = Path.home() / ".myclip"
-MODELS_DIR = ENV_DIR / "models"
+MODELS_DIR = Path(os.environ["MYCLIP_MODELS_DIR"]) if os.environ.get("MYCLIP_MODELS_DIR") else (ENV_DIR / "models")
 LEGACY_MODELS_DIR = Path.home() / ".streamclips" / "models"
 
 _print_lock = threading.Lock()
@@ -140,15 +143,45 @@ def _is_readable_file(path: Path) -> bool:
         return False
 
 
+def writable_models_dir(subdir: str = "") -> Path:
+    """Return a writable models directory, falling back to DATA_DIR/models in read-only home sandboxes."""
+    candidates = [MODELS_DIR, DATA_DIR / "models"]
+    for base in candidates:
+        target = base / subdir if subdir else base
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            probe_file = target / ".write_test"
+            probe_file.write_text("ok", encoding="utf-8")
+            probe_file.unlink(missing_ok=True)
+            return target
+        except OSError:
+            continue
+    return (DATA_DIR / "models" / subdir) if subdir else (DATA_DIR / "models")
+
+
+def _is_readable_dir(path: Path) -> bool:
+    try:
+        if not path.is_dir():
+            return False
+        for child in path.rglob("*"):
+            if child.is_file():
+                with open(child, "rb") as fh:
+                    fh.read(16)
+                return True
+        # Empty readable dir: verify listable & writable
+        list(path.iterdir())
+        return True
+    except OSError:
+        return False
+
+
 def model_path(relative: str) -> Path:
-    """Return preferred readable model path in ~/.myclip/models, reusing ~/.streamclips/models if readable."""
-    primary = MODELS_DIR / relative
-    if _is_readable_file(primary) or primary.exists():
-        return primary
-    legacy = LEGACY_MODELS_DIR / relative
-    if _is_readable_file(legacy):
-        return legacy
-    return primary
+    """Return preferred readable model path across MYCLIP_MODELS_DIR, DATA_DIR/models, or legacy cache."""
+    for base in (MODELS_DIR, DATA_DIR / "models", LEGACY_MODELS_DIR):
+        cand = base / relative
+        if _is_readable_file(cand) or _is_readable_dir(cand):
+            return cand
+    return writable_models_dir() / relative
 
 
 def decode(

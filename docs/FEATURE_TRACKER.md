@@ -1,0 +1,55 @@
+# myclip Feature & Phase Tracker
+
+Legend: `[x]` Done & Verified · `[-]` In Progress · `[ ]` Planned
+
+## Phase 0 — Existing Foundation Audit & Verification Gaps
+- [x] Inspect complete repository (`src/myclip`, `tests`, `.github`, `.agents`, docs)
+- [x] Fix case-insensitive `.gitignore` bug (`MyClip/` excluding `src/myclip/`)
+- [x] Initialize Git repository & branch `feature/agent-first-myclip`
+- [x] Verify Python `3.14.4` isolated `.venv` + `faster-whisper`, `ctranslate2`, `onnxruntime`, `av`, `yt-dlp`, `fastapi`, `uvicorn`, `pyyaml`
+- [x] Fix unactivated `.venv` binary `PATH` lookup (`yt-dlp` in `doctor`) & lint issues
+- [x] Verify real Faster-Whisper inference on spoken audio (`tests/fixtures/speech_en.wav`)
+- [x] Verify real `yt-dlp` YouTube discovery call
+- [x] Add `MYCLIP_MODELS_DIR` / writable fallback in `common.py`
+- [x] Harden SSRF, CLI `--` injection, upload limits, CSRF origin checks (`security.py`, `web/app.py`, `media.py`, `discover.py`)
+- [x] Add `tests/test_security.py` and `tests/test_whisper_live.py` + run full verification & commit Phase 0
+
+## Phase 1 — Agent-First Foundation
+- [ ] Hardware detector module (`hardware.py`: CPU, RAM, VRAM, GPU, FFmpeg encoders including `h264_qsv`/`h264_mf`/`h264_nvenc`/`h264_videotoolbox`/`h264_amf`, storage)
+- [ ] Versioned Pydantic `JobSpec` (`schema.py`: JSON/YAML load/validate, natural-language-to-JobSpec planner)
+- [ ] Machine-readable CLI (`--json` output, structured progress events, `analyze`, `run`, `render`, `validate`, `resume`, `status`, `brand` commands)
+- [ ] Cross-platform installers (`install.ps1`, `install.sh`) + `myclip setup` / `myclip doctor` upgrades
+- [ ] Canonical agent documentation (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/myclip.mdc`, `.github/copilot-instructions.md`, `.agents/skills/myclip/SKILL.md`)
+
+## Phase 2 — Advanced Transcription & Captions
+- [ ] Confidence tagging, speaker diarization / energy-turn speaker labels, punctuation restoration improvements
+- [ ] Multi-language support (`en`, `hi`, `hinglish`, `mr`, `ta`, `te`, `bn`, ...) + translation & dual-language captions
+- [ ] Expanded caption styles (`cinematic`, speaker colors, keyword highlight, custom fonts, platform-safe zones)
+- [ ] Live multi-language & audio-sample transcription tests
+
+## Phase 3 — Multimodal Highlight Detection, Profiles & AI Director
+- [ ] Visual analysis (scene changes, motion intensity, face emotion/activity spikes)
+- [ ] Gaming analysis (configurable HUD/scoreboard/action change signals, no-dialogue visual clip support)
+- [ ] Content profiles (`gaming`, `podcast`, `interview`, `educational`, `tutorial`, `vlog`, `cinematic`, `sports`, `reaction`, `livestream`, `general`, `auto`)
+- [ ] Natural-language AI Clip Director & semantic transcript search + explainable multi-factor scoring
+
+## Phase 4 — Editing Engine, Creator Branding & Platform Exports
+- [ ] Extended FFmpeg effects (speed ramps, smooth zooms, freeze frames, fades, color correction, progress bar, timed text/image overlays, lower thirds, intro/outro)
+- [ ] Audio mastering upgrades (sidechain ducking, compression, noise reduction, profanity muting, clipping check)
+- [ ] Creator Brand Kits (YouTube + Instagram + TikTok + Twitch + Kick handles, logos, custom watermarks, CTA, collision avoidance)
+- [ ] Platform export profiles (`youtube_shorts`, `instagram_reels`, `tiktok`, `facebook_reels`, `youtube_landscape`, `custom`) + `final.mp4` + `clean.mp4` + thumbnail + social package
+
+## Phase 5 — Quality Assurance, Persistence & Reliability
+- [ ] SQLite job store & workspace layout (`workspace/projects/<id>/...`) with checkpointing & resume
+- [ ] Automated post-render QA verifier (`quality-report.json`: duration, A/V sync, loudness, black frames, silent spans, caption overlap/bounds, watermark check, retry)
+
+## Phase 6 — Local Web Studio Upgrades
+- [ ] Timeline/clip boundary adjustment, undo/redo, brand kit manager, QA report viewer, batch editing, cancellation
+
+## Phase 7 — Optional Live Stream Clipping
+- [ ] Rolling capture buffer, OBS WebSocket/directory watcher, incremental transcription, hotkey/real-time triggers
+
+## Phase 8 — Public Distribution & Static Website
+- [ ] Static creator-aesthetic website (`website/`)
+- [ ] Complete OSS docs (`SECURITY.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, `docs/`, issue/PR templates)
+- [ ] License & attribution audit, reproducible release ZIP builder + SHA256 checksums + fresh ZIP extraction install verification

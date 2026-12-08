@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import shutil
 import threading
 import time
@@ -11,11 +12,29 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
-from .. import brains, config, discover, pipeline, produce, subs, transcribe
+from .. import brains, config, discover, media, pipeline, produce, subs, transcribe
+from ..common import (
+    DATA_DIR,
+    Problem,
+    keywords_for,
+    model_path,
+    read_json,
+    run,
+    set_log_hook,
+)
+from ..security import (
+    is_allowed_origin,
+    safe_child,
+    sanitize_upload_filename,
+    validate_remote_url,
+    validate_safe_id,
+)
+
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB safety limit
 
 
 class ClipRequest(BaseModel):
@@ -75,16 +94,6 @@ class RerenderRequest(BaseModel):
     watermark: str | None = None
     punch_zoom: bool | None = None
     fast: bool = False
-from ..common import (
-    DATA_DIR,
-    Problem,
-    keywords_for,
-    model_path,
-    read_json,
-    run,
-    set_log_hook,
-    write_json,
-)
 
 
 def _encode_id(path: Path) -> str:
@@ -102,12 +111,13 @@ def _decode_id(project_id: str) -> Path:
 
 def _allowed_roots(data_dir: Path) -> list[Path]:
     roots = [data_dir.resolve()]
-    legacy = (Path.home() / "StreamClips").resolve()
-    try:
-        if legacy.exists() and legacy not in roots:
-            roots.append(legacy)
-    except OSError:
-        pass
+    if os.environ.get("MYCLIP_INCLUDE_LEGACY") == "1":
+        legacy = (Path.home() / "StreamClips").resolve()
+        try:
+            if legacy.exists() and legacy not in roots:
+                roots.append(legacy)
+        except OSError:
+            pass
     return roots
 
 
@@ -122,10 +132,7 @@ def _resolve_project_dir(project_id: str, data_dir: Path) -> Path:
 
 
 def _safe_child(base: Path, *parts: str) -> Path:
-    cand = (base.joinpath(*parts)).resolve()
-    if not (cand == base.resolve() or cand.is_relative_to(base.resolve())):
-        raise Problem("invalid file path")
-    return cand
+    return safe_child(base, *parts)
 
 
 def _list_projects(data_dir: Path) -> list[dict]:
@@ -264,6 +271,13 @@ def create_app(data_dir: Path | None = None):
 
     app = FastAPI(title="myclip Studio", version="0.1.0")
 
+    @app.middleware("http")
+    async def origin_csrf_guard(request: Request, call_next):
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            if not is_allowed_origin(request.headers.get("origin"), request.headers.get("host")):
+                return JSONResponse(status_code=403, content={"detail": "forbidden cross-origin request"})
+        return await call_next(request)
+
     @app.get("/", response_class=HTMLResponse)
     def home():
         return HTMLResponse(template_path.read_text(encoding="utf-8"))
@@ -366,15 +380,34 @@ def create_app(data_dir: Path | None = None):
     async def upload_video(file: UploadFile = File(...)):
         uploads = workspace / "uploads"
         uploads.mkdir(parents=True, exist_ok=True)
-        safe_name = Path(file.filename or "video.mp4").name
-        dest = _safe_child(uploads, f"{int(time.time())}_{safe_name}")
-        with open(dest, "wb") as out:
-            while chunk := await file.read(1024 * 1024):
-                out.write(chunk)
-        return {"path": str(dest), "filename": safe_name}
+        try:
+            safe_name = sanitize_upload_filename(file.filename)
+            dest = _safe_child(uploads, f"{int(time.time())}_{safe_name}")
+        except Problem as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        written = 0
+        try:
+            with open(dest, "wb") as out:
+                while chunk := await file.read(1024 * 1024):
+                    written += len(chunk)
+                    if written > MAX_UPLOAD_BYTES:
+                        raise Problem("uploaded file exceeds 2 GiB maximum size")
+                    out.write(chunk)
+        except Problem as exc:
+            dest.unlink(missing_ok=True)
+            raise HTTPException(status_code=413, detail=str(exc)) from None
+        return {"path": str(dest), "filename": safe_name, "bytes": written}
 
     @app.post("/api/jobs")
     def create_job(req: ClipRequest):
+        src = str(req.source or "").strip()
+        try:
+            if media.is_local_source(src):
+                media.resolve_local_path(src)
+            else:
+                validate_remote_url(src, resolve_dns=True)
+        except Problem as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
         return {"job": jobs.start(req.model_dump())}
 
     @app.get("/api/jobs")
@@ -391,14 +424,15 @@ def create_app(data_dir: Path | None = None):
     @app.get("/api/clips/{project_id}/{clip_id}/state")
     def clip_state(project_id: str, clip_id: str):
         try:
+            safe_cid = validate_safe_id(clip_id, "clip_id")
             folder = _resolve_project_dir(project_id, workspace)
-            studio_dir = _safe_child(folder, ".studio", clip_id)
+            studio_dir = _safe_child(folder, ".studio", safe_cid)
         except Problem as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from None
         cap_file = studio_dir / "captions.json"
         cap_data = read_json(cap_file, {"words": [], "meta": {}})
         return {
-            "id": clip_id,
+            "id": safe_cid,
             "has_source": (studio_dir / "src.mp4").exists(),
             "words": cap_data.get("words") or [],
             "meta": cap_data.get("meta") or {},
@@ -407,8 +441,9 @@ def create_app(data_dir: Path | None = None):
     @app.put("/api/clips/{project_id}/{clip_id}/captions")
     def update_captions(project_id: str, clip_id: str, body: CaptionsUpdate):
         try:
+            safe_cid = validate_safe_id(clip_id, "clip_id")
             folder = _resolve_project_dir(project_id, workspace)
-            studio_dir = _safe_child(folder, ".studio", clip_id)
+            studio_dir = _safe_child(folder, ".studio", safe_cid)
         except Problem as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from None
         cap_file = studio_dir / "captions.json"
@@ -429,7 +464,7 @@ def create_app(data_dir: Path | None = None):
         subs.save_captions_json(words, cap_file, meta=meta)
         cfg = config.load(data_dir=workspace)
         length = float(meta.get("length") or (words[-1]["e"] if words else 30.0))
-        clip_stem = Path(meta.get("file") or f"{clip_id}.mp4").stem
+        clip_stem = Path(meta.get("file") or f"{safe_cid}.mp4").stem
         if cfg.get("export_srt", True):
             subs.write_srt(words, length, folder / f"{clip_stem}.srt", cfg)
         if cfg.get("export_vtt", False):
@@ -439,8 +474,9 @@ def create_app(data_dir: Path | None = None):
     @app.get("/api/clips/{project_id}/{clip_id}/source-frame")
     def source_frame(project_id: str, clip_id: str):
         try:
+            safe_cid = validate_safe_id(clip_id, "clip_id")
             folder = _resolve_project_dir(project_id, workspace)
-            studio_dir = _safe_child(folder, ".studio", clip_id)
+            studio_dir = _safe_child(folder, ".studio", safe_cid)
         except Problem as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from None
         src = studio_dir / "src.mp4"
@@ -457,10 +493,11 @@ def create_app(data_dir: Path | None = None):
     @app.post("/api/clips/{project_id}/{clip_id}/rerender")
     def api_rerender(project_id: str, clip_id: str, req: RerenderRequest):
         try:
+            safe_cid = validate_safe_id(clip_id, "clip_id")
             folder = _resolve_project_dir(project_id, workspace)
             cfg = config.load(data_dir=workspace)
             overrides = req.model_dump(exclude_unset=True)
-            res = produce.rerender_clip(folder, clip_id, overrides, cfg)
+            res = produce.rerender_clip(folder, safe_cid, overrides, cfg)
             return {"clip": res}
         except Problem as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None

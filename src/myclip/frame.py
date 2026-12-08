@@ -23,7 +23,10 @@ def sample(path, start: float, length: float, info: dict) -> tuple[np.ndarray, f
         "-vf", f"fps={SAMPLE_FPS},scale={SAMPLE_W}:{h}",
         "-f", "rawvideo", "-pix_fmt", "bgr24", "-",
     ]
-    raw = subprocess.run(cmd, capture_output=True).stdout
+    try:
+        raw = subprocess.run(cmd, capture_output=True, timeout=120).stdout
+    except subprocess.TimeoutExpired:
+        raw = b""
     size = SAMPLE_W * h * 3
     n = len(raw) // size
     if not n:

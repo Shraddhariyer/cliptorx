@@ -25,7 +25,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .common import MODELS_DIR, Problem, decode, model_path, read_json, run, say, write_json
+from .common import Problem, decode, model_path, read_json, run, say, writable_models_dir, write_json
+from .security import validate_remote_url
 
 os.environ.setdefault("HF_HUB_VERBOSITY", "error")
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
@@ -324,15 +325,26 @@ def whisper(name: str, device: str = "cpu", compute_type: str = "int8"):
             from faster_whisper import WhisperModel
             say(f"loading Whisper '{name}' ({device}/{compute_type})...", "step")
             dl_root = model_path("whisper")
-            if dl_root == MODELS_DIR / "whisper":
-                dl_root.mkdir(parents=True, exist_ok=True)
-            _models[key] = WhisperModel(
-                name,
-                device=device,
-                compute_type=compute_type,
-                num_workers=2 if device == "cpu" else 1,
-                download_root=str(dl_root),
-            )
+            if not dl_root.exists():
+                dl_root = writable_models_dir("whisper")
+            try:
+                _models[key] = WhisperModel(
+                    name,
+                    device=device,
+                    compute_type=compute_type,
+                    num_workers=2 if device == "cpu" else 1,
+                    download_root=str(dl_root),
+                )
+            except Exception:
+                # Retry strictly offline in case Hub metadata check failed while cache is already present
+                _models[key] = WhisperModel(
+                    name,
+                    device=device,
+                    compute_type=compute_type,
+                    num_workers=2 if device == "cpu" else 1,
+                    download_root=str(dl_root),
+                    local_files_only=True,
+                )
         return _models[key]
 
 
@@ -819,6 +831,7 @@ def chat_speed(url: str, args: list[str], work: Path, meta: dict, cfg: dict) -> 
         return read_json(cached)
     say("reading live chat replay (tracks audience reaction spikes)...", "step")
     try:
+        safe_url = validate_remote_url(url, resolve_dns=False)
         run(
             [
                 "yt-dlp",
@@ -829,7 +842,8 @@ def chat_speed(url: str, args: list[str], work: Path, meta: dict, cfg: dict) -> 
                 "live_chat",
                 "-o",
                 str(work / "chat"),
-                url,
+                "--",
+                safe_url,
             ],
             timeout=cfg["chat_timeout"],
         )

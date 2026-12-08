@@ -50,13 +50,16 @@ def video_encoder(fast: bool) -> str:
     """Return libx264, or a verified hardware H.264 encoder when fast=True."""
     if not fast:
         return "libx264"
-    for enc in ("h264_videotoolbox", "h264_nvenc", "h264_qsv", "h264_amf"):
+    for enc in ("h264_videotoolbox", "h264_nvenc", "h264_qsv", "h264_amf", "h264_mf"):
         test = [
             "ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
             "color=c=black:s=256x256:d=0.2", "-c:v", enc, "-f", "null", "-",
         ]
-        if subprocess.run(test, capture_output=True).returncode == 0:
-            return enc
+        try:
+            if subprocess.run(test, capture_output=True, timeout=15).returncode == 0:
+                return enc
+        except subprocess.TimeoutExpired:
+            continue
     return "libx264"
 
 

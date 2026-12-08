@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .common import DATA_DIR, Problem, run, say
 from .media import ytdlp_args
+from .security import validate_cli_value, validate_remote_url
 
 WHEN = {"hour": 1, "today": 2, "week": 3, "month": 4}
 SORT_BY_VIEWS = 3
@@ -25,8 +26,9 @@ def _search_filter(when: str) -> str:
 
 def _listing(url: str, limit: int, args: list[str]) -> list[dict]:
     try:
+        safe_url = validate_remote_url(url, resolve_dns=False)
         out = run(
-            ["yt-dlp", "--flat-playlist", "--playlist-end", str(limit), "-J", *args, url],
+            ["yt-dlp", "--flat-playlist", "--playlist-end", str(limit), "-J", *args, "--", safe_url],
             timeout=150,
         )
         return json.loads(out or "{}").get("entries") or []
@@ -78,12 +80,13 @@ def watchlist_entries(topic: str | None) -> list[tuple[str, str]]:
 
 
 def _newest(platform: str, handle: str, words: list[str], max_age_h: float, cookies: str | None) -> dict | None:
+    safe_handle = validate_cli_value(handle, "watchlist handle").lstrip("/")
     if platform == "twitch":
-        page = f"https://www.twitch.tv/{handle}/videos?filter=archives&sort=time"
+        page = f"https://www.twitch.tv/{safe_handle}/videos?filter=archives&sort=time"
     elif platform == "youtube":
-        page = f"https://www.youtube.com/{handle if handle.startswith('@') else '@' + handle}/streams"
+        page = f"https://www.youtube.com/{safe_handle if safe_handle.startswith('@') else '@' + safe_handle}/streams"
     else:
-        page = f"https://kick.com/{handle}/videos"
+        page = f"https://kick.com/{safe_handle}/videos"
     args = ytdlp_args(page, cookies)
     for e in _listing(page, 4, args):
         title = e.get("title") or ""
@@ -93,7 +96,8 @@ def _newest(platform: str, handle: str, words: list[str], max_age_h: float, cook
         if not url.startswith("http"):
             url = f"https://www.youtube.com/watch?v={e.get('id')}"
         try:
-            full = json.loads(run(["yt-dlp", "-J", *args, url], timeout=150) or "{}")
+            safe_url = validate_remote_url(url, resolve_dns=False)
+            full = json.loads(run(["yt-dlp", "-J", *args, "--", safe_url], timeout=150) or "{}")
         except (Problem, ValueError):
             continue
         when = full.get("timestamp") or full.get("release_timestamp") or 0

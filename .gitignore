@@ -27,8 +27,9 @@ venv/
 *.vtt
 *.onnx
 
-# Keep example files
+# Keep example & fixture files
 !watchlist.example.txt
+!tests/fixtures/*.wav
 
 # OS / Editors
 .DS_Store

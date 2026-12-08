@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 from .common import Problem, probe, read_json, run, say, write_json
+from .security import validate_remote_url
 
 META_KEYS = (
     "id",
@@ -117,13 +118,14 @@ def metadata(source: str, args: list[str], work: Path, refresh: bool = False) ->
         write_json(work / "meta.json", meta)
         return meta
 
+    safe_url = validate_remote_url(source, resolve_dns=True)
     cached = work / "meta.json"
     meta = read_json(cached)
     stale = meta and meta.get("live_status") == "is_live" and time.time() - meta.get("_at", 0) > 300
     if meta and not refresh and not stale:
         return meta
     try:
-        full = json.loads(run(["yt-dlp", "-J", *args, source], timeout=240) or "{}")
+        full = json.loads(run(["yt-dlp", "-J", *args, "--", safe_url], timeout=240) or "{}")
     except Problem as exc:
         raise friendly(exc, source) from None
     meta = {k: full.get(k) for k in META_KEYS}
@@ -157,6 +159,7 @@ def audio(source: str, args: list[str], work: Path, live: bool = False, meta: di
         old.unlink(missing_ok=True)
     say("downloading stream audio (video downloaded later only for selected clips)...", "step")
     extra = ["--live-from-start"] if live and "youtu" in source else []
+    safe_url = validate_remote_url(source, resolve_dns=True)
     try:
         run(
             [
@@ -169,7 +172,8 @@ def audio(source: str, args: list[str], work: Path, live: bool = False, meta: di
                 "4",
                 "-o",
                 str(work / "audio.%(ext)s"),
-                source,
+                "--",
+                safe_url,
             ],
             timeout=4 * 3600,
         )
@@ -233,6 +237,7 @@ def video_slice(
         f"bv*[height<={max_height}][vcodec^=avc1]+ba/bv*[height<={max_height}]+ba/"
         f"b[height<={max_height}]/bv*+ba/b"
     )
+    safe_url = validate_remote_url(source, resolve_dns=True)
     try:
         run(
             [
@@ -246,7 +251,8 @@ def video_slice(
                 f"*{s:.2f}-{end:.2f}",
                 "-o",
                 str(dest.with_suffix(".%(ext)s")),
-                source,
+                "--",
+                safe_url,
             ],
             timeout=1800,
         )
