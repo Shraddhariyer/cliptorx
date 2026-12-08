@@ -73,6 +73,10 @@ DEFAULTS: dict[str, Any] = {
     "jump_cuts": False,              # trim long silent pauses inside clips
     "silence_min_sec": 0.85,         # minimum silence duration to cut when jump_cuts=True
     "silence_pad_sec": 0.12,         # breathing room preserved around speech on jump cuts
+    "color_preset": "none",          # none | vibrant | cinematic | clean
+    "fade_io": False,                # subtle fade-in/fade-out on clip boundaries
+    "progress_bar": False,           # animated progress bar along bottom edge
+    "speed_factor": 1.0,             # 1.0 = normal speed; e.g. 1.15 speeds energetic segments
 
     # Title bar & branding
     "title_style": "pill",           # pill | dark | accent | none
@@ -85,6 +89,12 @@ DEFAULTS: dict[str, Any] = {
     "watermark": None,               # e.g. "@mychannel"
     "watermark_opacity": 0.65,
     "watermark_pos": "bottom-right",
+    "brand_kit": None,               # saved brand kit name under DATA_DIR/brand-kits/
+    "social_handles": {},            # e.g. {"youtube": "@ch", "instagram": "@ig"}
+    "logo_path": None,               # optional PNG/JPG logo badge for watermark
+    "intro_path": None,              # optional intro clip stitched before main clip
+    "outro_path": None,              # optional outro clip stitched after main clip
+    "cta_text": None,                # optional end-card CTA banner overlay
 
     # Captions
     "cap_preset": "hormozi",         # hormozi | karaoke | pill | minimal | mrbeast | none
@@ -112,6 +122,14 @@ DEFAULTS: dict[str, Any] = {
     "audio_kbps": 192,
     "bgm": None,                     # path to optional background music audio file
     "bgm_db": -24.0,                 # background music gain in dB relative to source
+    "bgm_ducking": True,             # sidechain-duck background music under speech
+    "audio_denoise": False,          # gentle FFmpeg afftdn background noise reduction
+    "audio_compress": False,         # vocal acompressor leveling
+    "profanity_mute": False,         # mute audio + mask captions on profanity words
+    "profanity_words": [],           # extra profanity terms to mute/mask
+    "export_clean": False,           # also export clean.mp4 without captions/title/watermark
+    "export_thumbnail": True,        # extract thumbnail.jpg from each clip
+    "export_platforms": [],          # optional platform profile exports (tiktok, youtube_shorts, ...)
     "keep_src": True,                # retain trimmed src.mp4 so Studio can re-render fast
 }
 

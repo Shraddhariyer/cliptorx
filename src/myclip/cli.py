@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 from . import (
     brains,
+    branding,
     config,
     discover,
     hardware,
@@ -108,7 +109,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--layout", choices=list(config.LAYOUT_MODES))
     c.add_argument("--aspect", choices=list(config.ASPECT_DIMENSIONS), help="output aspect ratio")
     c.add_argument("--cam", help="facecam box as fractions x,y,w,h (e.g. 0.72,0.0,0.28,0.3)")
-    c.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS) + ["cinematic"], help="caption preset")
+    c.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS), help="caption preset")
     c.add_argument("--title-style", choices=list(config.TITLE_STYLES), help="title bar style")
     c.add_argument("--language", help='speech language ("auto", "hinglish", "en", "hi", "mr", "ta", "te", "bn", ...)')
     c.add_argument("--audio-track", type=int, default=None, help="audio stream index for multi-track OBS recordings")
@@ -123,8 +124,22 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--fast", action="store_true", help="use hardware H.264 encoder when available")
     c.add_argument("--punch-zoom", action="store_true", default=None, help="add subtle zoom burst on spikes")
     c.add_argument("--jump-cuts", action="store_true", default=None, help="trim long silent pauses")
+    c.add_argument("--color", dest="color_preset", choices=["none", "vibrant", "cinematic", "clean"], help="color grade preset")
+    c.add_argument("--fade", dest="fade_io", action="store_true", default=None, help="subtle video/audio fade in/out")
+    c.add_argument("--progress-bar", action="store_true", default=None, help="animated progress bar along bottom edge")
+    c.add_argument("--speed", dest="speed_factor", type=float, default=None, help="playback speed multiplier (e.g. 1.1)")
+    c.add_argument("--brand-kit", help="apply saved creator brand kit by name")
     c.add_argument("--watermark", help='overlay channel handle watermark, e.g. "@MyChannel"')
+    c.add_argument("--logo", dest="logo_path", help="path to creator PNG/JPG logo badge")
+    c.add_argument("--intro", dest="intro_path", help="optional intro video stitched before each clip")
+    c.add_argument("--outro", dest="outro_path", help="optional outro video stitched after each clip")
+    c.add_argument("--cta", dest="cta_text", help='end-card CTA pill banner e.g. "Follow for more"')
     c.add_argument("--bgm", help="path to optional background music audio file")
+    c.add_argument("--denoise", dest="audio_denoise", action="store_true", default=None, help="apply light audio noise reduction")
+    c.add_argument("--compress", dest="audio_compress", action="store_true", default=None, help="apply vocal compression leveling")
+    c.add_argument("--profanity-mute", action="store_true", default=None, help="mute & mask profanity words")
+    c.add_argument("--clean", dest="export_clean", action="store_true", default=None, help="also export clean.mp4 without overlays")
+    c.add_argument("--platforms", help="comma-separated export profiles (youtube_shorts,tiktok,instagram_reels,...)")
     c.add_argument("--vtt", dest="export_vtt", action="store_true", default=None, help="also export .vtt subtitles")
     c.add_argument("--repick", action="store_true", help="re-pick moments (keeps cached downloads)")
     c.add_argument("--keep-audio", action="store_true", help="keep full stream audio afterwards")
@@ -171,6 +186,12 @@ def parser() -> argparse.ArgumentParser:
     br_create.add_argument("--youtube", help="YouTube handle e.g. @mychannel")
     br_create.add_argument("--instagram", help="Instagram handle")
     br_create.add_argument("--tiktok", help="TikTok handle")
+    br_create.add_argument("--twitch", help="Twitch handle")
+    br_create.add_argument("--kick", help="Kick handle")
+    br_create.add_argument("--logo", help="path to creator logo PNG/JPG")
+    br_create.add_argument("--intro", help="path to creator intro clip")
+    br_create.add_argument("--outro", help="path to creator outro clip")
+    br_create.add_argument("--cta", help='default CTA banner text e.g. "Follow for more"')
     br_create.add_argument("--position", default="top_right", choices=["top_left", "top_right", "bottom_left", "bottom_right"])
     br_create.add_argument("--opacity", type=float, default=0.75)
     _output_flags(br_create)
@@ -371,7 +392,7 @@ def main(argv: list[str] | None = None) -> int:
                     print("  no projects yet in", DATA_DIR)
             return 0
         if opts.command == "brand":
-            bdir = _brand_dir()
+            bdir = branding.brand_kits_dir(data_dir=DATA_DIR)
             if opts.brand_action == "list":
                 kits = [p.stem for p in sorted(bdir.glob("*.json"))]
                 if json_out:
@@ -380,25 +401,40 @@ def main(argv: list[str] | None = None) -> int:
                     print("Brand kits:", ", ".join(kits) if kits else "(none)")
                 return 0
             if opts.brand_action == "create":
-                handles = {k: v for k, v in (("youtube", opts.youtube), ("instagram", opts.instagram), ("tiktok", opts.tiktok)) if v}
+                handles = {
+                    k: v
+                    for k, v in (
+                        ("youtube", opts.youtube),
+                        ("instagram", opts.instagram),
+                        ("tiktok", opts.tiktok),
+                        ("twitch", opts.twitch),
+                        ("kick", opts.kick),
+                    )
+                    if v
+                }
                 kit = schema.BrandingConfig(
                     enabled=True,
                     creator_name=opts.creator,
                     social_handles=handles,
+                    logo_path=opts.logo,
+                    intro_path=opts.intro,
+                    outro_path=opts.outro,
+                    call_to_action=schema.CallToActionConfig(
+                        enabled=bool(opts.cta),
+                        text=opts.cta or "Follow for more",
+                    ),
                     watermark=schema.WatermarkConfig(enabled=True, position=opts.position, opacity=opts.opacity),
                 )
-                dest = bdir / f"{opts.name}.json"
-                write_json(dest, kit.model_dump(mode="json"))
+                dest = branding.save_brand_kit(opts.name, kit.model_dump(mode="json"), data_dir=DATA_DIR)
                 if json_out:
                     _emit_json({"saved": str(dest), "brand": kit.model_dump(mode="json")}, True)
                 else:
                     print(f"Saved brand kit '{opts.name}' -> {dest}")
                 return 0
             if opts.brand_action == "show":
-                p = bdir / f"{opts.name}.json"
-                if not p.exists():
+                data = branding.load_brand_kit(opts.name, data_dir=DATA_DIR)
+                if not data:
                     raise Problem(f"brand kit '{opts.name}' not found")
-                data = read_json(p)
                 print(json.dumps(data, indent=2))
                 return 0
 
@@ -574,7 +610,8 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
 
         base_cfg = spec.to_cfg() if spec else config.load()
-        cli_preset = "minimal" if getattr(opts, "cap_preset", None) == "cinematic" else getattr(opts, "cap_preset", None)
+        platforms_raw = getattr(opts, "platforms", None)
+        platforms_list = [p.strip() for p in platforms_raw.split(",") if p.strip()] if platforms_raw else None
         cli_overrides = {
             k: v
             for k, v in {
@@ -583,7 +620,7 @@ def main(argv: list[str] | None = None) -> int:
                 "clips": getattr(opts, "clips", None),
                 "layout": getattr(opts, "layout", None),
                 "aspect": getattr(opts, "aspect", None),
-                "cap_preset": cli_preset,
+                "cap_preset": getattr(opts, "cap_preset", None),
                 "title_style": getattr(opts, "title_style", None),
                 "scan_model": getattr(opts, "scan_model", None),
                 "caption_model": getattr(opts, "caption_model", None),
@@ -596,8 +633,22 @@ def main(argv: list[str] | None = None) -> int:
                 "speaker_colors": getattr(opts, "speaker_colors", None),
                 "punch_zoom": getattr(opts, "punch_zoom", None),
                 "jump_cuts": getattr(opts, "jump_cuts", None),
+                "color_preset": getattr(opts, "color_preset", None),
+                "fade_io": getattr(opts, "fade_io", None),
+                "progress_bar": getattr(opts, "progress_bar", None),
+                "speed_factor": getattr(opts, "speed_factor", None),
+                "brand_kit": getattr(opts, "brand_kit", None),
                 "watermark": getattr(opts, "watermark", None),
+                "logo_path": getattr(opts, "logo_path", None),
+                "intro_path": getattr(opts, "intro_path", None),
+                "outro_path": getattr(opts, "outro_path", None),
+                "cta_text": getattr(opts, "cta_text", None),
                 "bgm": getattr(opts, "bgm", None),
+                "audio_denoise": getattr(opts, "audio_denoise", None),
+                "audio_compress": getattr(opts, "audio_compress", None),
+                "profanity_mute": getattr(opts, "profanity_mute", None),
+                "export_clean": getattr(opts, "export_clean", None),
+                "export_platforms": platforms_list,
                 "export_vtt": getattr(opts, "export_vtt", None),
             }.items()
             if v is not None

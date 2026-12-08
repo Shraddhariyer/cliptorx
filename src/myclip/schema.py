@@ -173,16 +173,16 @@ class JobSpec(BaseModel):
 
     def to_cfg(self, data_dir: Path | None = None) -> dict[str, Any]:
         """Convert validated JobSpec into runtime config dictionary compatible with pipeline."""
-        preset = self.editing.cap_preset
-        if preset == "cinematic":
-            preset = "minimal"
         overrides: dict[str, Any] = {
+            "mode": self.clipping.mode,
             "scan_model": self.transcription.scan_model,
             "caption_model": self.transcription.caption_model,
             "device": self.hardware.device,
             "compute_type": self.hardware.compute_type,
             "language": self.transcription.language,
             "romanize": self.transcription.romanize,
+            "dual_language": self.transcription.dual_language,
+            "diarize": self.transcription.diarize,
             "speech_enhance": self.transcription.speech_enhance,
             "hallucination_filter": self.transcription.hallucination_filter,
             "vocabulary": self.transcription.vocabulary,
@@ -194,7 +194,10 @@ class JobSpec(BaseModel):
             "layout": self.editing.layout,
             "punch_zoom": self.editing.punch_zoom,
             "jump_cuts": self.editing.jump_cuts,
-            "cap_preset": preset,
+            "speed_factor": 1.12 if self.editing.speed_ramps else 1.0,
+            "fade_io": self.editing.fade_io,
+            "color_preset": self.editing.color_preset,
+            "cap_preset": self.editing.cap_preset,
             "cap_y": self.editing.cap_y,
             "cap_color": self.editing.cap_color,
             "cap_active": self.editing.cap_active,
@@ -202,27 +205,42 @@ class JobSpec(BaseModel):
             "loudness": self.editing.loudness,
             "bgm": self.editing.bgm,
             "bgm_db": self.editing.bgm_db,
+            "profanity_mute": self.editing.profanity_mute,
             "video_height": self.export.video_height,
             "crf": self.export.crf,
+            "export_clean": self.export.include_clean,
             "export_srt": self.export.include_srt,
             "export_vtt": self.export.include_vtt,
+            "export_thumbnail": self.export.include_thumbnail,
+            "export_platforms": list(self.export.platforms),
         }
         if self.editing.width and self.editing.height:
             overrides["width"] = self.editing.width
             overrides["height"] = self.editing.height
 
-        # Resolve branding handles into legacy single-string watermark if enabled
-        if self.branding.enabled and self.branding.watermark.enabled:
-            if self.branding.watermark.text:
-                overrides["watermark"] = self.branding.watermark.text
-            elif self.branding.social_handles:
-                overrides["watermark"] = "  •  ".join(
-                    f"{k.upper()}: {v}" for k, v in self.branding.social_handles.items() if v
-                )
-            elif self.branding.creator_name:
-                overrides["watermark"] = self.branding.creator_name
-            overrides["watermark_opacity"] = self.branding.watermark.opacity
-            overrides["watermark_pos"] = self.branding.watermark.position.replace("_", "-")
+        # Resolve branding handles, watermark, logo, intro/outro, CTA
+        if self.branding.enabled:
+            if self.branding.social_handles:
+                overrides["social_handles"] = dict(self.branding.social_handles)
+            if self.branding.logo_path or self.branding.watermark.image_path:
+                overrides["logo_path"] = self.branding.logo_path or self.branding.watermark.image_path
+            if self.branding.intro_path:
+                overrides["intro_path"] = self.branding.intro_path
+            if self.branding.outro_path:
+                overrides["outro_path"] = self.branding.outro_path
+            if self.branding.call_to_action.enabled:
+                overrides["cta_text"] = self.branding.call_to_action.text
+            if self.branding.watermark.enabled:
+                if self.branding.watermark.text:
+                    overrides["watermark"] = self.branding.watermark.text
+                elif self.branding.social_handles:
+                    overrides["watermark"] = "  •  ".join(
+                        f"{k.upper()}: {v}" for k, v in self.branding.social_handles.items() if v
+                    )
+                elif self.branding.creator_name:
+                    overrides["watermark"] = self.branding.creator_name
+                overrides["watermark_opacity"] = self.branding.watermark.opacity
+                overrides["watermark_pos"] = self.branding.watermark.position.replace("_", "-")
 
         return config.load(overrides, data_dir=data_dir)
 

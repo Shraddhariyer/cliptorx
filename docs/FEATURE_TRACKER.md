@@ -34,10 +34,10 @@ Legend: `[x]` Done & Verified · `[-]` In Progress · `[ ]` Planned
 - [x] Natural-language AI Clip Director & semantic transcript search + explainable multi-factor scoring
 
 ## Phase 4 — Editing Engine, Creator Branding & Platform Exports
-- [ ] Extended FFmpeg effects (speed ramps, smooth zooms, freeze frames, fades, color correction, progress bar, timed text/image overlays, lower thirds, intro/outro)
-- [ ] Audio mastering upgrades (sidechain ducking, compression, noise reduction, profanity muting, clipping check)
-- [ ] Creator Brand Kits (YouTube + Instagram + TikTok + Twitch + Kick handles, logos, custom watermarks, CTA, collision avoidance)
-- [ ] Platform export profiles (`youtube_shorts`, `instagram_reels`, `tiktok`, `facebook_reels`, `youtube_landscape`, `custom`) + `final.mp4` + `clean.mp4` + thumbnail + social package
+- [x] Extended FFmpeg effects (speed ramps, smooth zooms, freeze frames, fades, color correction, progress bar, timed text/image overlays, lower thirds, intro/outro) — `effects.py`, `produce.py`
+- [x] Audio mastering upgrades (sidechain ducking, compression, noise reduction, profanity muting, clipping check) — `effects.py`, `produce.py`
+- [x] Creator Brand Kits (YouTube + Instagram + TikTok + Twitch + Kick handles, logos, custom watermarks, CTA, collision avoidance) — `branding.py`, `cli.py`, `produce.py`
+- [x] Platform export profiles (`youtube_shorts`, `instagram_reels`, `tiktok`, `facebook_reels`, `youtube_landscape`, `custom`) + `clean/<id>.mp4` + thumbnail + social package — `exports.py`, `produce.py` (verified: `ruff check` clean; `pytest -v` 59 passed, 1 sandbox-skipped live whisper test)
 
 ## Phase 5 — Quality Assurance, Persistence & Reliability
 - [ ] SQLite job store & workspace layout (`workspace/projects/<id>/...`) with checkpointing & resume

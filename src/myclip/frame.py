@@ -75,14 +75,21 @@ def faces(frames: np.ndarray) -> list[tuple[int, float, float, float, float, tup
             out.clear()
 
     if not used_yunet:
-        cascade = cv2.CascadeClassifier(
-            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        cascade_cls = getattr(cv2, "CascadeClassifier", None) or (
+            getattr(cv2.objdetect, "CascadeClassifier", None) if hasattr(cv2, "objdetect") else None
         )
-        for i, f in enumerate(frames):
-            gray = cv2.equalizeHist(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY))
-            for x, y, fw, fh in cascade.detectMultiScale(gray, 1.1, 5, minSize=(14, 14)):
-                mouth = (float(x + 0.2 * fw), float(y + 0.62 * fh), float(0.6 * fw), float(0.28 * fh))
-                out.append((i, float(x), float(y), float(fw), float(fh), mouth))
+        haar_dir = getattr(getattr(cv2, "data", None), "haarcascades", "")
+        if cascade_cls is not None and haar_dir:
+            try:
+                cascade = cascade_cls(haar_dir + "haarcascade_frontalface_default.xml")
+                if not cascade.empty():
+                    for i, f in enumerate(frames):
+                        gray = cv2.equalizeHist(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY))
+                        for x, y, fw, fh in cascade.detectMultiScale(gray, 1.1, 5, minSize=(14, 14)):
+                            mouth = (float(x + 0.2 * fw), float(y + 0.62 * fh), float(0.6 * fw), float(0.28 * fh))
+                            out.append((i, float(x), float(y), float(fw), float(fh), mouth))
+            except Exception:
+                pass
     return out
 
 

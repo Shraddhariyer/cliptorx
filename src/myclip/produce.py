@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import frame, media, subs, titlecard, transcribe
+from . import branding, effects, exports, frame, media, subs, titlecard, transcribe
 from .common import Problem, decode, probe, read_json, run, say, slug, write_json
 
 PAD = 5.0
@@ -170,17 +170,36 @@ def _apply_jump_cuts(
     return dest, 0.0, new_length, remapped
 
 
-def _watermark_xy(pos: str, W: int, H: int, ww: int, wh: int) -> tuple[int, int]:
-    mx = int(W * 0.04)
-    my_top = int(H * 0.04)
-    my_bot = int(H * 0.14)  # Clear of TikTok/Reels bottom UI
-    if pos == "top-left":
-        return mx, my_top
-    if pos == "top-right":
-        return W - ww - mx, my_top
-    if pos == "bottom-left":
-        return mx, H - wh - my_bot
-    return W - ww - mx, H - wh - my_bot
+def _resolve_brand_cfg(cfg: dict) -> dict:
+    """Merge saved creator brand kit settings into `cfg` without clobbering explicit overrides."""
+    kit_name = cfg.get("brand_kit")
+    if not kit_name:
+        return cfg
+    kit = branding.load_brand_kit(str(kit_name))
+    if not isinstance(kit, dict):
+        return cfg
+    merged = dict(cfg)
+    if not merged.get("social_handles") and isinstance(kit.get("social_handles"), dict):
+        merged["social_handles"] = dict(kit["social_handles"])
+    wm = kit.get("watermark") or {}
+    if isinstance(wm, dict) and wm.get("enabled", True):
+        if not merged.get("watermark") and wm.get("text"):
+            merged["watermark"] = wm["text"]
+        if not merged.get("watermark") and not merged.get("social_handles") and kit.get("creator_name"):
+            merged["watermark"] = kit["creator_name"]
+        merged.setdefault("watermark_pos", str(wm.get("position") or "bottom-right").replace("_", "-"))
+        merged.setdefault("watermark_opacity", float(wm.get("opacity") or 0.75))
+    for k in ("logo_path", "intro_path", "outro_path"):
+        if not merged.get(k) and kit.get(k):
+            merged[k] = kit[k]
+    cta = kit.get("call_to_action") or {}
+    if not merged.get("cta_text") and isinstance(cta, dict) and cta.get("enabled") and cta.get("text"):
+        merged["cta_text"] = cta["text"]
+    return merged
+
+
+def _watermark_xy(pos: str, W: int, H: int, ww: int, wh: int, cap_y: float = 0.70, seam_y: int | None = None) -> tuple[int, int]:
+    return branding.resolve_safe_watermark_xy(pos, W, H, ww, wh, cap_y=cap_y, seam_y=seam_y)
 
 
 def _render_from_source(
@@ -197,11 +216,14 @@ def _render_from_source(
     forced_cam: tuple[float, float, float, float] | None,
     fast: bool,
     spike_times: list[float] | None = None,
+    render_overlays: bool = True,
 ) -> tuple[str, Path | None, list[Path]]:
-    """Build filtergraph, subtitles, titlecard, watermark, and encode `dest`. Returns (look, ass_path, exports)."""
+    """Build filtergraph, effects, subtitles, branding, and encode `dest`. Returns (look, ass_path, exports)."""
+    cfg = _resolve_brand_cfg(cfg)
     info = probe(part)
     if not info["width"]:
         raise Problem("source video has no picture")
+    has_audio = bool(info.get("has_audio", True))
 
     # Apply audio/video stream start offset correction if any
     av_skew = info["audio_start"] - info["video_start"]
@@ -211,12 +233,18 @@ def _render_from_source(
             for w in words
         ]
 
-    ass_path = subs.write(words, length, clips_dir / f"{stem}.ass", cfg)
-    exports: list[Path] = []
-    if cfg.get("export_srt", True):
-        exports.append(subs.write_srt(words, length, dest.with_suffix(".srt"), cfg))
-    if cfg.get("export_vtt", False):
-        exports.append(subs.write_vtt(words, length, dest.with_suffix(".vtt"), cfg))
+    mute_spans: list[tuple[float, float]] = []
+    if cfg.get("profanity_mute"):
+        words, mute_spans = effects.mask_profanity(words, cfg.get("profanity_words"))
+
+    exports_list: list[Path] = []
+    ass_path: Path | None = None
+    if render_overlays:
+        ass_path = subs.write(words, length, clips_dir / f"{stem}.ass", cfg)
+        if cfg.get("export_srt", True):
+            exports_list.append(subs.write_srt(words, length, dest.with_suffix(".srt"), cfg))
+        if cfg.get("export_vtt", False):
+            exports_list.append(subs.write_vtt(words, length, dest.with_suffix(".vtt"), cfg))
 
     graph, look, seam = frame.plan(part, offset, length, info, cfg, memory, forced_cam)
     W, H = int(cfg["width"]), int(cfg["height"])
@@ -229,14 +257,26 @@ def _render_from_source(
             chain += ";" + pz
             v_label = "zoomed"
 
-    if ass_path is not None:
+    c_filt = effects.color_filter(v_label, "colored", str(cfg.get("color_preset") or "none"))
+    if c_filt:
+        chain += ";" + c_filt
+        v_label = "colored"
+
+    spd = float(cfg.get("speed_factor", 1.0) or 1.0)
+    eff_length = length
+    if abs(spd - 1.0) > 0.01 and 0.5 <= spd <= 2.0:
+        chain += ";" + effects.speed_ramp_filter(v_label, "sped", spd)
+        v_label = "sped"
+        eff_length = max(0.2, length / spd)
+
+    if render_overlays and ass_path is not None:
         chain += f";[{v_label}]ass={ass_path.name}[subbed]"
         v_label = "subbed"
 
     inputs: list[str] = ["-ss", f"{offset:.3f}", "-t", f"{length:.3f}", "-i", str(part)]
     next_in = 1
 
-    if title and str(cfg.get("title_style") or "pill").lower() != "none":
+    if render_overlays and title and str(cfg.get("title_style") or "pill").lower() != "none":
         try:
             rendered = titlecard.render(title, cfg, clips_dir / f"{stem}.title.png")
             if rendered:
@@ -249,41 +289,78 @@ def _render_from_source(
         except (OSError, ValueError) as exc:
             say(f"  title bar skipped ({exc})", "warn")
 
-    wm_text = cfg.get("watermark")
-    if wm_text:
-        try:
-            wm = titlecard.render_watermark(wm_text, cfg, clips_dir / f"{stem}.wm.png")
-            if wm:
-                wm_png, ww, wh = wm
-                wx, wy = _watermark_xy(str(cfg.get("watermark_pos", "bottom-right")), W, H, ww, wh)
-                inputs += ["-i", str(wm_png)]
-                chain += f";[{v_label}][{next_in}:v]overlay={max(0, wx)}:{max(0, wy)}[wmarked]"
-                v_label = "wmarked"
-                next_in += 1
-        except (OSError, ValueError) as exc:
-            say(f"  watermark skipped ({exc})", "warn")
+    if render_overlays:
+        wm_handles = cfg.get("social_handles") or None
+        wm_text = cfg.get("watermark")
+        logo_p = cfg.get("logo_path")
+        if wm_handles or wm_text or logo_p:
+            try:
+                wm = branding.render_brand_watermark(cfg, clips_dir / f"{stem}.wm.png", social_handles=wm_handles, logo_path=logo_p)
+                if wm:
+                    wm_png, ww, wh = wm
+                    wx, wy = _watermark_xy(
+                        str(cfg.get("watermark_pos", "bottom-right")),
+                        W,
+                        H,
+                        ww,
+                        wh,
+                        cap_y=float(cfg.get("cap_y", 0.70)),
+                        seam_y=seam,
+                    )
+                    inputs += ["-i", str(wm_png)]
+                    chain += f";[{v_label}][{next_in}:v]overlay={max(0, wx)}:{max(0, wy)}[wmarked]"
+                    v_label = "wmarked"
+                    next_in += 1
+            except (OSError, ValueError) as exc:
+                say(f"  watermark skipped ({exc})", "warn")
 
-    # Audio chain (+ optional background music bed + loudness mastering)
+        cta_text = cfg.get("cta_text")
+        if cta_text:
+            try:
+                cta = branding.render_cta_banner(str(cta_text), cfg, clips_dir / f"{stem}.cta.png")
+                if cta:
+                    cta_png, _, ch = cta
+                    cta_y = max(0, H - ch - int(H * 0.16))
+                    show_at = max(0.0, eff_length - 3.5)
+                    inputs += ["-i", str(cta_png)]
+                    chain += (
+                        f";[{v_label}][{next_in}:v]overlay=(W-w)/2:{cta_y}"
+                        f":enable='gte(t,{show_at:.2f})'[ctad]"
+                    )
+                    v_label = "ctad"
+                    next_in += 1
+            except (OSError, ValueError) as exc:
+                say(f"  CTA banner skipped ({exc})", "warn")
+
+        if cfg.get("progress_bar"):
+            p_src, p_ov = effects.progress_bar_filter(
+                v_label, "pbar", W, H, eff_length, color_hex=str(cfg.get("cap_active", "FFD400"))
+            )
+            chain += f";{p_src};{p_ov}"
+            v_label = "pbar"
+
+    if cfg.get("fade_io"):
+        chain += ";" + effects.fade_video_filter(v_label, "faded", eff_length)
+        v_label = "faded"
+
+    # Audio chain (+ denoise/compress/profanity mute/ducked BGM/loudness)
+    bgm_idx: int | None = None
     bgm_path = cfg.get("bgm")
     if bgm_path and Path(str(bgm_path)).expanduser().exists():
         bgm_resolved = str(Path(str(bgm_path)).expanduser())
-        bgm_db = float(cfg.get("bgm_db", -24.0))
-        inputs += ["-stream_loop", "-1", "-t", f"{length:.3f}", "-i", bgm_resolved]
+        inputs += ["-stream_loop", "-1", "-t", f"{eff_length:.3f}", "-i", bgm_resolved]
         bgm_idx = next_in
         next_in += 1
-        chain += (
-            f";[{bgm_idx}:a]volume={bgm_db:.1f}dB,aresample=48000[bgm_a];"
-            f"[0:a]aresample=48000[main_a];"
-            f"[main_a][bgm_a]amix=inputs=2:duration=first:dropout_transition=2[mixed_a]"
-        )
-        a_label = "mixed_a"
-    else:
-        chain += ";[0:a]aresample=48000[main_a]"
-        a_label = "main_a"
 
-    if cfg.get("loudness") is not None:
-        chain += f";[{a_label}]loudnorm=I={cfg['loudness']}:TP=-1.5:LRA=11[aud]"
-        a_label = "aud"
+    audio_chain, a_label = effects.build_audio_chain(
+        length=length,
+        cfg=cfg,
+        mute_spans=mute_spans,
+        bgm_input_idx=bgm_idx,
+        has_source_audio=has_audio,
+        speed_factor=spd,
+    )
+    chain += ";" + audio_chain
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     enc = video_encoder(fast)
@@ -303,7 +380,24 @@ def _render_from_source(
     )
     produced = clips_dir / dest.name
     produced.replace(dest)
-    return look, ass_path, exports
+
+    if render_overlays and (cfg.get("intro_path") or cfg.get("outro_path")):
+        has_intro = bool(cfg.get("intro_path") and Path(str(cfg["intro_path"])).expanduser().is_file())
+        has_outro = bool(cfg.get("outro_path") and Path(str(cfg["outro_path"])).expanduser().is_file())
+        if has_intro or has_outro:
+            stitched = clips_dir / f"{stem}.stitched.mp4"
+            effects.stitch_intro_outro(
+                dest,
+                stitched,
+                cfg.get("intro_path"),
+                cfg.get("outro_path"),
+                W,
+                H,
+                fps=min(60.0, float(info.get("fps") or 30.0)),
+            )
+            stitched.replace(dest)
+
+    return look, ass_path, exports_list
 
 
 def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
@@ -407,7 +501,7 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         render_offset = active_offset
 
     dest = ctx["outdir"] / f"{stem}.mp4"
-    look, _, exports = _render_from_source(
+    look, _, export_files = _render_from_source(
         render_src,
         render_offset,
         active_length,
@@ -421,12 +515,58 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         ctx.get("cam"),
         ctx.get("fast", False),
         spike_times=spike_times,
+        render_overlays=True,
     )
+
+    clean_rel: str | None = None
+    if cfg.get("export_clean"):
+        clean_dest = ctx["outdir"] / "clean" / f"{stem}.mp4"
+        _render_from_source(
+            render_src,
+            render_offset,
+            active_length,
+            words,
+            None,
+            clips_dir,
+            f"{stem}_clean",
+            clean_dest,
+            cfg,
+            memory,
+            ctx.get("cam"),
+            ctx.get("fast", False),
+            spike_times=spike_times,
+            render_overlays=False,
+        )
+        clean_rel = f"clean/{stem}.mp4"
+        export_files.append(clean_dest)
+
+    thumb_rel: str | None = None
+    if cfg.get("export_thumbnail", True):
+        thumb_dest = ctx["outdir"] / "thumbnails" / f"{stem}.jpg"
+        try:
+            exports.export_thumbnail(dest, thumb_dest)
+            thumb_rel = f"thumbnails/{stem}.jpg"
+        except Problem:
+            thumb_rel = None
+
+    platform_files: list[str] = []
+    enc_fast = video_encoder(bool(ctx.get("fast", False)))
+    for plat_name in cfg.get("export_platforms") or []:
+        prof = exports.get_platform_profile(str(plat_name))
+        if prof.width != int(cfg["width"]) or prof.height != int(cfg["height"]) or len(cfg.get("export_platforms") or []) > 1:
+            p_dest = ctx["outdir"] / "exports" / prof.name / f"{stem}.mp4"
+            exports.export_platform_variant(dest, p_dest, prof, fast_encoder=enc_fast)
+            platform_files.append(f"exports/{prof.name}/{stem}.mp4")
 
     # Save original raw transcript + editable caption JSON for Studio
     write_json(studio_dir / "transcript_raw.json", {"words": raw_words_snapshot, "language": cap_lang})
+    caption_words = (
+        effects.mask_profanity(words, cfg.get("profanity_words"))[0]
+        if cfg.get("profanity_mute")
+        else words
+    )
     subs.save_captions_json(
-        words,
+        caption_words,
         studio_dir / "captions.json",
         meta={
             "id": stem,
@@ -462,8 +602,7 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
     if jc_tmp.exists():
         jc_tmp.unlink(missing_ok=True)
 
-    say(f"  saved {dest.name} ({look}, {len(words)} words)", "good")
-    return {
+    clip_record = {
         "id": stem,
         "file": dest.name,
         "type": pick.get("type"),
@@ -472,14 +611,26 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         "hashtags": pick.get("hashtags", []),
         "score": pick.get("score"),
         "why": pick.get("why"),
+        "score_breakdown": pick.get("score_breakdown"),
         "look": look,
         "start": round(start, 1),
         "end": round(end, 1),
         "seconds": round(active_length, 1),
         "sync": round(conf, 2),
         "language": cap_lang,
-        "exports": [p.name for p in exports],
+        "clean_file": clean_rel,
+        "thumbnail": thumb_rel,
+        "platform_exports": platform_files,
+        "exports": [p.name for p in export_files],
     }
+    pkg = exports.build_social_metadata(pick, clip_record, words)
+    pkg_dir = ctx["outdir"] / "packages"
+    pkg_dir.mkdir(exist_ok=True)
+    write_json(pkg_dir / f"{stem}.json", pkg)
+    clip_record["package"] = f"packages/{stem}.json"
+
+    say(f"  saved {dest.name} ({look}, {len(words)} words)", "good")
+    return clip_record
 
 
 def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -> dict:
@@ -499,6 +650,7 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
     for k in (
         "cap_preset", "cap_y", "cap_color", "cap_active", "cap_size", "cap_words",
         "cap_upper", "title_style", "layout", "watermark", "punch_zoom",
+        "color_preset", "fade_io", "progress_bar", "brand_kit", "social_handles", "cta_text",
     ):
         if k in overrides and overrides[k] is not None:
             cfg[k] = overrides[k]
@@ -513,7 +665,7 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
     work_tmp.mkdir(exist_ok=True)
     dest = outdir / (meta.get("file") or f"{clip_id}.mp4")
     memory: dict = {}
-    look, _, exports = _render_from_source(
+    look, _, export_files = _render_from_source(
         src,
         0.0,
         length,
@@ -563,4 +715,4 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
                     c["hashtags"] = overrides["hashtags"]
         write_json(clips_meta_path, clips_json)
 
-    return {"id": clip_id, "file": dest.name, "look": look, "meta": meta, "exports": [p.name for p in exports]}
+    return {"id": clip_id, "file": dest.name, "look": look, "meta": meta, "exports": [p.name for p in export_files]}
