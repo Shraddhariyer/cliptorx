@@ -6,7 +6,7 @@ import datetime
 import hashlib
 from pathlib import Path
 
-from . import highlights, media, produce, profiles, transcribe, vision
+from . import common, highlights, media, produce, profiles, qa, store, transcribe, vision
 from .common import (
     CACHE_DIR,
     DATA_DIR,
@@ -55,133 +55,230 @@ def process(source: str, opts, cfg: dict) -> dict:
     args = [] if is_local else media.ytdlp_args(source, getattr(opts, "cookies", None))
     work = work_dir(source)
 
-    with watch.lap("look up"):
-        meta = media.metadata(source, args, work)
-    tag(meta["name"][:18])
-    live = meta.get("live_status") == "is_live"
-    if live:
-        say("this stream is live: clipping what has been streamed so far", "warn")
-
-    with watch.lap("audio"):
-        audio = media.audio(source, args, work, live=live, meta=meta)
-    total = probe(audio)["duration"] or float(meta.get("duration") or 0)
-    lo, hi = section_bounds(opts, total, work)
-    say(
-        f"{meta['title'][:70]}  ({human(total)}"
-        + (f", clipping {clock(lo)}-{clock(hi)})" if (lo, hi) != (0.0, total) else ")"),
-        "good",
-    )
-
-    topic = getattr(opts, "topic", None) or "this video"
-    focus = getattr(opts, "focus", None)
-    prompt_hint = transcribe.build_initial_prompt(
-        topic=topic,
-        creator=meta["name"],
-        title=meta["title"],
-        vocabulary=cfg.get("vocabulary"),
-        language=cfg.get("language"),
-    )
-
-    with watch.lap("transcribe"):
-        emit_event("stage", stage="transcribe", source=source)
-        heard = transcribe.scan(audio, total, lo, hi, work, cfg, live=live, prompt_hint=prompt_hint)
-        spike_db = transcribe.spikes(heard["volume"])
-        chat = transcribe.chat_speed(source, args, work, meta, cfg)
-
-    profile = profiles.get_profile(
-        cfg.get("mode", "auto"),
-        title=meta["title"],
-        topic=topic,
-        words=heard["words"],
-        duration=hi - lo,
-    )
-    cfg = profiles.apply_profile_defaults(cfg, profile, explicit_keys=set(getattr(opts, "explicit_keys", []) or []))
-
-    with watch.lap("vision"):
-        emit_event("stage", stage="vision", mode=profile.name)
-        vis_src = meta["local_path"] if meta.get("is_local") else audio
-        visual = vision.analyze_video_signals(vis_src, total, lo, hi, mode=profile.name)
-
-    video = {
-        "title": meta["title"],
-        "name": meta["name"],
-        "url": source,
-        "topic": topic,
-        "focus": focus,
-    }
-    with watch.lap("pick"):
-        emit_event("stage", stage="pick", source=source, mode=profile.name)
-        picks = highlights.pick(
-            heard,
-            spike_db,
-            chat,
-            lo,
-            hi,
-            work,
-            cfg,
-            video,
-            opts.brain_resolved,
-            getattr(opts, "model", None),
-            redo=getattr(opts, "repick", False),
-            visual=visual,
+    sec_tag = str(getattr(opts, "section", None) or "")
+    job_id = getattr(opts, "job_id", None) or hashlib.sha1(f"{source.strip()}|{sec_tag}".encode()).hexdigest()[:12]
+    try:
+        target_db_dir = DATA_DIR if str(DATA_DIR) != str(common.DATA_DIR) else common.DATA_DIR
+        db = store.JobStore(data_dir=target_db_dir)
+    except PermissionError:
+        db = store.JobStore(db_path=work / "myclip.db")
+    try:
+        db.create_job(
+            source=source,
+            mode=str(cfg.get("mode", "auto")),
+            cfg=cfg,
+            job_id=job_id,
         )
 
-    day = datetime.date.today().isoformat()
-    out_root = Path(opts.out).expanduser() if getattr(opts, "out", None) else DATA_DIR
-    outdir = (
-        out_root
-        / day
-        / slug(topic, 30)
-        / f"{slug(meta['name'], 24)}__{slug(meta['title'], 40)}"
-    )
-    memory = read_json(work / "cam.json", {}) or {}
-    # Lock stream-detected language for captioning unless hinglish/explicit
-    cap_lang = cfg.get("language")
-    if not cap_lang or str(cap_lang).lower() == "auto":
-        cap_lang = heard.get("language")
+        def _check_cancel() -> None:
+            if db.is_cancelled(job_id):
+                db.update_status(job_id, "cancelled")
+                raise Problem(f"job '{job_id}' cancelled")
 
-    ctx = {
-        "url": source,
-        "args": args,
-        "audio": audio,
-        "work": work,
-        "outdir": outdir,
-        "language": cap_lang,
-        "fast": getattr(opts, "fast", False),
-        "cam": getattr(opts, "cam_box", None),
-        "meta": meta,
-        "prompt_hint": prompt_hint,
-        "spike_db": spike_db,
-    }
-    made = []
-    with watch.lap("render"):
-        emit_event("stage", stage="render", count=len(picks))
-        for i, pick in enumerate(picks, 1):
-            try:
-                made.append(produce.make(i, pick, ctx, cfg, memory))
-            except Exception as exc:  # noqa: BLE001
-                say(f"clip {i} failed: {str(exc)[:300]}", "bad")
-    write_json(work / "cam.json", memory)
+        _check_cancel()
+        with watch.lap("look up"):
+            db.update_status(job_id, "running", stage="ingest")
+            meta = media.metadata(source, args, work)
+        tag(meta["name"][:18])
+        live = meta.get("live_status") == "is_live"
+        if live:
+            say("this stream is live: clipping what has been streamed so far", "warn")
 
-    summary = (
-        f"{human(hi - lo)} of media -> {len(made)} clip(s) in {human(watch.total())} ("
-        + ", ".join(f"{k} {human(v)}" for k, v in watch.parts.items())
-        + ")"
-    )
-    if made:
-        posting_sheet(outdir, video, made, summary, lo, hi)
-        write_json(work / "progress.json", {"done_until": hi, "at": datetime.datetime.now().isoformat()})
-        if not getattr(opts, "keep_audio", False) and not live and not meta.get("is_local"):
-            audio.unlink(missing_ok=True)
-    say(summary, "good")
-    tag("")
-    return {
-        "name": meta["name"],
-        "title": meta["title"],
-        "outdir": outdir,
-        "clips": made,
-        "summary": summary,
-    }
+        with watch.lap("audio"):
+            audio = media.audio(source, args, work, live=live, meta=meta)
+        total = probe(audio)["duration"] or float(meta.get("duration") or 0)
+        lo, hi = section_bounds(opts, total, work)
+        db.save_checkpoint(job_id, "ingested", {"lo": lo, "hi": hi, "total": total, "fingerprint": meta.get("fingerprint")})
+        say(
+            f"{meta['title'][:70]}  ({human(total)}"
+            + (f", clipping {clock(lo)}-{clock(hi)})" if (lo, hi) != (0.0, total) else ")"),
+            "good",
+        )
+
+        topic = getattr(opts, "topic", None) or "this video"
+        focus = getattr(opts, "focus", None)
+        prompt_hint = transcribe.build_initial_prompt(
+            topic=topic,
+            creator=meta["name"],
+            title=meta["title"],
+            vocabulary=cfg.get("vocabulary"),
+            language=cfg.get("language"),
+        )
+
+        _check_cancel()
+        with watch.lap("transcribe"):
+            emit_event("stage", stage="transcribe", source=source)
+            db.update_status(job_id, "running", stage="transcribe", title=meta["title"])
+            heard = transcribe.scan(audio, total, lo, hi, work, cfg, live=live, prompt_hint=prompt_hint)
+            spike_db = transcribe.spikes(heard["volume"])
+            chat = transcribe.chat_speed(source, args, work, meta, cfg)
+        db.save_checkpoint(job_id, "transcribed", {"language": heard["language"], "word_count": len(heard["words"])})
+
+        profile = profiles.get_profile(
+            cfg.get("mode", "auto"),
+            title=meta["title"],
+            topic=topic,
+            words=heard["words"],
+            duration=hi - lo,
+        )
+        cfg = profiles.apply_profile_defaults(cfg, profile, explicit_keys=set(getattr(opts, "explicit_keys", []) or []))
+
+        _check_cancel()
+        with watch.lap("vision"):
+            emit_event("stage", stage="vision", mode=profile.name)
+            db.update_status(job_id, "running", stage="vision")
+            vis_src = meta["local_path"] if meta.get("is_local") else audio
+            visual = vision.analyze_video_signals(vis_src, total, lo, hi, mode=profile.name)
+        db.save_checkpoint(job_id, "analyzed", {"profile": profile.name})
+
+        video = {
+            "title": meta["title"],
+            "name": meta["name"],
+            "url": source,
+            "topic": topic,
+            "focus": focus,
+            "is_local": bool(meta.get("is_local")),
+            "local_path": meta.get("local_path"),
+            "fingerprint": meta.get("fingerprint"),
+        }
+        _check_cancel()
+        with watch.lap("pick"):
+            emit_event("stage", stage="pick", source=source, mode=profile.name)
+            db.update_status(job_id, "running", stage="pick")
+            picks = highlights.pick(
+                heard,
+                spike_db,
+                chat,
+                lo,
+                hi,
+                work,
+                cfg,
+                video,
+                opts.brain_resolved,
+                getattr(opts, "model", None),
+                redo=getattr(opts, "repick", False),
+                visual=visual,
+            )
+        db.save_checkpoint(job_id, "picked", {"count": len(picks)})
+
+        day = datetime.date.today().isoformat()
+        out_root = Path(opts.out).expanduser() if getattr(opts, "out", None) else DATA_DIR
+        outdir = (
+            out_root
+            / day
+            / slug(topic, 30)
+            / f"{slug(meta['name'], 24)}__{slug(meta['title'], 40)}"
+        )
+        db.update_status(job_id, "running", stage="render", project_dir=outdir)
+        memory = read_json(work / "cam.json", {}) or {}
+        cap_lang = cfg.get("language")
+        if not cap_lang or str(cap_lang).lower() == "auto":
+            cap_lang = heard.get("language")
+
+        ctx = {
+            "url": source,
+            "args": args,
+            "audio": audio,
+            "work": work,
+            "outdir": outdir,
+            "language": cap_lang,
+            "fast": getattr(opts, "fast", False),
+            "cam": getattr(opts, "cam_box", None),
+            "meta": meta,
+            "prompt_hint": prompt_hint,
+            "spike_db": spike_db,
+        }
+
+        prior_clips = {c["clip_id"]: c for c in db.list_clips(job_id)}
+        resume_mode = bool(getattr(opts, "resume", False) and not getattr(opts, "repick", False))
+
+        made = []
+        with watch.lap("render"):
+            emit_event("stage", stage="render", count=len(picks))
+            for i, pick in enumerate(picks, 1):
+                _check_cancel()
+                stem_guess = f"{i:02d}_{slug(pick.get('title') or pick.get('type'), 48)}"
+                prior = prior_clips.get(stem_guess)
+                if (
+                    resume_mode
+                    and prior
+                    and prior.get("status") == "rendered"
+                    and prior.get("file")
+                    and (outdir / prior["file"]).is_file()
+                    and (outdir / prior["file"]).stat().st_size > 1000
+                ):
+                    say(f"clip {i}: resuming cached {prior['file']}", "info")
+                    if prior.get("meta"):
+                        made.append(prior["meta"])
+                        continue
+                try:
+                    rec = produce.make(i, pick, ctx, cfg, memory)
+                    qrep = qa.verify_clip(
+                        outdir / rec["file"],
+                        clip_meta=rec,
+                        project_dir=outdir,
+                        cfg=cfg,
+                        check_signals=True,
+                    )
+                    if qrep["retry_suggestions"] and (not qrep["passed"] or qrep["metrics"].get("peak_dbfs", -99) >= -0.05):
+                        say(f"  QA auto-retry on {rec['id']} with {qrep['retry_suggestions']}", "warn")
+                        produce.rerender_clip(outdir, rec["id"], {**qrep["retry_suggestions"], "fast": ctx["fast"]}, cfg)
+                        qrep = qa.verify_clip(
+                            outdir / rec["file"],
+                            clip_meta=rec,
+                            project_dir=outdir,
+                            cfg=cfg,
+                            check_signals=True,
+                        )
+                    rec["qa"] = {"passed": qrep["passed"], "score": qrep["score"]}
+                    db.upsert_clip(
+                        job_id,
+                        rec["id"],
+                        "rendered",
+                        file=rec["file"],
+                        qa_passed=qrep["passed"],
+                        qa_score=qrep["score"],
+                        meta=rec,
+                    )
+                    made.append(rec)
+                except Exception as exc:  # noqa: BLE001
+                    db.upsert_clip(job_id, stem_guess, "failed", meta={"error": str(exc)[:300]})
+                    say(f"clip {i} failed: {str(exc)[:300]}", "bad")
+        write_json(work / "cam.json", memory)
+
+        summary = (
+            f"{human(hi - lo)} of media -> {len(made)} clip(s) in {human(watch.total())} ("
+            + ", ".join(f"{k} {human(v)}" for k, v in watch.parts.items())
+            + ")"
+        )
+        qa_report = None
+        if made:
+            posting_sheet(outdir, video, made, summary, lo, hi)
+            qa_report = qa.verify_project(outdir, cfg=cfg, check_signals=True)
+            db.save_checkpoint(job_id, "validated", {"passed": qa_report["passed"], "average_score": qa_report["average_score"]})
+            write_json(work / "progress.json", {"done_until": hi, "at": datetime.datetime.now().isoformat()})
+            if not getattr(opts, "keep_audio", False) and not live and not meta.get("is_local"):
+                audio.unlink(missing_ok=True)
+        db.update_status(job_id, "completed", stage="done", project_dir=outdir)
+        say(summary, "good")
+        tag("")
+        return {
+            "job_id": job_id,
+            "name": meta["name"],
+            "title": meta["title"],
+            "outdir": outdir,
+            "clips": made,
+            "qa": qa_report,
+            "summary": summary,
+        }
+    except Exception as exc:
+        if type(exc).__name__ == "NeedAgent":
+            db.update_status(job_id, "waiting_agent", stage="pick")
+        elif not db.is_cancelled(job_id):
+            db.update_status(job_id, "failed", error=str(exc)[:400])
+        raise
+    finally:
+        db.close()
 
 
 def posting_sheet(outdir: Path, video: dict, clips: list[dict], summary: str, lo: float, hi: float) -> None:

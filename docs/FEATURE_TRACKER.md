@@ -40,8 +40,8 @@ Legend: `[x]` Done & Verified · `[-]` In Progress · `[ ]` Planned
 - [x] Platform export profiles (`youtube_shorts`, `instagram_reels`, `tiktok`, `facebook_reels`, `youtube_landscape`, `custom`) + `clean/<id>.mp4` + thumbnail + social package — `exports.py`, `produce.py` (verified: `ruff check` clean; `pytest -v` 59 passed, 1 sandbox-skipped live whisper test)
 
 ## Phase 5 — Quality Assurance, Persistence & Reliability
-- [ ] SQLite job store & workspace layout (`workspace/projects/<id>/...`) with checkpointing & resume
-- [ ] Automated post-render QA verifier (`quality-report.json`: duration, A/V sync, loudness, black frames, silent spans, caption overlap/bounds, watermark check, retry)
+- [x] SQLite job store & checkpointing with resume and cancellation (`store.py`, `pipeline.py`, `cli.py`: `status`, `resume`, `cancel`)
+- [x] Automated post-render QA verifier (`qa.py`, `quality-report.json`: duration, A/V sync, loudness `ebur128`, black frames, silent spans, caption overlap/bounds, source fingerprint integrity check, auto-retry hook; verified `62 passed, 1 skipped`)
 
 ## Phase 6 — Local Web Studio Upgrades
 - [ ] Timeline/clip boundary adjustment, undo/redo, brand kit manager, QA report viewer, batch editing, cancellation

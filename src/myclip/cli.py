@@ -21,8 +21,10 @@ from . import (
     media,
     pipeline,
     produce,
+    qa,
     schema,
     setup_env,
+    store,
     transcribe,
 )
 from .common import (
@@ -141,6 +143,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--clean", dest="export_clean", action="store_true", default=None, help="also export clean.mp4 without overlays")
     c.add_argument("--platforms", help="comma-separated export profiles (youtube_shorts,tiktok,instagram_reels,...)")
     c.add_argument("--vtt", dest="export_vtt", action="store_true", default=None, help="also export .vtt subtitles")
+    c.add_argument("--resume", action="store_true", help="skip already-rendered clips and resume from checkpoints")
     c.add_argument("--repick", action="store_true", help="re-pick moments (keeps cached downloads)")
     c.add_argument("--keep-audio", action="store_true", help="keep full stream audio afterwards")
 
@@ -198,6 +201,14 @@ def parser() -> argparse.ArgumentParser:
     br_show = br_sub.add_parser("show", help="show a saved brand kit")
     br_show.add_argument("name")
     _output_flags(br_show)
+
+    rsm = sub.add_parser("resume", help="resume a previously saved or interrupted job by job ID")
+    rsm.add_argument("job_id", help="job ID from `myclip status --json`")
+    _output_flags(rsm)
+
+    cnl = sub.add_parser("cancel", help="request cancellation for a queued/running job")
+    cnl.add_argument("job_id", help="job ID to cancel")
+    _output_flags(cnl)
 
     stat = sub.add_parser("status", help="show recent jobs/projects in workspace")
     _output_flags(stat)
@@ -283,23 +294,7 @@ def _validate_project_dir(target: Path) -> dict:
     data = read_json(clips_file)
     if not isinstance(data, dict) or not isinstance(data.get("clips"), list):
         raise Problem(f"invalid clips.json format in {target}")
-    checks: list[dict] = []
-    all_ok = True
-    for c in data["clips"]:
-        fname = c.get("file") or ""
-        mp4 = target / fname
-        exists = mp4.is_file() and mp4.stat().st_size > 1000
-        info = probe(mp4) if exists else {"width": 0, "height": 0, "duration": 0, "has_video": False, "has_audio": False}
-        valid = bool(exists and info["has_video"] and info["duration"] > 0.5)
-        all_ok &= valid
-        checks.append({
-            "file": fname,
-            "exists": exists,
-            "valid_streams": valid,
-            "resolution": f"{info['width']}x{info['height']}" if exists else None,
-            "duration": round(info["duration"], 2) if exists else 0.0,
-        })
-    return {"type": "project", "valid": all_ok, "folder": str(target), "clips": checks}
+    return qa.verify_project(target, check_signals=True)
 
 
 def _execute_clip_sources(urls: list[str], opts, cfg: dict) -> tuple[list[dict], list[tuple[Path, Path]], list[tuple[str, str]]]:
@@ -378,18 +373,77 @@ def main(argv: list[str] | None = None) -> int:
                     if ".cache" in f.parts:
                         continue
                     data = read_json(f, {}) or {}
+                    qa_rep = read_json(f.parent / "quality-report.json", {}) or {}
                     projects.append({
                         "folder": str(f.parent),
                         "title": (data.get("source") or {}).get("title"),
                         "clips": len(data.get("clips") or []),
+                        "qa_passed": qa_rep.get("passed"),
                     })
+            jobs: list[dict] = []
+            try:
+                db = store.JobStore(data_dir=DATA_DIR)
+                try:
+                    jobs = db.list_jobs(limit=20)
+                finally:
+                    db.close()
+            except Exception:
+                jobs = []
             if json_out:
-                _emit_json({"workspace": str(DATA_DIR), "projects": projects}, True)
+                _emit_json({"workspace": str(DATA_DIR), "jobs": jobs, "projects": projects}, True)
             else:
+                for j in jobs[:10]:
+                    print(f"  [{j['status']:10}] {j['job_id']}  {j.get('stage') or '-'}  {j.get('title') or j['source']}")
                 for p in projects:
                     print(f"  {p['clips']} clip(s)  {p['title'] or ''}  -> {p['folder']}")
-                if not projects:
+                if not projects and not jobs:
                     print("  no projects yet in", DATA_DIR)
+            return 0
+        if opts.command == "cancel":
+            db = store.JobStore(data_dir=DATA_DIR)
+            try:
+                ok = db.request_cancel(opts.job_id)
+            finally:
+                db.close()
+            if not ok:
+                raise Problem(f"job '{opts.job_id}' not found")
+            if json_out:
+                _emit_json({"ok": True, "job_id": opts.job_id, "status": "cancelling"}, True)
+            else:
+                say(f"cancellation requested for job {opts.job_id}", "warn")
+            return 0
+        if opts.command == "resume":
+            need("ffmpeg", "Install ffmpeg.")
+            db = store.JobStore(data_dir=DATA_DIR)
+            try:
+                job = db.get_job(opts.job_id)
+            finally:
+                db.close()
+            if not job:
+                raise Problem(f"job '{opts.job_id}' not found")
+            cfg_saved = config.load(job.get("config") or {})
+            r_opts = SimpleNamespace(
+                job_id=job["job_id"],
+                topic=job.get("title") or job.get("mode") or "clips",
+                focus=None,
+                cookies=None,
+                brain_resolved=brains.choose("auto"),
+                brain="auto",
+                model=None,
+                section=None,
+                new_only=False,
+                fast=False,
+                repick=False,
+                keep_audio=False,
+                resume=True,
+                cam_box=None,
+                out=None,
+            )
+            res = pipeline.process(job["source"], r_opts, cfg_saved)
+            if json_out:
+                _emit_json({"ok": True, "resumed": True, **res, "outdir": str(res["outdir"])}, True)
+            else:
+                say(f"resumed {res['job_id']} -> {res['outdir']}", "good")
             return 0
         if opts.command == "brand":
             bdir = branding.brand_kits_dir(data_dir=DATA_DIR)
