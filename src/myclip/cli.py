@@ -1,18 +1,49 @@
-"""Command-line interface: find / clip / studio / rerender / doctor / setup."""
+"""Command-line interface: find / clip / analyze / run / render / validate / studio / rerender / brand / doctor / setup."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import sys
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
-from . import brains, config, discover, pipeline, produce, setup_env
-from .common import DATA_DIR, Problem, keywords_for, model_path, need, say
+from . import (
+    brains,
+    config,
+    discover,
+    hardware,
+    highlights,
+    media,
+    pipeline,
+    produce,
+    schema,
+    setup_env,
+    transcribe,
+)
+from .common import (
+    DATA_DIR,
+    Problem,
+    emit_event,
+    keywords_for,
+    model_path,
+    need,
+    probe,
+    read_json,
+    say,
+    set_output_mode,
+    write_json,
+)
 
 AGENT_EXIT = 3
+
+
+def _output_flags(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--json", dest="json_out", action="store_true", help="emit machine-readable JSON result")
+    p.add_argument("--jsonl-events", action="store_true", help="stream structured JSONL progress events")
 
 
 def _common(p: argparse.ArgumentParser) -> None:
@@ -23,12 +54,13 @@ def _common(p: argparse.ArgumentParser) -> None:
         choices=["chrome", "edge", "firefox", "brave", "safari", "opera", "vivaldi"],
         help="use this browser's cookies (age-restricted YouTube, Kick, sub-only VODs)",
     )
+    _output_flags(p)
 
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="myclip",
-        description="Turn livestreams & local videos into captioned vertical clips + launch Web Studio.",
+        description="Agent-first local AI video clipper: streams & videos in, vertical shorts out.",
     )
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -38,7 +70,19 @@ def parser() -> argparse.ArgumentParser:
     f.add_argument("--when", choices=["hour", "today", "week", "month"])
     f.add_argument("--search", help="exact YouTube search words (default: '<topic> stream')")
 
-    c = sub.add_parser("clip", help="make clips from stream URLs or local video files")
+    an = sub.add_parser("analyze", help="extract metadata, transcript, and candidate highlights without rendering")
+    _common(an)
+    an.add_argument("source", help="stream URL or local video/audio file")
+    an.add_argument("--mode", choices=list(schema.CONTENT_MODES), default="auto")
+    an.add_argument("--language", help='speech language ("auto", "hinglish", "en", "hi", ...)')
+    an.add_argument("--scan-model", help="Whisper model for scanning")
+    an.add_argument("--clips", type=int, default=3)
+    an.add_argument("--brain", default="auto")
+    an.add_argument("--model", help="model name for AI brain")
+    an.add_argument("--section", help='only analyze a slice, e.g. "0:00:00-0:30:00"')
+    an.add_argument("--out", help="optional JSON output file path")
+
+    c = sub.add_parser("clip", help="make clips from stream URLs, local video files, or a natural-language prompt")
     _common(c)
     c.add_argument("urls", nargs="*", help="stream URLs (YouTube/Twitch/Kick) or local video file paths")
     c.add_argument("--find", action="store_true", help="find streams for --topic and clip them")
@@ -46,11 +90,15 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--when", choices=["hour", "today", "week", "month"])
     c.add_argument("--search", help="with --find: exact YouTube search words")
     c.add_argument("--out", help="custom output directory (default: ~/MyClip)")
+    c.add_argument("--prompt", help="natural-language editing instruction compiled into JobSpec")
+    c.add_argument("--mode", choices=list(schema.CONTENT_MODES), help="content clipping profile")
+    c.add_argument("--save-job", help="write resolved JobSpec YAML/JSON to this path")
+    c.add_argument("--dry-run", action="store_true", help="validate and output JobSpec without rendering")
     c.add_argument("--clips", type=int, help="clips per stream/video (default 3)")
     c.add_argument("--focus", help='extra guidance for moment picking, e.g. "clutch plays"')
     c.add_argument(
         "--brain",
-        default="auto",
+        default=None,
         choices=["auto", "claude", "codex", "gemini", "opencode", "ollama", "openai", "agent", "heuristic"],
         help="moment-picking backend",
     )
@@ -60,7 +108,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--layout", choices=list(config.LAYOUT_MODES))
     c.add_argument("--aspect", choices=list(config.ASPECT_DIMENSIONS), help="output aspect ratio")
     c.add_argument("--cam", help="facecam box as fractions x,y,w,h (e.g. 0.72,0.0,0.28,0.3)")
-    c.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS), help="caption preset")
+    c.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS) + ["cinematic"], help="caption preset")
     c.add_argument("--title-style", choices=list(config.TITLE_STYLES), help="title bar style")
     c.add_argument("--language", help='speech language ("auto", "hinglish", "en", "hi", ...)')
     c.add_argument("--scan-model", help="Whisper model for scanning (tiny/base/small/...)")
@@ -77,6 +125,23 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--repick", action="store_true", help="re-pick moments (keeps cached downloads)")
     c.add_argument("--keep-audio", action="store_true", help="keep full stream audio afterwards")
 
+    rn = sub.add_parser("run", help="execute a validated YAML or JSON JobSpec file")
+    rn.add_argument("job_file", help="path to job.yaml or job.json")
+    rn.add_argument("--dry-run", action="store_true", help="validate JobSpec without running")
+    _output_flags(rn)
+
+    val = sub.add_parser("validate", help="validate a JobSpec YAML/JSON file or verify rendered project outputs")
+    val.add_argument("target", help="path to job.yaml/job.json or rendered project directory")
+    _output_flags(val)
+
+    rnd = sub.add_parser("render", help="render or re-render clips in an existing output project directory")
+    rnd.add_argument("project_dir", help="output folder containing clips.json / .studio/")
+    rnd.add_argument("--clip-id", help="optional single clip ID")
+    rnd.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS))
+    rnd.add_argument("--layout", choices=list(config.LAYOUT_MODES))
+    rnd.add_argument("--fast", action="store_true")
+    _output_flags(rnd)
+
     st = sub.add_parser("studio", help="launch the local Web Studio dashboard & clip editor")
     st.add_argument("--host", default="127.0.0.1")
     st.add_argument("--port", type=int, default=8765)
@@ -90,41 +155,151 @@ def parser() -> argparse.ArgumentParser:
     rr.add_argument("--layout", choices=list(config.LAYOUT_MODES))
     rr.add_argument("--cam", help="facecam box x,y,w,h")
     rr.add_argument("--fast", action="store_true")
+    _output_flags(rr)
 
-    sub.add_parser("doctor", help="check installed tools, GPU, models, and backends")
+    br = sub.add_parser("brand", help="manage reusable creator brand kits")
+    br_sub = br.add_subparsers(dest="brand_action", required=True)
+    br_list = br_sub.add_parser("list", help="list saved brand kits")
+    _output_flags(br_list)
+    br_create = br_sub.add_parser("create", help="create or update a brand kit")
+    br_create.add_argument("name", help="brand kit name (slug)")
+    br_create.add_argument("--creator", help="creator display name")
+    br_create.add_argument("--youtube", help="YouTube handle e.g. @mychannel")
+    br_create.add_argument("--instagram", help="Instagram handle")
+    br_create.add_argument("--tiktok", help="TikTok handle")
+    br_create.add_argument("--position", default="top_right", choices=["top_left", "top_right", "bottom_left", "bottom_right"])
+    br_create.add_argument("--opacity", type=float, default=0.75)
+    _output_flags(br_create)
+    br_show = br_sub.add_parser("show", help="show a saved brand kit")
+    br_show.add_argument("name")
+    _output_flags(br_show)
+
+    stat = sub.add_parser("status", help="show recent jobs/projects in workspace")
+    _output_flags(stat)
+
+    doc = sub.add_parser("doctor", help="check installed tools, hardware, GPU/encoders, models, and backends")
+    _output_flags(doc)
+
     su = sub.add_parser("setup", help="install dependencies and download speech/face models")
     su.add_argument("--current-env", action="store_true", help="install into current Python environment")
+    su.add_argument("--verify-smoke", action="store_true", help="run quick synthetic FFmpeg render test")
     return p
 
 
-def doctor() -> int:
-    ok = True
-    for tool in ("ffmpeg", "ffprobe", "yt-dlp"):
-        found = shutil.which(tool)
-        print(f"  {'ok ' if found else 'MISSING'} {tool}")
-        ok &= bool(found)
-    js = shutil.which("deno") or shutil.which("node") or shutil.which("bun")
-    print(f"  {'ok ' if js else 'MISSING'} JavaScript runtime (deno/node/bun)")
-    for mod in ("faster_whisper", "cv2", "PIL", "fastapi", "uvicorn"):
+def doctor_report() -> dict:
+    tools = {t: bool(shutil.which(t)) for t in ("ffmpeg", "ffprobe", "yt-dlp")}
+    js = bool(shutil.which("deno") or shutil.which("node") or shutil.which("bun"))
+    py_mods = {}
+    for mod in ("faster_whisper", "cv2", "PIL", "fastapi", "uvicorn", "pydantic", "yaml"):
         try:
             __import__(mod)
-            print(f"  ok  python:{mod}")
+            py_mods[mod] = True
         except ImportError:
-            print(f"  -   python:{mod} (optional or not in active env)")
-    try:
-        import ctranslate2
-        cuda_n = ctranslate2.get_cuda_device_count()
-        print(f"  {'ok ' if cuda_n else ' - '} CUDA GPU devices: {cuda_n}")
-    except Exception:
-        print("   -  CUDA check unavailable (CPU mode)")
-    for b in brains.CLI_ORDER:
-        print(f"  {'ok ' if shutil.which(b) else ' - '} {b} CLI")
-    print(f"  {'ok ' if brains.ollama_available() else ' - '} Ollama local server")
-    print(f"  brain chosen with --brain auto: {brains.choose('auto')}")
+            py_mods[mod] = False
+    hw = hardware.detect_hardware(data_dir=DATA_DIR, check_encoders=tools["ffmpeg"])
+    cli_brains = {b: bool(shutil.which(b)) for b in brains.CLI_ORDER}
+    ollama_ok = brains.ollama_available()
     face = model_path("face_yunet.onnx")
-    print(f"  {'ok ' if face.exists() else ' - '} face model ({face})")
-    print(f"  output folder: {DATA_DIR}")
-    return 0 if ok else 1
+    whisper_dir = model_path("whisper")
+    cached_models: list[str] = []
+    try:
+        if whisper_dir.exists():
+            cached_models = sorted({p.name.replace("models--Systran--faster-whisper-", "") for p in whisper_dir.iterdir() if p.is_dir()})
+    except OSError:
+        pass
+    ok = tools["ffmpeg"] and tools["ffprobe"] and py_mods["cv2"] and py_mods["PIL"]
+    return {
+        "ok": ok,
+        "tools": {**tools, "js_runtime": js},
+        "python_modules": py_mods,
+        "hardware": hw,
+        "ai_backends": {
+            "cli": cli_brains,
+            "ollama": ollama_ok,
+            "openai_env": bool(__import__("os").environ.get("OPENAI_API_KEY")),
+            "auto_choice": brains.choose("auto"),
+        },
+        "models": {
+            "face_yunet": face.exists(),
+            "whisper_dir": str(whisper_dir),
+            "whisper_cached": cached_models,
+        },
+        "output_folder": str(DATA_DIR),
+    }
+
+
+def doctor(json_out: bool = False) -> int:
+    rep = doctor_report()
+    if json_out:
+        print(json.dumps(rep, indent=2))
+        return 0 if rep["ok"] else 1
+    for tool, found in rep["tools"].items():
+        print(f"  {'ok ' if found else 'MISSING'} {tool}")
+    for mod, found in rep["python_modules"].items():
+        print(f"  {'ok ' if found else ' - '} python:{mod}")
+    hw = rep["hardware"]
+    print(f"  cpu: {hw['cpu_cores']} cores | ram: {hw['ram_total_gb']} GB | disk free: {hw['disk_free_gb']} GB")
+    print(f"  cuda devices: {hw['cuda_devices']} | encoders: {', '.join(hw['encoders']) or 'none'}")
+    print(f"  recommended profile: {hw['recommended']['profile']} (scan={hw['recommended']['scan_model']}, caption={hw['recommended']['caption_model']})")
+    for b, found in rep["ai_backends"]["cli"].items():
+        print(f"  {'ok ' if found else ' - '} {b} CLI")
+    print(f"  {'ok ' if rep['ai_backends']['ollama'] else ' - '} Ollama local server")
+    print(f"  brain chosen with --brain auto: {rep['ai_backends']['auto_choice']}")
+    print(f"  {'ok ' if rep['models']['face_yunet'] else ' - '} face model")
+    print(f"  cached whisper models: {', '.join(rep['models']['whisper_cached']) or 'none yet'}")
+    print(f"  output folder: {rep['output_folder']}")
+    return 0 if rep["ok"] else 1
+
+
+def _validate_project_dir(target: Path) -> dict:
+    clips_file = target / "clips.json"
+    if not clips_file.is_file():
+        raise Problem(f"missing clips.json in {target}")
+    data = read_json(clips_file)
+    if not isinstance(data, dict) or not isinstance(data.get("clips"), list):
+        raise Problem(f"invalid clips.json format in {target}")
+    checks: list[dict] = []
+    all_ok = True
+    for c in data["clips"]:
+        fname = c.get("file") or ""
+        mp4 = target / fname
+        exists = mp4.is_file() and mp4.stat().st_size > 1000
+        info = probe(mp4) if exists else {"width": 0, "height": 0, "duration": 0, "has_video": False, "has_audio": False}
+        valid = bool(exists and info["has_video"] and info["duration"] > 0.5)
+        all_ok &= valid
+        checks.append({
+            "file": fname,
+            "exists": exists,
+            "valid_streams": valid,
+            "resolution": f"{info['width']}x{info['height']}" if exists else None,
+            "duration": round(info["duration"], 2) if exists else 0.0,
+        })
+    return {"type": "project", "valid": all_ok, "folder": str(target), "clips": checks}
+
+
+def _execute_clip_sources(urls: list[str], opts, cfg: dict) -> tuple[list[dict], list[tuple[Path, Path]], list[tuple[str, str]]]:
+    results, waiting, failed = [], [], []
+
+    def one(src: str):
+        try:
+            try:
+                return pipeline.process(src, opts, cfg)
+            except brains.SignedOut as exc:
+                if getattr(opts, "brain", "auto") != "auto":
+                    raise
+                say(f"{exc} Switching to heuristic picker.", "warn")
+                opts.brain_resolved = "heuristic"
+                return pipeline.process(src, opts, cfg)
+        except brains.NeedAgent as need_more:
+            waiting.extend(need_more.waiting)
+        except Exception as exc:  # noqa: BLE001
+            failed.append((src, str(exc)))
+            say(f"{src}: {str(exc)[:400]}", "bad")
+        return None
+
+    with ThreadPoolExecutor(max_workers=max(1, getattr(opts, "parallel", 2))) as pool:
+        results = [r for r in pool.map(one, urls) if r]
+    return results, waiting, failed
 
 
 def print_found(found: list[dict]) -> None:
@@ -138,19 +313,106 @@ def print_found(found: list[dict]) -> None:
     print()
 
 
+def _brand_dir() -> Path:
+    d = DATA_DIR / "brand-kits"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _emit_json(payload: dict, json_out: bool) -> None:
+    if json_out:
+        print(json.dumps(payload, indent=2, default=str, ensure_ascii=False))
+
+
 def main(argv: list[str] | None = None) -> int:
     opts = parser().parse_args(argv)
+    json_out = bool(getattr(opts, "json_out", False))
+    jsonl_events = bool(getattr(opts, "jsonl_events", False))
+    set_output_mode(jsonl=jsonl_events, quiet=json_out and not jsonl_events)
+
     try:
         if opts.command == "doctor":
-            return doctor()
+            return doctor(json_out=json_out)
         if opts.command == "setup":
-            return setup_env.main(["--current-env"] if opts.current_env else [])
+            args = []
+            if opts.current_env:
+                args.append("--current-env")
+            if opts.verify_smoke:
+                args.append("--verify-smoke")
+            return setup_env.main(args)
         if opts.command == "studio":
             from .web.app import run_studio
             if opts.open:
                 webbrowser.open(f"http://{opts.host}:{opts.port}")
             run_studio(host=opts.host, port=opts.port)
             return 0
+        if opts.command == "status":
+            projects = []
+            if DATA_DIR.exists():
+                for f in sorted(DATA_DIR.rglob("clips.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:20]:
+                    if ".cache" in f.parts:
+                        continue
+                    data = read_json(f, {}) or {}
+                    projects.append({
+                        "folder": str(f.parent),
+                        "title": (data.get("source") or {}).get("title"),
+                        "clips": len(data.get("clips") or []),
+                    })
+            if json_out:
+                _emit_json({"workspace": str(DATA_DIR), "projects": projects}, True)
+            else:
+                for p in projects:
+                    print(f"  {p['clips']} clip(s)  {p['title'] or ''}  -> {p['folder']}")
+                if not projects:
+                    print("  no projects yet in", DATA_DIR)
+            return 0
+        if opts.command == "brand":
+            bdir = _brand_dir()
+            if opts.brand_action == "list":
+                kits = [p.stem for p in sorted(bdir.glob("*.json"))]
+                if json_out:
+                    _emit_json({"brand_kits": kits, "dir": str(bdir)}, True)
+                else:
+                    print("Brand kits:", ", ".join(kits) if kits else "(none)")
+                return 0
+            if opts.brand_action == "create":
+                handles = {k: v for k, v in (("youtube", opts.youtube), ("instagram", opts.instagram), ("tiktok", opts.tiktok)) if v}
+                kit = schema.BrandingConfig(
+                    enabled=True,
+                    creator_name=opts.creator,
+                    social_handles=handles,
+                    watermark=schema.WatermarkConfig(enabled=True, position=opts.position, opacity=opts.opacity),
+                )
+                dest = bdir / f"{opts.name}.json"
+                write_json(dest, kit.model_dump(mode="json"))
+                if json_out:
+                    _emit_json({"saved": str(dest), "brand": kit.model_dump(mode="json")}, True)
+                else:
+                    print(f"Saved brand kit '{opts.name}' -> {dest}")
+                return 0
+            if opts.brand_action == "show":
+                p = bdir / f"{opts.name}.json"
+                if not p.exists():
+                    raise Problem(f"brand kit '{opts.name}' not found")
+                data = read_json(p)
+                print(json.dumps(data, indent=2))
+                return 0
+
+        if opts.command == "validate":
+            target = Path(opts.target).expanduser()
+            if target.is_dir():
+                rep = _validate_project_dir(target)
+            elif target.is_file():
+                spec = schema.load_job_spec(target)
+                rep = {"type": "job_spec", "valid": True, "file": str(target), "spec": spec.model_dump(mode="json")}
+            else:
+                raise Problem(f"target not found: {target}")
+            if json_out:
+                _emit_json(rep, True)
+            else:
+                print(f"VALID ({rep['type']}): {target}" if rep["valid"] else f"INVALID ({rep['type']}): {target}")
+            return 0 if rep["valid"] else 1
+
         if opts.command == "rerender":
             cfg = config.load()
             overrides: dict = {"fast": opts.fast}
@@ -163,27 +425,176 @@ def main(argv: list[str] | None = None) -> int:
             if opts.cam:
                 overrides["cam"] = [float(v) for v in opts.cam.split(",")]
             res = produce.rerender_clip(Path(opts.folder), opts.clip_id, overrides, cfg)
-            say(f"re-rendered {res['file']} ({res['look']})", "good")
+            if json_out:
+                _emit_json({"ok": True, "clip": res}, True)
+            else:
+                say(f"re-rendered {res['file']} ({res['look']})", "good")
             return 0
 
+        if opts.command == "render":
+            need("ffmpeg", "Install ffmpeg.")
+            pdir = Path(opts.project_dir).expanduser()
+            clips_json = read_json(pdir / "clips.json")
+            if not isinstance(clips_json, dict):
+                raise Problem(f"missing or invalid clips.json in {pdir}")
+            cfg = config.load()
+            overrides = {"fast": opts.fast}
+            if opts.cap_preset:
+                overrides["cap_preset"] = opts.cap_preset
+            if opts.layout:
+                overrides["layout"] = opts.layout
+            rendered = []
+            for c in clips_json.get("clips") or []:
+                cid = c.get("id") or Path(c.get("file", "")).stem
+                if opts.clip_id and cid != opts.clip_id:
+                    continue
+                rendered.append(produce.rerender_clip(pdir, cid, overrides, cfg))
+            if json_out:
+                _emit_json({"ok": True, "rendered": rendered}, True)
+            else:
+                say(f"rendered {len(rendered)} clip(s) in {pdir}", "good")
+            return 0
+
+        if opts.command == "run":
+            spec = schema.load_job_spec(opts.job_file)
+            if opts.dry_run:
+                _emit_json({"ok": True, "dry_run": True, "job": spec.model_dump(mode="json")}, True)
+                if not json_out:
+                    print(json.dumps(spec.model_dump(mode="json"), indent=2))
+                return 0
+            need("ffmpeg", "Install ffmpeg.")
+            sources = [inp.source for inp in spec.inputs]
+            if not sources:
+                raise Problem("job spec has no inputs")
+            if any(not media.is_local_source(s) for s in sources):
+                need("yt-dlp", "Run `myclip setup` first.")
+            cfg = spec.to_cfg()
+            run_opts = SimpleNamespace(
+                topic=spec.clipping.topic,
+                focus=spec.clipping.focus,
+                cookies=None,
+                brain_resolved=brains.choose(spec.ai.provider),
+                brain=spec.ai.provider,
+                model=spec.ai.model,
+                section=spec.inputs[0].section if len(spec.inputs) == 1 else None,
+                new_only=False,
+                fast=spec.hardware.fast_encode,
+                repick=False,
+                keep_audio=False,
+                cam_box=spec.editing.cam,
+                out=spec.output_dir,
+                parallel=spec.hardware.concurrency,
+            )
+            emit_event("job_start", sources=sources, mode=spec.clipping.mode)
+            results, waiting, failed = _execute_clip_sources(sources, run_opts, cfg)
+            payload = {
+                "ok": not (failed and not results) and not waiting,
+                "results": [{**r, "outdir": str(r["outdir"])} for r in results],
+                "waiting": [[str(q), str(a)] for q, a in waiting],
+                "failed": failed,
+            }
+            if json_out:
+                _emit_json(payload, True)
+            if waiting:
+                return AGENT_EXIT
+            return 1 if (failed and not results) else 0
+
         need("ffmpeg", "Install ffmpeg (macOS: brew install ffmpeg, Windows: winget install Gyan.FFmpeg).")
+
+        if opts.command == "analyze":
+            src = opts.source
+            is_local = media.is_local_source(src)
+            if not is_local:
+                need("yt-dlp", "Run `myclip setup` first.")
+            cfg = config.load({
+                "language": getattr(opts, "language", None),
+                "scan_model": getattr(opts, "scan_model", None),
+                "clips": opts.clips,
+            })
+            work = pipeline.work_dir(src)
+            args = [] if is_local else media.ytdlp_args(src, opts.cookies)
+            meta = media.metadata(src, args, work)
+            audio = media.audio(src, args, work, live=meta.get("live_status") == "is_live", meta=meta)
+            total = probe(audio)["duration"] or float(meta.get("duration") or 0)
+            lo, hi = pipeline.section_bounds(opts, total, work)
+            hint = transcribe.build_initial_prompt(opts.topic, meta["name"], meta["title"], cfg.get("vocabulary"))
+            heard = transcribe.scan(audio, total, lo, hi, work, cfg, prompt_hint=hint)
+            spike_db = transcribe.spikes(heard["volume"])
+            chat = transcribe.chat_speed(src, args, work, meta, cfg)
+            video = {"title": meta["title"], "name": meta["name"], "url": src, "topic": opts.topic or opts.mode, "focus": None}
+            picks = highlights.pick(heard, spike_db, chat, lo, hi, work, cfg, video, brains.choose(opts.brain), opts.model)
+            analysis = {
+                "source": meta,
+                "covered": [lo, hi],
+                "detected_language": heard["language"],
+                "word_count": len(heard["words"]),
+                "picks": picks,
+                "words": heard["words"],
+            }
+            if opts.out:
+                write_json(opts.out, analysis)
+            if json_out:
+                _emit_json(analysis, True)
+            else:
+                print(f"\n{meta['title']} ({heard['language']}, {len(heard['words'])} words) -> {len(picks)} candidate(s)")
+                for i, pk in enumerate(picks, 1):
+                    print(f"  {i}. [{pk['score']}] {pk['start']:.1f}s-{pk['end']:.1f}s  {pk.get('title') or pk.get('type')}")
+            return 0
+
+        # `find` or `clip`
+        spec = None
+        if getattr(opts, "prompt", None):
+            spec = schema.job_spec_from_prompt(opts.prompt, sources=list(getattr(opts, "urls", [])))
+            if getattr(opts, "mode", None):
+                spec.clipping.mode = opts.mode
+            if getattr(opts, "topic", None):
+                spec.clipping.topic = opts.topic
+            if getattr(opts, "clips", None) is not None:
+                spec.clipping.clips = opts.clips
+            if getattr(opts, "cap_preset", None):
+                spec.editing.cap_preset = opts.cap_preset
+            if getattr(opts, "layout", None):
+                spec.editing.layout = opts.layout
+            if getattr(opts, "language", None):
+                spec.transcription.language = opts.language
+            if getattr(opts, "watermark", None):
+                spec.branding.enabled = True
+                spec.branding.watermark.enabled = True
+                spec.branding.watermark.text = opts.watermark
+            if getattr(opts, "save_job", None):
+                schema.dump_job_spec(spec, opts.save_job)
+            if getattr(opts, "dry_run", False):
+                _emit_json({"ok": True, "dry_run": True, "job": spec.model_dump(mode="json")}, True)
+                if not json_out:
+                    print(json.dumps(spec.model_dump(mode="json"), indent=2))
+                return 0
+
+        base_cfg = spec.to_cfg() if spec else config.load()
+        cli_preset = "minimal" if getattr(opts, "cap_preset", None) == "cinematic" else getattr(opts, "cap_preset", None)
         cfg = config.load({
-            "search_when": getattr(opts, "when", None),
-            "clips": getattr(opts, "clips", None),
-            "layout": getattr(opts, "layout", None),
-            "aspect": getattr(opts, "aspect", None),
-            "cap_preset": getattr(opts, "cap_preset", None),
-            "title_style": getattr(opts, "title_style", None),
-            "scan_model": getattr(opts, "scan_model", None),
-            "caption_model": getattr(opts, "caption_model", None),
-            "min_len": getattr(opts, "min_len", None),
-            "max_len": getattr(opts, "max_len", None),
-            "language": getattr(opts, "language", None),
-            "punch_zoom": getattr(opts, "punch_zoom", None),
-            "jump_cuts": getattr(opts, "jump_cuts", None),
-            "watermark": getattr(opts, "watermark", None),
-            "bgm": getattr(opts, "bgm", None),
-            "export_vtt": getattr(opts, "export_vtt", None),
+            **base_cfg,
+            **{
+                k: v
+                for k, v in {
+                    "search_when": getattr(opts, "when", None),
+                    "clips": getattr(opts, "clips", None),
+                    "layout": getattr(opts, "layout", None),
+                    "aspect": getattr(opts, "aspect", None),
+                    "cap_preset": cli_preset,
+                    "title_style": getattr(opts, "title_style", None),
+                    "scan_model": getattr(opts, "scan_model", None),
+                    "caption_model": getattr(opts, "caption_model", None),
+                    "min_len": getattr(opts, "min_len", None),
+                    "max_len": getattr(opts, "max_len", None),
+                    "language": getattr(opts, "language", None),
+                    "punch_zoom": getattr(opts, "punch_zoom", None),
+                    "jump_cuts": getattr(opts, "jump_cuts", None),
+                    "watermark": getattr(opts, "watermark", None),
+                    "bgm": getattr(opts, "bgm", None),
+                    "export_vtt": getattr(opts, "export_vtt", None),
+                }.items()
+                if v is not None
+            },
         })
         words = keywords_for(opts.topic, opts.keywords)
 
@@ -196,7 +607,10 @@ def main(argv: list[str] | None = None) -> int:
                 raise Problem(
                     f"nothing found. Try --when week, other --keywords, or add creators to {DATA_DIR / 'watchlist.txt'}"
                 )
-            print_found(found)
+            if json_out:
+                _emit_json({"streams": found}, True)
+            else:
+                print_found(found)
             return 0
 
         urls = list(opts.urls)
@@ -205,10 +619,19 @@ def main(argv: list[str] | None = None) -> int:
             if not opts.topic:
                 raise Problem("--find requires --topic")
             found = discover.find(opts.topic, words, cfg, opts.count, opts.search, opts.cookies)
-            print_found(found)
+            if not json_out:
+                print_found(found)
             urls += [s["url"] for s in found]
         if not urls:
             raise Problem("provide stream URL(s), local video path(s), or --find --topic \"...\"")
+
+        if any(not media.is_local_source(u) for u in urls):
+            need("yt-dlp", "Run `myclip setup` first.")
+
+        if spec and not opts.topic:
+            opts.topic = spec.clipping.topic
+        if spec and not opts.focus:
+            opts.focus = spec.clipping.focus
 
         opts.cam_box = None
         if opts.cam:
@@ -218,49 +641,46 @@ def main(argv: list[str] | None = None) -> int:
             except (ValueError, AssertionError):
                 raise Problem("--cam requires four comma-separated numbers: x,y,w,h") from None
 
-        opts.brain_resolved = brains.choose(opts.brain)
+        brain_choice = opts.brain or (spec.ai.provider if spec else "auto")
+        opts.brain_resolved = brains.choose(brain_choice)
+        opts.brain = brain_choice
         say(f"moments picked by: {opts.brain_resolved} | captions: {cfg['cap_preset']} | lang: {cfg['language']}", "info")
+        emit_event("job_start", sources=urls, brain=opts.brain_resolved)
 
-        results, waiting, failed = [], [], []
+        results, waiting, failed = _execute_clip_sources(urls, opts, cfg)
+        payload = {
+            "ok": not (failed and not results) and not waiting,
+            "results": [{**r, "outdir": str(r["outdir"])} for r in results],
+            "waiting": [[str(q), str(a)] for q, a in waiting],
+            "failed": failed,
+        }
+        emit_event("job_done", ok=payload["ok"], clips=sum(len(r["clips"]) for r in results))
 
-        def one(src: str):
-            try:
-                try:
-                    return pipeline.process(src, opts, cfg)
-                except brains.SignedOut as exc:
-                    if opts.brain != "auto":
-                        raise
-                    say(f"{exc} Switching to heuristic picker.", "warn")
-                    opts.brain_resolved = "heuristic"
-                    return pipeline.process(src, opts, cfg)
-            except brains.NeedAgent as need_more:
-                waiting.extend(need_more.waiting)
-            except Exception as exc:  # noqa: BLE001
-                failed.append((src, str(exc)))
-                say(f"{src}: {str(exc)[:400]}", "bad")
-            return None
-
-        with ThreadPoolExecutor(max_workers=max(1, opts.parallel)) as pool:
-            results = [r for r in pool.map(one, urls) if r]
-
-        print()
-        total = sum(len(r["clips"]) for r in results)
-        if results:
-            say(f"done: {total} clip(s) from {len(results)} source(s)", "good")
-        for r in results:
-            print(f"\n  {r['name']}: {r['title'][:64]}\n  {r['summary']}\n  folder: {r['outdir']}")
-            for c in r["clips"]:
-                print(f"    [{c['score']}] {c['seconds']:>3.0f}s  {c['file']}  {c['title'] or ''}")
+        if json_out:
+            _emit_json(payload, True)
+        else:
+            print()
+            total = sum(len(r["clips"]) for r in results)
+            if results:
+                say(f"done: {total} clip(s) from {len(results)} source(s)", "good")
+            for r in results:
+                print(f"\n  {r['name']}: {r['title'][:64]}\n  {r['summary']}\n  folder: {r['outdir']}")
+                for c in r["clips"]:
+                    print(f"    [{c['score']}] {c['seconds']:>3.0f}s  {c['file']}  {c['title'] or ''}")
+            if waiting:
+                print("\nAGENT MODE: answer these transcript parts, then re-run the same command:\n")
+                for q, a in waiting:
+                    print(f"  {q}\n    -> {a}")
         if waiting:
-            print("\nAGENT MODE: answer these transcript parts, then re-run the same command:\n")
-            for q, a in waiting:
-                print(f"  {q}\n    -> {a}")
             return AGENT_EXIT
         if failed and not results:
             return 1
         return 0
     except Problem as exc:
-        say(str(exc), "bad")
+        if json_out:
+            _emit_json({"ok": False, "error": str(exc)}, True)
+        else:
+            say(str(exc), "bad")
         return 1
     except KeyboardInterrupt:
         print("\nstopped. Run the same command again to resume.", file=sys.stderr)

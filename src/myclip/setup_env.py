@@ -1,4 +1,4 @@
-"""Interactive / automated environment setup for myclip (standard library only)."""
+"""Interactive / automated environment setup & smoke verification for myclip (stdlib-only)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -24,15 +25,17 @@ MODELS = ENV_DIR / "models"
 DATA = Path(os.environ.get("MYCLIP_HOME", Path.home() / "MyClip"))
 
 PACKAGES = [
-    "faster-whisper",
-    "opencv-python-headless",
-    "pillow",
-    "numpy",
+    "faster-whisper>=1.0",
+    "opencv-python-headless>=4.8",
+    "pillow>=10.0",
+    "numpy>=1.24",
     "yt-dlp[default]",
-    "fastapi",
-    "uvicorn[standard]",
-    "jinja2",
-    "python-multipart",
+    "pydantic>=2.0",
+    "pyyaml>=6.0",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.9",
 ]
 FACE_MODEL_URL = (
     "https://github.com/opencv/opencv_zoo/raw/main/models/"
@@ -55,9 +58,9 @@ def hint(mac: str, win: str, linux: str) -> str:
 def check_tools() -> bool:
     missing = False
     print("Checking prerequisites")
-    if sys.version_info < (3, 9):
+    if not ((3, 10) <= sys.version_info[:2] < (3, 15)):
         bad(
-            f"Python {sys.version.split()[0]} is too old (need 3.9+)",
+            f"Python {sys.version.split()[0]} is outside verified range (3.10-3.14)",
             hint("brew install python@3.12", "winget install Python.Python.3.12", "install python3.12"),
         )
         missing = True
@@ -77,15 +80,11 @@ def check_tools() -> bool:
     if shutil.which("deno") or shutil.which("node") or shutil.which("bun"):
         good("JavaScript runtime (deno/node/bun)")
     else:
-        bad(
-            "no deno/node runtime (YouTube downloads require one)",
-            hint("brew install deno", "winget install DenoLand.Deno", "curl -fsSL https://deno.land/install.sh | sh"),
-        )
-        missing = True
+        print("  [note]    no deno/node runtime found (needed for YouTube URLs; local files still work)")
 
-    free = shutil.disk_usage(Path.home()).free / 1e9
-    if free < 3:
-        bad(f"only {free:.1f} GB free", "free at least 3 GB of disk space")
+    free = shutil.disk_usage(Path.cwd()).free / 1e9
+    if free < 2:
+        bad(f"only {free:.1f} GB free", "free at least 2 GB of disk space")
         missing = True
     else:
         good(f"disk: {free:.0f} GB free")
@@ -100,7 +99,7 @@ def make_venv() -> None:
     print("Creating private Python env in ~/.myclip ...")
     uv = shutil.which("uv")
     if uv:
-        for version in ("3.12", "3.11", None):
+        for version in ("3.14", "3.12", "3.11", None):
             cmd = [uv, "venv", "-q", str(VENV)] + (["--python", version] if version else [])
             if subprocess.run(cmd).returncode == 0 and VENV_PY.exists():
                 break
@@ -110,28 +109,38 @@ def make_venv() -> None:
 
 
 def install_packages(py_exe: str) -> None:
-    print("Installing Python packages (faster-whisper, OpenCV, Pillow, yt-dlp, FastAPI)...")
+    print("Installing Python packages...")
+    repo_root = Path(__file__).resolve().parents[2]
     uv = shutil.which("uv")
-    if uv:
-        cmd = [uv, "pip", "install", "-q", "--python", py_exe, "-U", *PACKAGES]
+    if (repo_root / "pyproject.toml").exists():
+        target = f"{repo_root}[all]"
+        if uv:
+            cmd = [uv, "pip", "install", "-q", "--python", py_exe, "-e", target]
+        else:
+            subprocess.run([py_exe, "-m", "pip", "install", "-q", "-U", "pip"], check=True)
+            cmd = [py_exe, "-m", "pip", "install", "-q", "-e", target]
     else:
-        subprocess.run([py_exe, "-m", "pip", "install", "-q", "-U", "pip"], check=True)
-        cmd = [py_exe, "-m", "pip", "install", "-q", "-U", *PACKAGES]
+        cmd = (
+            [uv, "pip", "install", "-q", "--python", py_exe, "-U", *PACKAGES]
+            if uv
+            else [py_exe, "-m", "pip", "install", "-q", "-U", *PACKAGES]
+        )
     subprocess.run(cmd, check=True)
     good("Python packages")
 
 
-def download_models(py_exe: str) -> None:
-    print("Downloading Whisper speech models (base + small) and YuNet face detector...")
+def download_models(py_exe: str, model_names: tuple[str, ...] = ("base",)) -> None:
+    print(f"Downloading Whisper model(s) ({', '.join(model_names)}) and YuNet face detector...")
+    models_str = repr(list(model_names))
     code = (
         "import sys\n"
         "from faster_whisper import WhisperModel\n"
-        "for n in ('base', 'small'):\n"
+        f"for n in {models_str}:\n"
         "    WhisperModel(n, device='cpu', compute_type='int8', download_root=sys.argv[1])\n"
     )
     (MODELS / "whisper").mkdir(parents=True, exist_ok=True)
     subprocess.run([py_exe, "-c", code, str(MODELS / "whisper")], check=True)
-    good("Whisper models (base = stream scan, small = clip captions)")
+    good(f"Whisper model(s): {', '.join(model_names)}")
 
     face = MODELS / "face_yunet.onnx"
     if not face.exists() or face.stat().st_size < 10_000:
@@ -141,6 +150,40 @@ def download_models(py_exe: str) -> None:
             print(f"  [note] YuNet download skipped ({exc}); Haar fallback will be used")
     if face.exists() and face.stat().st_size > 10_000:
         good("face detector (OpenCV YuNet)")
+
+
+def verify_smoke() -> bool:
+    """Run a quick real FFmpeg + subtitle burn-in smoke test in a temp directory."""
+    if not shutil.which("ffmpeg"):
+        print("  [skip]    smoke render skipped (ffmpeg missing)")
+        return False
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        ass = tmp / "smoke.ass"
+        out = tmp / "smoke.mp4"
+        from . import config, subs
+
+        cfg = config.load({"cap_preset": "hormozi", "x264_preset": "ultrafast"}, data_dir=tmp)
+        subs.write([{"s": 0.1, "e": 0.7, "w": "MYCLIP"}, {"s": 0.7, "e": 1.2, "w": "OK"}], 1.4, ass, cfg)
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-y", "-v", "error", "-nostdin",
+                "-f", "lavfi", "-i", "testsrc=size=1080x1920:rate=30:duration=1.2",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1.2",
+                "-vf", f"ass={ass.name}",
+                "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", out.name,
+            ],
+            cwd=str(tmp),
+            capture_output=True,
+            text=True,
+        )
+        ok = proc.returncode == 0 and out.exists() and out.stat().st_size > 1000
+        if ok:
+            good("synthetic render smoke check")
+        else:
+            bad("synthetic render smoke check failed", proc.stderr[-200:])
+        return ok
 
 
 def make_data_dir() -> None:
@@ -153,11 +196,15 @@ def make_data_dir() -> None:
 
 
 def main(args: list[str] | None = None) -> int:
+    argv = list(args or [])
+    if "--verify-smoke" in argv:
+        return 0 if verify_smoke() else 1
+
     print("myclip setup\n")
     if not check_tools():
         print("\nInstall the MISSING items above, open a new terminal, and run setup again.")
         return 1
-    use_current = "--current-env" in (args or [])
+    use_current = "--current-env" in argv
     if use_current:
         py_exe = sys.executable
     else:
@@ -166,7 +213,8 @@ def main(args: list[str] | None = None) -> int:
     install_packages(py_exe)
     download_models(py_exe)
     make_data_dir()
-    print("\nREADY. Run `myclip doctor` or `myclip studio` to get started.")
+    verify_smoke()
+    print("\nREADY. Run `myclip doctor --json` or `myclip studio --open`.")
     return 0
 
 

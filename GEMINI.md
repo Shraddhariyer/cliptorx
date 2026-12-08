@@ -1,6 +1,8 @@
-# myclip
+# myclip — Gemini CLI & Antigravity Instructions
 
-This repository is **myclip**, an open-source AI stream and video clipper located in `src/myclip/`.
+Canonical guide: [docs/AGENT_GUIDE.md](docs/AGENT_GUIDE.md) · Skill: [.agents/skills/myclip/SKILL.md](.agents/skills/myclip/SKILL.md)
 
-- Follow `.agents/skills/myclip/SKILL.md` when asked to clip streams or videos.
-- When running inside Gemini CLI, use `--brain gemini` or `--brain agent` (or `--brain heuristic` for offline scoring).
+- Run `myclip doctor --json` first to inspect hardware, encoders, and models.
+- Convert natural-language requests into validated `JobSpec` configs (`myclip clip <src> --prompt "..." --json` or `myclip run job.yaml --json`).
+- Inside Gemini CLI, use `--brain gemini`, `--brain agent`, or `--brain heuristic`.
+- Verify outputs with `myclip validate <outdir> --json`.

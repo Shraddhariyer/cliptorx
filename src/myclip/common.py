@@ -43,12 +43,30 @@ _print_lock = threading.Lock()
 _thread = threading.local()
 _t0 = time.time()
 _log_hook: Callable[[str, str], None] | None = None
+_jsonl_mode = False
+_quiet_console = False
 
 ICONS = {"info": " ", "step": ">", "good": "+", "warn": "!", "bad": "x"}
 
 
 class Problem(RuntimeError):
     """User-facing operational error with an actionable message."""
+
+
+def set_output_mode(*, jsonl: bool = False, quiet: bool = False) -> None:
+    """Configure machine-readable JSONL event output or quiet stdout (for --json commands)."""
+    global _jsonl_mode, _quiet_console
+    _jsonl_mode = jsonl
+    _quiet_console = quiet
+
+
+def emit_event(event: str, **fields) -> None:
+    """Emit a structured JSONL progress event when jsonl mode is active."""
+    if not _jsonl_mode:
+        return
+    payload = {"event": event, "elapsed_s": round(time.time() - _t0, 2), **fields}
+    with _print_lock:
+        print(json.dumps(payload, ensure_ascii=False), flush=True)
 
 
 def set_log_hook(hook: Callable[[str, str], None] | None) -> None:
@@ -72,6 +90,11 @@ def say(msg: str, kind: str = "info") -> None:
             hook(line, kind)
         except Exception:
             pass
+    if _jsonl_mode:
+        emit_event("log", kind=kind, label=label, message=msg)
+        return
+    if _quiet_console:
+        return
     with _print_lock:
         print(line, flush=True)
 

@@ -13,6 +13,7 @@ from .common import (
     Problem,
     Stopwatch,
     clock,
+    emit_event,
     human,
     parse_clock,
     probe,
@@ -81,6 +82,7 @@ def process(source: str, opts, cfg: dict) -> dict:
     )
 
     with watch.lap("transcribe"):
+        emit_event("stage", stage="transcribe", source=source)
         heard = transcribe.scan(audio, total, lo, hi, work, cfg, live=live, prompt_hint=prompt_hint)
         spike_db = transcribe.spikes(heard["volume"])
         chat = transcribe.chat_speed(source, args, work, meta, cfg)
@@ -93,6 +95,7 @@ def process(source: str, opts, cfg: dict) -> dict:
         "focus": focus,
     }
     with watch.lap("pick"):
+        emit_event("stage", stage="pick", source=source)
         picks = highlights.pick(
             heard,
             spike_db,
@@ -136,6 +139,7 @@ def process(source: str, opts, cfg: dict) -> dict:
     }
     made = []
     with watch.lap("render"):
+        emit_event("stage", stage="render", count=len(picks))
         for i, pick in enumerate(picks, 1):
             try:
                 made.append(produce.make(i, pick, ctx, cfg, memory))

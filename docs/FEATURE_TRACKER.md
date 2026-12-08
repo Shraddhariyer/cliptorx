@@ -15,11 +15,11 @@ Legend: `[x]` Done & Verified · `[-]` In Progress · `[ ]` Planned
 - [x] Add `tests/test_security.py` and `tests/test_whisper_live.py` + run full verification & commit Phase 0
 
 ## Phase 1 — Agent-First Foundation
-- [ ] Hardware detector module (`hardware.py`: CPU, RAM, VRAM, GPU, FFmpeg encoders including `h264_qsv`/`h264_mf`/`h264_nvenc`/`h264_videotoolbox`/`h264_amf`, storage)
-- [ ] Versioned Pydantic `JobSpec` (`schema.py`: JSON/YAML load/validate, natural-language-to-JobSpec planner)
-- [ ] Machine-readable CLI (`--json` output, structured progress events, `analyze`, `run`, `render`, `validate`, `resume`, `status`, `brand` commands)
-- [ ] Cross-platform installers (`install.ps1`, `install.sh`) + `myclip setup` / `myclip doctor` upgrades
-- [ ] Canonical agent documentation (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/myclip.mdc`, `.github/copilot-instructions.md`, `.agents/skills/myclip/SKILL.md`)
+- [x] Hardware detector module (`hardware.py`: CPU, RAM, VRAM, GPU, FFmpeg encoders including `h264_qsv`/`h264_mf`/`h264_nvenc`/`h264_videotoolbox`/`h264_amf`, storage)
+- [x] Versioned Pydantic `JobSpec` (`schema.py`: JSON/YAML load/validate, natural-language-to-JobSpec planner)
+- [x] Machine-readable CLI (`--json` output, structured progress events, `analyze`, `run`, `render`, `validate`, `status`, `brand` commands)
+- [x] Cross-platform installers (`install.ps1`, `install.sh`) + `myclip setup` / `myclip doctor` upgrades
+- [x] Canonical agent documentation (`docs/AGENT_GUIDE.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/myclip.mdc`, `.github/copilot-instructions.md`, `.agents/skills/myclip/SKILL.md`)
 
 ## Phase 2 — Advanced Transcription & Captions
 - [ ] Confidence tagging, speaker diarization / energy-turn speaker labels, punctuation restoration improvements

@@ -1,28 +1,28 @@
 ---
 name: myclip
-description: Turns long livestreams and local videos into captioned vertical clips (TikTok, Reels, YouTube Shorts) with accurate Whisper transcription, styled caption presets, smart speaker framing, jump cuts, and a local Web Studio.
+description: Local-first, open-source AI video clipping toolkit. Converts natural-language requests and long videos/streams into vertical shorts with accurate multilingual/Hinglish Whisper captions, smart speaker framing, branding watermarks, and QA validation.
 ---
 
-# myclip Agent Skill
+# myclip Skill
 
-Turn streams (YouTube, Twitch, Kick) or local video files into polished short clips using the `myclip` package at the repository root.
+Canonical documentation: [docs/AGENT_GUIDE.md](../../../docs/AGENT_GUIDE.md)
 
-## Commands
+## Quick Workflow for IDE Agents
 
-Run via installed CLI (`myclip ...`) or `python -m myclip ...`:
+1. **Check environment & hardware:** `myclip doctor --json`
+2. **Clip via natural-language prompt or JobSpec YAML:**
+   - `myclip clip <URL_OR_PATH> --prompt "Find the funniest moments, 5 vertical clips, Hinglish captions" --json`
+   - `myclip run job.yaml --json`
+   - `myclip analyze <URL_OR_PATH> --json` (fast analysis without rendering)
+3. **Verify outputs:** `myclip validate <output_dir> --json`
+4. **Interactive Studio (optional):** `myclip studio --open`
 
-- `myclip doctor` — Check ffmpeg, ffprobe, deno/node, Whisper, YuNet, CUDA GPU, and AI backends.
-- `myclip setup` — Install dependencies into `~/.myclip` and pre-download Whisper + YuNet models.
-- `myclip find --topic "Valorant"` — Discover top recent streams.
-- `myclip clip <URL_OR_LOCAL_VIDEO> --topic "GTA 6"` — Transcribe, pick moments, frame, caption, and export `.mp4` + `.srt` + `POSTING.md`.
-- `myclip studio --open` — Launch the local Web Studio to preview, edit captions, drag-select facecam boxes, and re-render clips.
+## Key Flags
 
-## Recommended Flags
-
-- `--brain agent` — Stop with exit code 3 and write `part_*.prompt.txt` files for the host AI agent to answer, then re-run the exact same command.
-- `--brain heuristic` — Run 100% offline with zero LLM calls (audio + chat + cadence scoring).
-- `--brain ollama` — Use local Ollama LLM (`qwen2.5:7b` by default).
-- `--language hinglish` — Transcribe mixed Hindi + English speech cleanly in Roman script.
-- `--preset hormozi|pill|mrbeast|karaoke|minimal` — Select caption preset.
-- `--punch-zoom` / `--jump-cuts` — Add subtle reaction zoom bursts or trim dead-air silences.
-- `--cam x,y,w,h` — Override facecam box manually (or drag-select visually in `myclip studio`).
+- `--brain auto|agent|heuristic|ollama|openai|claude|codex|gemini|opencode`
+- `--mode gaming|podcast|interview|educational|tutorial|vlog|cinematic|sports|reaction|livestream|general|auto`
+- `--language auto|hinglish|en|hi|mr|ta|te|bn|es`
+- `--preset hormozi|pill|mrbeast|karaoke|minimal|none`
+- `--layout auto|stack|crop|duo|blur` | `--aspect 9:16|4:5|1:1|16:9`
+- `--punch-zoom` | `--jump-cuts` | `--watermark "@handle"`
+- `--json` / `--jsonl-events` for structured machine output
