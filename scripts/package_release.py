@@ -1,0 +1,103 @@
+"""Build a clean, reproducible source release ZIP archive + SHA256 checksums."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import zipfile
+from pathlib import Path
+
+import tomllib
+
+ROOT = Path(__file__).resolve().parent.parent
+
+EXCLUDE_DIRS = {
+    ".git",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".mypy_cache",
+    "StreamClips",
+    "MyClip",
+    "workspace",
+    "output",
+    "dist",
+    "build",
+}
+
+EXCLUDE_SUFFIXES = {
+    ".pyc",
+    ".pyo",
+    ".mp4",
+    ".mkv",
+    ".mov",
+    ".flv",
+    ".ts",
+    ".mp3",
+    ".m4a",
+    ".db",
+    ".db-wal",
+    ".db-shm",
+    ".egg-info",
+}
+
+
+def read_version(root: Path = ROOT) -> str:
+    data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    return str(data["project"]["version"])
+
+
+def should_include(rel_path: Path) -> bool:
+    for part in rel_path.parts:
+        if part in EXCLUDE_DIRS or part.endswith(".egg-info"):
+            return False
+    if rel_path.suffix.lower() in EXCLUDE_SUFFIXES:
+        return False
+    return True
+
+
+def build_release_zip(out_dir: Path | None = None, root: Path = ROOT) -> tuple[Path, Path]:
+    version = read_version(root)
+    dest_dir = out_dir or (root / "dist")
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    archive_stem = f"myclip-v{version}"
+    zip_path = dest_dir / f"{archive_stem}.zip"
+
+    files = sorted(
+        (p for p in root.rglob("*") if p.is_file() and should_include(p.relative_to(root))),
+        key=lambda p: p.relative_to(root).as_posix(),
+    )
+
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in files:
+            rel = file_path.relative_to(root).as_posix()
+            # Normalize ZIP timestamps for deterministic SHA256 digests
+            zi = zipfile.ZipInfo(f"{archive_stem}/{rel}", date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o644 << 16
+            if rel.endswith(".sh"):
+                zi.external_attr = 0o755 << 16
+            zf.writestr(zi, file_path.read_bytes())
+
+    digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    sha_file = dest_dir / f"{zip_path.name}.sha256"
+    sha_line = f"{digest}  {zip_path.name}\n"
+    sha_file.write_text(sha_line, encoding="utf-8")
+    (dest_dir / "SHA256SUMS.txt").write_text(sha_line, encoding="utf-8")
+    return zip_path, sha_file
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Package clean myclip release ZIP & SHA256 checksums.")
+    parser.add_argument("--out", help="output directory (default: ./dist)")
+    args = parser.parse_args()
+    zpath, spath = build_release_zip(Path(args.out).resolve() if args.out else None)
+    print(f"Built {zpath} ({zpath.stat().st_size:,} bytes)")
+    print(f"SHA256: {spath.read_text(encoding='utf-8').strip()}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

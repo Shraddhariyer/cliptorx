@@ -23,13 +23,14 @@
 ### Modern Caption Engine (`.ass`, `.srt`, `.vtt`)
 - **Zero-Overlap Engine:** Strictly prevents overlapping ASS `Dialogue` events (no double-rendered flicker).
 - **Auto Line Wrapping & Safe Zones:** Measures pixel width and breaks lines cleanly inside mobile UI safe margins.
-- **5 Built-in Presets (`--preset`):**
+- **6 Built-in Caption Presets (`--preset`):**
   - `hormozi`: Punchy uppercase with pop-bounce active word highlight
   - `pill`: Dark rounded card behind text for crisp readability over busy HUDs
   - `mrbeast`: High-impact bold outline, hard shadow, dual-color pop
   - `karaoke`: Classic word-by-word highlight
+  - `cinematic`: Un-uppercased subtitle styling (supports `--dual-subs` + `--speaker-colors`)
   - `minimal`: Clean editorial lower-third subtitles
-- **Exports:** Writes `.srt` (and optional `.vtt`) alongside burned-in `.mp4` clips.
+- **Exports:** Writes `.srt`, optional `.vtt`, `clean/<id>.mp4` (`--clean`), `.jpg` thumbnails, `packages/<id>.json`, and platform variants (`--platforms`).
 
 ### Smart Video & Audio Editing
 - **Remote URLs + Local Files:** Clip YouTube, Twitch, and Kick URLs OR local `.mp4`/`.mkv`/`.mov` recordings directly (`myclip clip my_recording.mp4`).
@@ -64,7 +65,7 @@ Use whichever backend you prefer — no lock-in:
 ## Installation
 
 ### Prerequisites
-- **Python 3.9+**
+- **Python 3.10&ndash;3.14** (`>=3.10,<3.15`)
 - **FFmpeg & FFprobe**:
   - Windows: `winget install Gyan.FFmpeg`
   - macOS: `brew install ffmpeg`
@@ -145,24 +146,40 @@ Set `MYCLIP_HOME` to customize where outputs and `.cache/` are stored (default: 
 ```text
 ├── pyproject.toml
 ├── LICENSE
-├── CONTRIBUTING.md
-├── watchlist.example.txt
+├── SECURITY.md
+├── CODE_OF_CONDUCT.md
+├── CHANGELOG.md
+├── AGENTS.md / CLAUDE.md / GEMINI.md / .agents/skills/myclip/
+├── install.ps1 / install.sh
+├── scripts/package_release.py
+├── website/                 # Static showcase site (website/index.html)
+├── docs/                    # AGENT_GUIDE.md, ARCHITECTURE.md, TROUBLESHOOTING.md, THIRD_PARTY_NOTICES.md
 ├── src/myclip/
-│   ├── cli.py           # CLI commands (find, clip, studio, rerender, doctor, setup)
-│   ├── config.py        # Settings schema & validation
-│   ├── common.py        # Accurate audio decoding, probing, logging
-│   ├── media.py         # Local video & yt-dlp ingestion
-│   ├── discover.py      # YouTube search + creator watchlist
-│   ├── transcribe.py    # Whisper GPU/CPU, Hinglish romanization, token cleanup, silences
-│   ├── subs.py          # Zero-overlap ASS presets, auto-wrapping, SRT/VTT export
-│   ├── frame.py         # Stack, active-speaker crop, duo split, blur, punch zoom
-│   ├── titlecard.py     # Title bars & watermarks
-│   ├── brains.py        # Ollama, OpenAI-compatible, CLI agents, heuristic
-│   ├── highlights.py    # Transcript windowing, boundary snapping, scoring
-│   ├── produce.py       # Sync, jump cuts, mastering, Studio fast re-render
-│   ├── pipeline.py      # End-to-end orchestration
-│   └── web/             # FastAPI Web Studio backend & UI
-└── tests/               # Pytest unit & FFmpeg/FastAPI integration tests
+│   ├── cli.py               # CLI (find, analyze, clip, run, validate, render, studio, rerender, brand, live, status, resume, cancel, doctor, setup)
+│   ├── schema.py            # Versioned Pydantic JobSpec (YAML/JSON) & natural-language compiler
+│   ├── hardware.py          # CPU/RAM/GPU/VRAM & hardware H.264 encoder detection
+│   ├── security.py          # SSRF guards, upload/filename sanitization, prompt isolation
+│   ├── common.py            # Accurate audio decoding, probing, JSONL events, logging
+│   ├── media.py             # Local video, directory batching, fingerprinting, OBS multi-track & yt-dlp
+│   ├── discover.py          # YouTube search + creator watchlist
+│   ├── transcribe.py        # Faster-Whisper GPU/CPU, Hinglish, diarization, dual-language translation
+│   ├── subs.py              # Zero-overlap ASS presets, speaker colors, auto-wrapping, SRT/VTT
+│   ├── frame.py             # Stack, active-speaker crop, duo split, blur, punch zoom
+│   ├── vision.py            # Optical motion, scene cuts, gaming/sports HUD visual signals
+│   ├── profiles.py          # 11+ content clipping profiles & auto-detection
+│   ├── effects.py           # Color grade, fades, progress bar, speed ramps, ducking, profanity mute, intro/outro
+│   ├── branding.py          # Multi-handle vector badges, brand kits, collision avoidance, CTAs
+│   ├── exports.py           # Platform export profiles, thumbnails, clean masters, social packages
+│   ├── qa.py                # Post-render QA verifier (quality-report.json: LUFS, blackdetect, A/V sync)
+│   ├── store.py             # SQLite persistence & stage checkpointing (myclip.db)
+│   ├── live.py              # Optional rolling live buffer & OBS directory watcher
+│   ├── titlecard.py         # Title bars & watermarks
+│   ├── brains.py            # Ollama, OpenAI-compatible, CLI agents, heuristic
+│   ├── highlights.py        # Multimodal highlight scoring & semantic search
+│   ├── produce.py           # Sync, jump cuts, mastering, Studio fast re-render
+│   ├── pipeline.py          # Checkpointed end-to-end orchestration & QA auto-retry
+│   └── web/                 # FastAPI Web Studio backend & UI (trimming, undo/redo, brand kits, QA)
+└── tests/                   # Pytest unit, FFmpeg render & FastAPI route test suites
 ```
 
 ---

@@ -65,13 +65,19 @@ When a user describes what clips they want in natural language:
 | Command | Purpose |
 |---|---|
 | `myclip doctor --json` | Hardware (CPU/RAM/GPU/VRAM/encoders), tools, models, backends |
-| `myclip setup` | Create isolated env, install deps, download Whisper + YuNet models |
+| `myclip setup --verify-smoke` | Create isolated env, install deps, download models, run FFmpeg smoke render |
 | `myclip find --topic "GTA 6" --json` | Find trending streams on YouTube + `watchlist.txt` |
 | `myclip analyze <source> --json` | Extract metadata, transcribe, detect spikes/highlights (no render) |
-| `myclip clip <source> [flags] --json` | Full pipeline from CLI flags or `--prompt "..."` |
+| `myclip clip <source> [flags] --json` | Full pipeline from CLI flags or `--prompt "..."` (`--brand-kit`, `--clean`, `--platforms`) |
 | `myclip run job.yaml --json` | Execute validated YAML/JSON `JobSpec` |
-| `myclip validate <file_or_dir> --json` | Validate a `JobSpec` file or verify rendered project outputs |
-| `myclip rerender <dir> <clip_id>` | Re-render a clip from cached `.studio/<clip_id>/src.mp4` |
+| `myclip validate <file_or_dir> --json` | Validate a `JobSpec` or run full post-render QA (`quality-report.json`) |
+| `myclip render <dir>` | Batch re-render clips in an existing project directory |
+| `myclip rerender <dir> <clip_id>` | Re-render a single clip from cached `.studio/<clip_id>/src.mp4` |
+| `myclip brand list \| create \| show` | Manage creator brand kits with YouTube/Instagram/TikTok/Twitch/Kick badges |
+| `myclip status --json` | Inspect SQLite jobs & rendered projects in workspace |
+| `myclip resume <job_id> --json` | Resume interrupted job skipping already-completed clips |
+| `myclip cancel <job_id> --json` | Request cancellation of an active/queued job |
+| `myclip live --watch-dir ... \| --source ...` | Optional rolling-buffer / OBS folder clipper |
 | `myclip studio --open` | Launch optional local Web Studio (`127.0.0.1:8765`) |
 
 ---

@@ -36,3 +36,5 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+/dist/

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>myclip — Agent-First, Local-First AI Video Clipping Toolkit</title>
+  <meta name="description" content="100% free, local-first open-source video clipping toolkit for IDE coding agents and creators. Faster-Whisper captions, smart framing, Hinglish support, creator brand kits, and local Web Studio." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <span class="brand-badge">MC</span>
+        <span>myclip</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#agents">Agent-First</a>
+        <a href="#captions">Captions</a>
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero container">
+      <div class="pill-badge">100% Open Source • Local-First • Zero Subscriptions</div>
+      <h1>Turn 3-hour streams &amp; videos into vertical shorts using <span>natural language</span>.</h1>
+      <p class="hero-sub">
+        Run locally on CPU or GPU via Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode, CLI, or Web Studio.
+        No cloud accounts, no mandatory API keys, no clip limits, no forced watermarks.
+      </p>
+      <div class="hero-actions">
+        <a href="#install" class="btn primary">Quick Install</a>
+        <a href="#captions" class="btn ghost">Preview Caption Styles</a>
+      </div>
+
+      <div class="terminal-card">
+        <div class="terminal-bar">
+          <span>Natural Language Prompt &rarr; JobSpec &rarr; Verified Clips</span>
+          <button class="copy-btn" data-copy="myclip clip stream.mp4 --prompt &quot;Find the 10 funniest moments, 30-60s vertical shorts, Hinglish animated captions, stack facecam and gameplay, remove silence, watermark @YourYT @YourIG&quot; --json">Copy Command</button>
+        </div>
+        <pre><code>$ myclip clip stream.mp4 --prompt "Find the 10 funniest moments, 30-60s vertical shorts, Hinglish animated captions, stack facecam and gameplay, remove silence, watermark @YourYT @YourIG" --json</code></pre>
+      </div>
+    </section>
+
+    <section id="agents" class="section container">
+      <h2>Built for Compatible Coding Agents</h2>
+      <p class="section-sub">Open the extracted repository in your IDE agent and describe the edit you want. Canonical specs compile directly into validated YAML/JSON pipelines.</p>
+      <div class="grid-4">
+        <article class="card">
+          <h3>IDE &amp; CLI Integrations</h3>
+          <p>Includes native entry points in <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursor/rules/</code>, <code>.github/copilot-instructions.md</code>, and <code>.agents/skills/myclip/SKILL.md</code>.</p>
+        </article>
+        <article class="card">
+          <h3>Structured JobSpec v1.0</h3>
+          <p>Pydantic-validated YAML/JSON specs lock exact clip count, length, captions, framing, branding, and export formats before FFmpeg runs.</p>
+        </article>
+        <article class="card">
+          <h3>Machine-Readable Output</h3>
+          <p><code>--json</code> results, <code>--jsonl-events</code> progress streams, and automated post-render checks via <code>myclip validate</code> and <code>quality-report.json</code>.</p>
+        </article>
+        <article class="card">
+          <h3>Strict Local Safety</h3>
+          <p>SSRF guards, path-traversal prevention, untrusted transcript sandboxing, and read-only treatment of your original source videos.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="captions" class="section container">
+      <h2>Accurate Multilingual &amp; Hinglish Captions</h2>
+      <p class="section-sub">Hardware-aware Faster-Whisper with hallucination filtering, word-level timing lock, domain glossaries, speaker colors, and zero overlapping ASS cues.</p>
+      <div class="caption-showcase">
+        <div class="preset-buttons" id="presetButtons">
+          <button class="preset-btn active" data-preset="hormozi">Hormozi Pop</button>
+          <button class="preset-btn" data-preset="pill">Pill Card</button>
+          <button class="preset-btn" data-preset="mrbeast">MrBeast Impact</button>
+          <button class="preset-btn" data-preset="karaoke">Karaoke Classic</button>
+          <button class="preset-btn" data-preset="cinematic">Cinematic Subtitle</button>
+          <button class="preset-btn" data-preset="minimal">Minimal Clean</button>
+        </div>
+        <div class="phone-preview">
+          <div class="phone-screen">
+            <div class="phone-title" id="previewTitle">INSANE CLUTCH MOMENT</div>
+            <div class="phone-wm">YT: @Creator &bull; IG: @creator.ig</div>
+            <div class="phone-caption style-hormozi" id="previewCaption">
+              <span>BHAI</span> <span class="active">KYA</span> <span>CLUTCH</span> <span>THAA!</span>
+            </div>
+            <div class="phone-progress"><div class="phone-progress-fill"></div></div>
+          </div>
+          <p class="preset-desc" id="presetDesc">Punchy uppercase word-by-word accent bounce designed for vertical retention.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section container">
+      <h2>Everything Creators Actually Need</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Multimodal Moment Picking</h3>
+          <p>Combines audio dB excitement spikes, OpenCV visual motion + scene cuts + HUD activity, speech cadence hooks, semantic topic search, and optional chat velocity.</p>
+        </article>
+        <article class="card">
+          <h3>11+ Content Profiles</h3>
+          <p>Auto-tunes scoring weights and pacing for Gaming, Podcast, Interview, Educational, Tutorial, Vlog, Cinematic, Sports, Reaction, Livestream, and General video.</p>
+        </article>
+        <article class="card">
+          <h3>Smart Framing &amp; Layouts</h3>
+          <p>Facecam + gameplay <code>stack</code> with duplicate-cam shift, YuNet mouth-motion active-speaker <code>crop</code>, <code>duo</code> split-screen, and <code>blur</code> fallback.</p>
+        </article>
+        <article class="card">
+          <h3>Audio Mastering &amp; Effects</h3>
+          <p>Sidechain BGM ducking under speech, optional denoiser/compressor, profanity mute &amp; caption masking, jump cuts, color grades, progress bars, and intro/outro stitching.</p>
+        </article>
+        <article class="card">
+          <h3>Creator Brand Kits &amp; Exports</h3>
+          <p>Reusable multi-handle badges (YouTube, Instagram, TikTok, Twitch, Kick), custom logos, CTA pills, <code>clean.mp4</code> (no overlays), thumbnails, and social metadata JSON.</p>
+        </article>
+        <article class="card">
+          <h3>QA, SQLite Resume &amp; Studio</h3>
+          <p>Resumable checkpointed jobs, post-render <code>quality-report.json</code> (LUFS loudness, A/V sync, black frames, subtitle safety), local Web Studio editor, and optional <code>myclip live</code> OBS/ring watcher.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="install" class="section container">
+      <h2>Install in One Command</h2>
+      <p class="section-sub">Supports Python 3.10&ndash;3.14 on Windows, Linux, and macOS. Extract the release ZIP or clone the repo, then run:</p>
+      <div class="grid-2">
+        <div class="terminal-card">
+          <div class="terminal-bar">
+            <span>Windows (PowerShell)</span>
+            <button class="copy-btn" data-copy="powershell -ExecutionPolicy Bypass -File .\install.ps1">Copy</button>
+          </div>
+          <pre><code>powershell -ExecutionPolicy Bypass -File .\install.ps1
+.\.venv\Scripts\myclip.exe doctor --json</code></pre>
+        </div>
+        <div class="terminal-card">
+          <div class="terminal-bar">
+            <span>Linux / macOS (Bash)</span>
+            <button class="copy-btn" data-copy="bash ./install.sh">Copy</button>
+          </div>
+          <pre><code>bash ./install.sh
+./.venv/bin/myclip doctor --json</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section container">
+      <h2>Privacy, Ownership &amp; FAQ</h2>
+      <div class="grid-2">
+        <article class="card">
+          <h3>Does myclip require any API keys or subscriptions?</h3>
+          <p>No. FFmpeg processing, Faster-Whisper speech recognition, OpenCV framing, and multimodal heuristic picking run 100% locally offline. Ollama, OpenAI-compatible APIs, and IDE CLI agents are strictly opt-in.</p>
+        </article>
+        <article class="card">
+          <h3>Who owns my videos and generated clips?</h3>
+          <p>You do. Source files are never overwritten or uploaded anywhere outside your machine unless you explicitly select an external LLM provider for text-based highlight selection.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <span>myclip &bull; MIT License &bull; Local-First Open Source</span>
+    <span>See README.md &amp; docs/AGENT_GUIDE.md in repository</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
