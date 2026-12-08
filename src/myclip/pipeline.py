@@ -6,7 +6,7 @@ import datetime
 import hashlib
 from pathlib import Path
 
-from . import highlights, media, produce, transcribe
+from . import highlights, media, produce, profiles, transcribe, vision
 from .common import (
     CACHE_DIR,
     DATA_DIR,
@@ -79,6 +79,7 @@ def process(source: str, opts, cfg: dict) -> dict:
         creator=meta["name"],
         title=meta["title"],
         vocabulary=cfg.get("vocabulary"),
+        language=cfg.get("language"),
     )
 
     with watch.lap("transcribe"):
@@ -86,6 +87,20 @@ def process(source: str, opts, cfg: dict) -> dict:
         heard = transcribe.scan(audio, total, lo, hi, work, cfg, live=live, prompt_hint=prompt_hint)
         spike_db = transcribe.spikes(heard["volume"])
         chat = transcribe.chat_speed(source, args, work, meta, cfg)
+
+    profile = profiles.get_profile(
+        cfg.get("mode", "auto"),
+        title=meta["title"],
+        topic=topic,
+        words=heard["words"],
+        duration=hi - lo,
+    )
+    cfg = profiles.apply_profile_defaults(cfg, profile, explicit_keys=set(getattr(opts, "explicit_keys", []) or []))
+
+    with watch.lap("vision"):
+        emit_event("stage", stage="vision", mode=profile.name)
+        vis_src = meta["local_path"] if meta.get("is_local") else audio
+        visual = vision.analyze_video_signals(vis_src, total, lo, hi, mode=profile.name)
 
     video = {
         "title": meta["title"],
@@ -95,7 +110,7 @@ def process(source: str, opts, cfg: dict) -> dict:
         "focus": focus,
     }
     with watch.lap("pick"):
-        emit_event("stage", stage="pick", source=source)
+        emit_event("stage", stage="pick", source=source, mode=profile.name)
         picks = highlights.pick(
             heard,
             spike_db,
@@ -108,6 +123,7 @@ def process(source: str, opts, cfg: dict) -> dict:
             opts.brain_resolved,
             getattr(opts, "model", None),
             redo=getattr(opts, "repick", False),
+            visual=visual,
         )
 
     day = datetime.date.today().isoformat()

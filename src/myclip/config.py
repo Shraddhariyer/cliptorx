@@ -46,7 +46,10 @@ DEFAULTS: dict[str, Any] = {
     "chat_replay": True,             # parse YouTube live-chat replays when present
     "chat_timeout": 360,
 
-    # Moment picking
+    # Moment picking & content profile
+    "mode": "auto",                  # auto | gaming | podcast | interview | educational | ...
+    "profile_mode": "general",       # resolved profile name
+    "profile_weights": None,         # optional override dict for multimodal signal weights
     "clips": 3,                      # clips per stream/video
     "min_len": 15,
     "max_len": 59,                   # under 60s for Shorts/Reels compatibility

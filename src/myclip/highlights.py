@@ -1,9 +1,11 @@
-"""Turn stream transcript + volume/chat signals into ranked clip-worthy moments."""
+"""Turn stream transcript + multimodal audio/visual/chat signals into ranked, explainable moments."""
 
 from __future__ import annotations
 
 import json
+import math
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -21,6 +23,7 @@ Topic: <<TOPIC>><<FOCUS>>
 Below is part of the transcript. Each line starts with its timestamp in seconds. Signals:
   <<VOLUME +N dB>>  audio surged N dB above the local baseline (shouting, laughing, hype)
   <<CHAT Nx>>       live chat accelerated N times faster than normal (audience reaction)
+  <<MOTION>>        high visual movement / action sequence
 Signals are clues, not proof (gunfire/music can also be loud). Judge from the speech.
 
 Moment types:
@@ -58,6 +61,7 @@ _HYPE_WORDS = {
     "what", "wait", "bro", "omg", "clutch", "insane", "crazy", "impossible", "no",
     "let's", "lets", "bhai", "kya", "are", "yaar", "wtf", "oh", "win", "dead",
 }
+_FILLER_WORDS = {"uh", "um", "er", "ah", "anyway", "so", "okay", "like", "well"}
 
 
 def _fill(**values) -> str:
@@ -67,9 +71,16 @@ def _fill(**values) -> str:
     return text
 
 
-def transcript_lines(words: list[dict], spike_db: np.ndarray, chat: list[int] | None, cfg: dict) -> list[tuple[float, str]]:
-    """Group words into ~7s readable lines annotated with <<VOLUME>> and <<CHAT>> spikes."""
+def transcript_lines(
+    words: list[dict],
+    spike_db: np.ndarray,
+    chat: list[int] | None,
+    cfg: dict,
+    visual: dict[str, np.ndarray] | None = None,
+) -> list[tuple[float, str]]:
+    """Group words into ~7s readable lines annotated with <<VOLUME>>, <<CHAT>>, and <<MOTION>> signals."""
     chat_base = float(np.median([c for c in chat if c > 0])) if chat and any(chat) else 0.0
+    motion = (visual or {}).get("motion")
     lines: list[tuple[float, str]] = []
     cur: list[dict] = []
 
@@ -88,6 +99,11 @@ def transcript_lines(words: list[dict], spike_db: np.ndarray, chat: list[int] | 
             seg = chat[int(t0 // 10): int(t1 // 10) + 2]
             if seg and max(seg) / chat_base >= cfg["chat_jump"]:
                 marks.append(f"<<CHAT {max(seg) / chat_base:.0f}x>>")
+        if motion is not None and len(motion):
+            a = min(int(t0), len(motion) - 1)
+            b = max(a + 1, min(int(np.ceil(t1)) + 1, len(motion)))
+            if float(np.max(motion[a:b])) >= 0.65:
+                marks.append("<<MOTION>>")
         text = " ".join(w["w"] for w in cur)
         lines.append((t0, (" ".join(marks) + " " if marks else "") + text))
         cur.clear()
@@ -135,7 +151,6 @@ def parse_reply(raw: str | None) -> list | None:
             text = f"[{text}]"
         else:
             return None
-    # Strip trailing commas before ] or }
     cleaned = re.sub(r",\s*([\]}])", r"\1", text)
     try:
         data = json.loads(cleaned)
@@ -146,14 +161,77 @@ def parse_reply(raw: str | None) -> list | None:
     return data if isinstance(data, list) else None
 
 
+def semantic_search(words: list[dict], query: str, window_sec: float = 25.0, top_k: int = 8) -> list[dict]:
+    """Find transcript windows matching a natural-language topic or query via TF-weighted scoring."""
+    tokens = [t for t in re.findall(r"[a-z0-9']+", (query or "").lower()) if len(t) >= 2]
+    stop = {"find", "all", "moments", "about", "discussing", "the", "this", "that", "with", "clips", "from", "make"}
+    q_terms = [t for t in tokens if t not in stop]
+    if not words or not q_terms:
+        return []
+
+    doc_freq: Counter[str] = Counter()
+    all_toks = [re.sub(r"[^\w']", "", w["w"].lower()) for w in words]
+    for tok in all_toks:
+        if tok:
+            doc_freq[tok] += 1
+    total_w = max(1, len(words))
+
+    lo, hi = float(words[0]["s"]), float(words[-1]["e"])
+    hits: list[dict] = []
+    t = lo
+    step = max(5.0, window_sec / 3.0)
+    while t < hi:
+        end = t + window_sec
+        win_toks = [re.sub(r"[^\w']", "", w["w"].lower()) for w in words if t <= w["s"] <= end]
+        if win_toks:
+            score = 0.0
+            matched: set[str] = set()
+            for qt in q_terms:
+                hits_qt = sum(1 for wt in win_toks if wt == qt or (len(qt) >= 4 and qt in wt))
+                if hits_qt:
+                    idf = math.log(1.0 + total_w / (1.0 + doc_freq.get(qt, 1)))
+                    score += min(3, hits_qt) * idf
+                    matched.add(qt)
+            if score > 0:
+                hits.append({
+                    "start": round(t, 2),
+                    "end": round(min(hi, end), 2),
+                    "semantic_score": round(score, 3),
+                    "matched_terms": sorted(matched),
+                })
+        t += step
+
+    hits.sort(key=lambda h: -h["semantic_score"])
+    chosen: list[dict] = []
+    for h in hits:
+        if all(min(h["end"], k["end"]) - max(h["start"], k["start"]) < 3.0 for k in chosen):
+            chosen.append(h)
+        if len(chosen) >= top_k:
+            break
+    return chosen
+
+
 def tidy(pick: dict, words: list[dict], cfg: dict) -> dict | None:
-    """Snap pick boundaries to natural pauses/sentence endings and clamp duration."""
+    """Snap pick boundaries to natural pauses/hooks and clamp duration."""
     try:
         s, e = float(pick["start"]), float(pick["end"])
     except (KeyError, TypeError, ValueError):
         return None
     if e <= s:
         return None
+    if not words:
+        dur = min(float(cfg["max_len"]), max(float(cfg["min_len"]), e - s))
+        out = dict(pick)
+        out["start"] = round(max(0.0, s), 2)
+        out["end"] = round(out["start"] + dur, 2)
+        out["score"] = max(1, min(100, int(float(pick.get("score", 50)))))
+        out["type"] = str(pick.get("type") or "visual")
+        out["title"] = str(pick.get("title") or "").strip()
+        out["caption"] = str(pick.get("caption") or "").strip()
+        tags = pick.get("hashtags") or []
+        out["hashtags"] = [t if str(t).startswith("#") else f"#{t}" for t in tags if str(t).strip()][:6]
+        return out
+
     pool = [w for w in words if s - 4 <= w["s"] <= e + 4]
     if not pool:
         return None
@@ -168,8 +246,16 @@ def tidy(pick: dict, words: list[dict], cfg: dict) -> dict | None:
         i = where[id(w)]
         return words[i + 1]["s"] - w["e"] if i + 1 < len(words) else 9.0
 
-    near = [w for w in pool if abs(w["s"] - s) <= 2.0] or [min(pool, key=lambda w: abs(w["s"] - s))]
-    first = min(near, key=lambda w: abs(w["s"] - s) - (0.8 if gap_before(w) > 0.35 else 0.0))
+    def is_filler(w: dict) -> bool:
+        return re.sub(r"[^\w']", "", w["w"].lower()) in _FILLER_WORDS
+
+    near = [w for w in pool if abs(w["s"] - s) <= 2.5] or [min(pool, key=lambda w: abs(w["s"] - s))]
+    first = min(
+        near,
+        key=lambda w: abs(w["s"] - s)
+        - (0.8 if gap_before(w) > 0.35 else 0.0)
+        + (1.2 if is_filler(w) else 0.0),
+    )
     tail = [w for w in pool if w["s"] >= first["s"] and abs(w["e"] - e) <= 2.5]
     if not tail:
         tail = [w for w in pool if w["s"] >= first["s"]]
@@ -216,6 +302,84 @@ def tidy(pick: dict, words: list[dict], cfg: dict) -> dict | None:
     return out
 
 
+def explain_pick(
+    cand: dict,
+    words: list[dict],
+    spike_db: np.ndarray,
+    chat: list[int] | None,
+    visual: dict[str, np.ndarray] | None = None,
+) -> dict:
+    """Compute transparent signal-based quality breakdown and improvement suggestions."""
+    s, e = float(cand["start"]), float(cand["end"])
+    dur = max(1.0, e - s)
+    win_words = [w for w in words if s <= w["s"] <= e]
+
+    peak_db = 0.0
+    if len(spike_db):
+        a, b = min(int(s), len(spike_db) - 1), max(1, min(int(np.ceil(e)), len(spike_db)))
+        peak_db = float(np.max(spike_db[a:b]))
+    emotional = min(100, int(30 + peak_db * 4.2))
+    avg_p = (sum(float(w.get("p", 0.9)) for w in win_words) / len(win_words)) if win_words else 0.75
+    audio_clarity = min(100, int(avg_p * 100))
+
+    first_word = win_words[0]["w"] if win_words else ""
+    hook_clean = re.sub(r"[^\w']", "", first_word.lower()) not in _FILLER_WORDS
+    ends_clean = bool(win_words and win_words[-1]["w"].endswith((".", "!", "?")))
+    opening_hook = 82 if (hook_clean and (peak_db >= 5 or first_word.endswith(("!", "?")))) else (68 if hook_clean else 45)
+    context_comp = 84 if (ends_clean and len(win_words) >= 12) else (70 if len(win_words) >= 6 else 50)
+
+    wpm = len(win_words) / (dur / 60.0) if win_words else 0.0
+    pacing = min(100, int(45 + min(55.0, wpm / 3.0))) if win_words else 65
+
+    vis_score = 55
+    motion_peak = 0.0
+    if visual and len(visual.get("motion", [])):
+        m = visual["motion"]
+        a, b = min(int(s), len(m) - 1), max(1, min(int(np.ceil(e)), len(m)))
+        motion_peak = float(np.max(m[a:b]))
+        vis_score = min(100, int(40 + motion_peak * 60))
+
+    reasons: list[str] = []
+    suggestions: list[str] = []
+    if peak_db >= 6.0:
+        reasons.append(f"Strong audio spike (+{peak_db:.1f} dB above baseline)")
+    if motion_peak >= 0.55:
+        reasons.append(f"High visual motion intensity ({motion_peak:.2f})")
+    if chat and any(chat):
+        cb = float(np.median([c for c in chat if c > 0]))
+        seg = chat[int(s // 10): int(e // 10) + 2]
+        if cb and seg and max(seg) / cb >= 2.5:
+            reasons.append(f"Audience chat surged {max(seg) / cb:.1f}x above median")
+    if wpm >= 115:
+        reasons.append(f"Energetic speech pacing ({wpm:.0f} WPM)")
+    if not reasons:
+        reasons.append("Balanced segment boundaries and duration")
+
+    if not hook_clean:
+        suggestions.append("Trim the opening filler word to sharpen the first-second hook")
+    if not ends_clean and win_words:
+        suggestions.append("Extend end boundary slightly to finish on a complete sentence")
+    if avg_p < 0.72 and win_words:
+        suggestions.append("Review highlighted low-confidence words in captions before final export")
+    if wpm and wpm < 95:
+        suggestions.append("Consider enabling --jump-cuts to tighten pauses")
+
+    return {
+        "estimated_quality_score": int(cand.get("score", 50)),
+        "note": "Estimated from local audio/visual/speech/chat signals; not a guarantee of platform views.",
+        "components": {
+            "opening_hook": opening_hook,
+            "context_completeness": context_comp,
+            "emotional_intensity": emotional,
+            "visual_engagement": vis_score,
+            "audio_clarity": audio_clarity,
+            "pacing": pacing,
+        },
+        "selection_reasons": reasons,
+        "improvement_suggestions": suggestions,
+    }
+
+
 def best(cands: list[dict], n: int, min_score: int) -> list[dict]:
     """Return top `n` non-overlapping picks sorted chronologically."""
     chosen: list[dict] = []
@@ -237,23 +401,34 @@ def heuristic_pick(
     hi: float,
     cfg: dict,
     video: dict,
+    visual: dict[str, np.ndarray] | None = None,
 ) -> list[dict]:
-    """Zero-LLM offline highlight picker driven by audio spikes, chat spikes, and speech energy."""
+    """Multimodal offline highlight picker supporting both dialogue and silent/visual clips."""
     lo_len = int(cfg["min_len"])
     hi_len = int(cfg["max_len"])
     span = min(hi_len - 2, max(lo_len + 4, 34))
     chat_base = float(np.median([c for c in chat if c > 0])) if chat and any(chat) else 0.0
+    weights = cfg.get("profile_weights") or {"audio": 0.35, "visual": 0.25, "gaming": 0.10, "speech": 0.20, "chat": 0.10}
+    motion_arr = (visual or {}).get("motion")
+    cuts_arr = (visual or {}).get("scene_cuts")
+    hud_arr = (visual or {}).get("hud_activity")
+
+    semantic_boost: dict[int, float] = {}
+    if video.get("focus"):
+        for hit in semantic_search(words, str(video["focus"]), window_sec=span):
+            semantic_boost[int(hit["start"])] = hit["semantic_score"]
 
     cands: list[dict] = []
     t = lo
     step = 6.0
     topic_tag = "#" + re.sub(r"\W+", "", (video.get("topic") or "clips").lower())
     creator_tag = "#" + re.sub(r"\W+", "", (video.get("name") or "creator").lower())
+    silent_mode = not words
 
     while t + lo_len <= hi:
         w_end = min(hi, t + span)
         win_words = [w for w in words if t <= w["s"] <= w_end]
-        if len(win_words) < max(8, int((w_end - t) * 0.6)):
+        if not silent_mode and len(win_words) < max(6, int((w_end - t) * 0.45)):
             t += step
             continue
 
@@ -261,31 +436,52 @@ def heuristic_pick(
         b = max(a + 1, min(int(np.ceil(w_end)), len(spike_db)))
         peak_db = float(np.max(spike_db[a:b])) if len(spike_db) else 0.0
         mean_db = float(np.mean(spike_db[a:b])) if len(spike_db) else 0.0
+        audio_sig = min(1.0, (peak_db * 0.7 + mean_db * 0.5) / 14.0)
+
+        vis_sig = 0.0
+        if motion_arr is not None and len(motion_arr):
+            va, vb = min(int(t), len(motion_arr) - 1), max(1, min(int(np.ceil(w_end)), len(motion_arr)))
+            m_peak = float(np.max(motion_arr[va:vb]))
+            c_cnt = float(np.sum(cuts_arr[va:vb])) if cuts_arr is not None and len(cuts_arr) else 0.0
+            vis_sig = min(1.0, m_peak * 0.75 + min(1.0, c_cnt / 5.0) * 0.25)
+
+        hud_sig = 0.0
+        if hud_arr is not None and len(hud_arr):
+            ha, hb = min(int(t), len(hud_arr) - 1), max(1, min(int(np.ceil(w_end)), len(hud_arr)))
+            hud_sig = float(np.max(hud_arr[ha:hb]))
 
         chat_mult = 1.0
         if chat_base and chat:
             seg = chat[int(t // 10): int(w_end // 10) + 2]
             if seg:
                 chat_mult = max(seg) / chat_base
+        chat_sig = min(1.0, max(0.0, chat_mult - 1.0) / 4.0)
 
         exclaim = sum(1 for w in win_words if w["w"].endswith(("!", "?")))
         hype = sum(1 for w in win_words if w["w"].lower().strip(".,!?") in _HYPE_WORDS)
-        wpm = len(win_words) / max(1.0, (w_end - t) / 60.0)
+        wpm = len(win_words) / max(1.0, (w_end - t) / 60.0) if win_words else 0.0
+        speech_sig = min(1.0, (exclaim * 0.12 + hype * 0.12 + min(1.0, wpm / 160.0) * 0.5))
+        sem_bonus = max((v for k, v in semantic_boost.items() if abs(k - t) <= span * 0.6), default=0.0)
 
-        raw_score = (
-            28
-            + min(38.0, peak_db * 3.0)
-            + min(12.0, mean_db * 2.5)
-            + min(18.0, max(0.0, chat_mult - 1.0) * 5.0)
-            + min(10.0, exclaim * 2.0 + hype * 1.5)
-            + (6.0 if wpm >= 115 else 0.0)
+        weighted = (
+            weights.get("audio", 0.3) * audio_sig
+            + weights.get("visual", 0.25) * vis_sig
+            + weights.get("gaming", 0.1) * hud_sig
+            + weights.get("speech", 0.25) * speech_sig
+            + weights.get("chat", 0.1) * chat_sig
         )
+        raw_score = 26.0 + weighted * 64.0 + min(15.0, sem_bonus * 6.0)
         score = int(round(min(95.0, max(20.0, raw_score))))
-        kind = "reaction" if peak_db >= cfg["volume_jump_db"] else ("funny" if hype >= 2 else "moment")
+
+        kind = "visual" if silent_mode else ("reaction" if peak_db >= cfg["volume_jump_db"] else ("funny" if hype >= 2 else "moment"))
         creator = video.get("name") or "Creator"
         topic = video.get("topic") or "THIS"
         snippet = " ".join(w["w"] for w in win_words[:7]).strip(".,!? ")
-        title = f"{creator} INSANE {topic.upper()} moment" if peak_db >= cfg["volume_jump_db"] else f"{creator}: {snippet[:36]}"
+        title = (
+            f"{creator} INSANE {topic.upper()} moment"
+            if (peak_db >= cfg["volume_jump_db"] or silent_mode)
+            else f"{creator}: {snippet[:36]}"
+        )
 
         cand = tidy(
             {
@@ -294,15 +490,16 @@ def heuristic_pick(
                 "type": kind,
                 "title": title,
                 "caption": f"Wait for the ending! What did you think of this {topic} clip?",
-                "hashtags": [t_tag for t_tag in (topic_tag, creator_tag, "#shorts", "#gaming") if len(t_tag) > 1],
+                "hashtags": [t_tag for t_tag in (topic_tag, creator_tag, "#shorts") if len(t_tag) > 1],
                 "score": score,
-                "why": f"Local spike detector: +{peak_db:.1f} dB peak, {wpm:.0f} WPM"
+                "why": f"Multimodal score: audio +{peak_db:.1f} dB, visual {vis_sig:.2f}, {wpm:.0f} WPM"
                 + (f", {chat_mult:.1f}x chat" if chat_mult >= 2 else ""),
             },
             words,
             cfg,
         )
         if cand:
+            cand["score_breakdown"] = explain_pick(cand, words, spike_db, chat, visual)
             cands.append(cand)
         t += step
 
@@ -321,6 +518,7 @@ def pick(
     brain: str,
     model: str | None = None,
     redo: bool = False,
+    visual: dict[str, np.ndarray] | None = None,
 ) -> list[dict]:
     folder = work / "picks"
     folder.mkdir(exist_ok=True)
@@ -335,22 +533,27 @@ def pick(
         return chosen
 
     words = heard["words"]
-    if brain == "heuristic":
-        say("scoring moments locally (audio spikes + speech energy + chat)...", "step")
-        cands = heuristic_pick(words, spike_db, chat, lo, hi, cfg, video)
-        chosen = best(cands, cfg["clips"], min(cfg["min_score"], 35))
+    if brain == "heuristic" or not words:
+        say("scoring moments locally (audio + visual + speech + chat)...", "step")
+        cands = heuristic_pick(words, spike_db, chat, lo, hi, cfg, video, visual=visual)
+        chosen = best(cands, cfg["clips"], min(cfg["min_score"], 30))
         if not chosen and cands:
             chosen = best(cands, cfg["clips"], 1)
         write_json(folder / f"candidates_{int(lo)}_{int(hi)}.json", cands)
         if not chosen:
-            raise Problem("no clip-worthy windows met length limits in this stream")
+            raise Problem("no clip-worthy windows met length limits in this media")
         write_json(final, chosen)
-        say(f"picked {len(chosen)} of {len(cands)} candidate moments (heuristic)", "good")
+        say(f"picked {len(chosen)} of {len(cands)} candidate moments (multimodal)", "good")
         return chosen
 
-    parts = windows(transcript_lines(words, spike_db, chat, cfg), lo, hi, cfg)
+    parts = windows(transcript_lines(words, spike_db, chat, cfg, visual=visual), lo, hi, cfg)
     if not parts:
-        raise Problem("there is not enough talking in this part of the stream to clip")
+        cands = heuristic_pick(words, spike_db, chat, lo, hi, cfg, video, visual=visual)
+        chosen = best(cands, cfg["clips"], 1)
+        if not chosen:
+            raise Problem("there is not enough content in this part of the stream to clip")
+        write_json(final, chosen)
+        return chosen
 
     def prompt_for(a: float, b: float, body: str) -> str:
         return _fill(
@@ -412,6 +615,7 @@ def pick(
             if isinstance(m, dict):
                 t = tidy(m, words, cfg)
                 if t and a - 5 <= t["start"] < b + 5:
+                    t["score_breakdown"] = explain_pick(t, words, spike_db, chat, visual)
                     good.append(t)
         return good
 

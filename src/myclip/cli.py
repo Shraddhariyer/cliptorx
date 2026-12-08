@@ -575,35 +575,35 @@ def main(argv: list[str] | None = None) -> int:
 
         base_cfg = spec.to_cfg() if spec else config.load()
         cli_preset = "minimal" if getattr(opts, "cap_preset", None) == "cinematic" else getattr(opts, "cap_preset", None)
-        cfg = config.load({
-            **base_cfg,
-            **{
-                k: v
-                for k, v in {
-                    "search_when": getattr(opts, "when", None),
-                    "clips": getattr(opts, "clips", None),
-                    "layout": getattr(opts, "layout", None),
-                    "aspect": getattr(opts, "aspect", None),
-                    "cap_preset": cli_preset,
-                    "title_style": getattr(opts, "title_style", None),
-                    "scan_model": getattr(opts, "scan_model", None),
-                    "caption_model": getattr(opts, "caption_model", None),
-                    "min_len": getattr(opts, "min_len", None),
-                    "max_len": getattr(opts, "max_len", None),
-                    "language": getattr(opts, "language", None),
-                    "audio_track": getattr(opts, "audio_track", None),
-                    "diarize": getattr(opts, "diarize", None),
-                    "dual_language": getattr(opts, "dual_language", None),
-                    "speaker_colors": getattr(opts, "speaker_colors", None),
-                    "punch_zoom": getattr(opts, "punch_zoom", None),
-                    "jump_cuts": getattr(opts, "jump_cuts", None),
-                    "watermark": getattr(opts, "watermark", None),
-                    "bgm": getattr(opts, "bgm", None),
-                    "export_vtt": getattr(opts, "export_vtt", None),
-                }.items()
-                if v is not None
-            },
-        })
+        cli_overrides = {
+            k: v
+            for k, v in {
+                "search_when": getattr(opts, "when", None),
+                "mode": getattr(opts, "mode", None),
+                "clips": getattr(opts, "clips", None),
+                "layout": getattr(opts, "layout", None),
+                "aspect": getattr(opts, "aspect", None),
+                "cap_preset": cli_preset,
+                "title_style": getattr(opts, "title_style", None),
+                "scan_model": getattr(opts, "scan_model", None),
+                "caption_model": getattr(opts, "caption_model", None),
+                "min_len": getattr(opts, "min_len", None),
+                "max_len": getattr(opts, "max_len", None),
+                "language": getattr(opts, "language", None),
+                "audio_track": getattr(opts, "audio_track", None),
+                "diarize": getattr(opts, "diarize", None),
+                "dual_language": getattr(opts, "dual_language", None),
+                "speaker_colors": getattr(opts, "speaker_colors", None),
+                "punch_zoom": getattr(opts, "punch_zoom", None),
+                "jump_cuts": getattr(opts, "jump_cuts", None),
+                "watermark": getattr(opts, "watermark", None),
+                "bgm": getattr(opts, "bgm", None),
+                "export_vtt": getattr(opts, "export_vtt", None),
+            }.items()
+            if v is not None
+        }
+        opts.explicit_keys = list(cli_overrides.keys())
+        cfg = config.load({**base_cfg, **cli_overrides})
         words = keywords_for(opts.topic, opts.keywords)
 
         if opts.command == "find":

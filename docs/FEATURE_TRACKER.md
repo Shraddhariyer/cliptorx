@@ -28,10 +28,10 @@ Legend: `[x]` Done & Verified · `[-]` In Progress · `[ ]` Planned
 - [x] Multi-track OBS ingestion, directory/dedup expansion, silent-video grace, and Phase 2 tests
 
 ## Phase 3 — Multimodal Highlight Detection, Profiles & AI Director
-- [ ] Visual analysis (scene changes, motion intensity, face emotion/activity spikes)
-- [ ] Gaming analysis (configurable HUD/scoreboard/action change signals, no-dialogue visual clip support)
-- [ ] Content profiles (`gaming`, `podcast`, `interview`, `educational`, `tutorial`, `vlog`, `cinematic`, `sports`, `reaction`, `livestream`, `general`, `auto`)
-- [ ] Natural-language AI Clip Director & semantic transcript search + explainable multi-factor scoring
+- [x] Visual analysis (scene changes, motion intensity, face emotion/activity spikes)
+- [x] Gaming analysis (configurable HUD/scoreboard/action change signals, no-dialogue visual clip support)
+- [x] Content profiles (`gaming`, `podcast`, `interview`, `educational`, `tutorial`, `vlog`, `cinematic`, `sports`, `reaction`, `livestream`, `general`, `auto`)
+- [x] Natural-language AI Clip Director & semantic transcript search + explainable multi-factor scoring
 
 ## Phase 4 — Editing Engine, Creator Branding & Platform Exports
 - [ ] Extended FFmpeg effects (speed ramps, smooth zooms, freeze frames, fades, color correction, progress bar, timed text/image overlays, lower thirds, intro/outro)
