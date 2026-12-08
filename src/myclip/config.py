@@ -1,0 +1,178 @@
+"""Configuration defaults, validation, and user settings management."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+from .common import DATA_DIR, Problem, read_json, write_json
+
+ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
+    "9:16": (1080, 1920),
+    "4:5": (1080, 1350),
+    "1:1": (1080, 1080),
+    "16:9": (1920, 1080),
+}
+
+CAPTION_PRESETS = ("hormozi", "karaoke", "pill", "minimal", "mrbeast", "none")
+TITLE_STYLES = ("pill", "dark", "accent", "none")
+LAYOUT_MODES = ("auto", "stack", "crop", "duo", "blur")
+WATERMARK_POSITIONS = ("bottom-right", "bottom-left", "top-right", "top-left")
+
+DEFAULTS: dict[str, Any] = {
+    # Stream discovery
+    "search_suffix": "stream",       # YouTube search = "<topic> <suffix>"; "" for any long video
+    "search_when": "today",          # hour | today | week | month
+    "max_age_hours": 48,             # watchlist videos older than this are skipped
+
+    # Transcription & audio signals
+    "scan_model": "base",            # Whisper model for whole-stream scanning (tiny/base/small/...)
+    "caption_model": "small",        # Whisper model for final clip captions (small/medium/large-v3-turbo)
+    "device": "auto",                # auto | cpu | cuda
+    "compute_type": "auto",          # auto | int8 | float16 | int8_float16
+    "language": "auto",              # auto | hinglish | en | hi | es | ...
+    "romanize": False,               # transliterate Devanagari to Roman script (auto-True for hinglish)
+    "speech_enhance": True,          # gentle speech bandpass + dynamic norm before Whisper
+    "hallucination_filter": True,    # remove Whisper silence hallucinations & n-gram loops
+    "vocabulary": [],                # extra names/terms passed in Whisper initial_prompt
+    "glossary": {},                  # post-transcription corrections: {"wrong": "Right"}
+    "block_minutes": 10,             # block size for stream scanning cache
+    "volume_jump_db": 7.0,           # dB above local baseline counted as a reaction spike
+    "chat_jump": 3.0,                # chat rate multiplier counted as a spike
+    "chat_replay": True,             # parse YouTube live-chat replays when present
+    "chat_timeout": 360,
+
+    # Moment picking
+    "clips": 3,                      # clips per stream/video
+    "min_len": 15,
+    "max_len": 59,                   # under 60s for Shorts/Reels compatibility
+    "part_minutes": 10,
+    "part_overlap": 20,
+    "picks_per_part": 3,
+    "brain_parallel": 3,
+    "min_score": 40,
+    "ollama_model": "qwen2.5:7b",    # default local model for --brain ollama
+    "openai_model": "gpt-4o-mini",   # default model for --brain openai (or OPENAI_BASE_URL)
+
+    # Framing & smart editing
+    "aspect": "9:16",                # 9:16 | 4:5 | 1:1 | 16:9
+    "width": 1080,
+    "height": 1920,
+    "layout": "auto",                # auto | stack | crop | duo | blur
+    "cam_share": 0.40,               # stack layout: top fraction allocated to facecam
+    "big_face": 0.13,                # face width fraction classifying talking-head vs small cam
+    "speaker_switch": True,          # switch between active speakers in multi-face crop mode
+    "punch_zoom": False,             # subtle reaction zoom bursts on audio spikes
+    "jump_cuts": False,              # trim long silent pauses inside clips
+    "silence_min_sec": 0.85,         # minimum silence duration to cut when jump_cuts=True
+    "silence_pad_sec": 0.12,         # breathing room preserved around speech on jump cuts
+
+    # Title bar & branding
+    "title_style": "pill",           # pill | dark | accent | none
+    "title_font_file": None,         # None = auto-pick bold system font
+    "title_size": 56,
+    "title_bg": "FFFFFF",
+    "title_fg": "111111",
+    "title_accent": "FFD400",
+    "title_top": 0.07,
+    "watermark": None,               # e.g. "@mychannel"
+    "watermark_opacity": 0.65,
+    "watermark_pos": "bottom-right",
+
+    # Captions
+    "cap_preset": "hormozi",         # hormozi | karaoke | pill | minimal | mrbeast | none
+    "cap_font": None,                # None = best installed bold sans font
+    "cap_size": 82,
+    "cap_words": 3,                  # max words per caption group
+    "cap_max_chars": 24,             # max characters per line before wrapping/splitting
+    "cap_color": "FFFFFF",
+    "cap_active": "FFD400",
+    "cap_secondary": "00E5FF",
+    "cap_box_color": "111111",
+    "cap_outline": 7,
+    "cap_upper": True,
+    "cap_y": 0.70,                   # vertical anchor (0 top, 1 bottom)
+    "export_srt": True,
+    "export_vtt": False,
+
+    # Output & audio mastering
+    "video_height": 1080,
+    "crf": 21,
+    "x264_preset": "fast",
+    "loudness": -14,                 # target LUFS; None disables loudnorm
+    "audio_kbps": 192,
+    "bgm": None,                     # path to optional background music audio file
+    "bgm_db": -24.0,                 # background music gain in dB relative to source
+    "keep_src": True,                # retain trimmed src.mp4 so Studio can re-render fast
+}
+
+
+def settings_path(data_dir: Path | None = None) -> Path:
+    return (data_dir or DATA_DIR) / "settings.json"
+
+
+def _apply_derived(cfg: dict[str, Any], explicit: set[str]) -> dict[str, Any]:
+    aspect = cfg.get("aspect", "9:16")
+    if aspect not in ASPECT_DIMENSIONS:
+        raise Problem(f"invalid aspect '{aspect}'. Choose from {', '.join(ASPECT_DIMENSIONS)}")
+    if "width" not in explicit and "height" not in explicit:
+        cfg["width"], cfg["height"] = ASPECT_DIMENSIONS[aspect]
+
+    if str(cfg.get("language") or "").lower() == "hinglish":
+        cfg["romanize"] = True
+
+    if cfg.get("cap_preset") not in CAPTION_PRESETS:
+        raise Problem(f"invalid cap_preset '{cfg.get('cap_preset')}'. Choose from {', '.join(CAPTION_PRESETS)}")
+    if cfg.get("title_style") not in TITLE_STYLES:
+        raise Problem(f"invalid title_style '{cfg.get('title_style')}'. Choose from {', '.join(TITLE_STYLES)}")
+    if cfg.get("layout") not in LAYOUT_MODES:
+        raise Problem(f"invalid layout '{cfg.get('layout')}'. Choose from {', '.join(LAYOUT_MODES)}")
+    if cfg.get("watermark_pos") not in WATERMARK_POSITIONS:
+        raise Problem(
+            f"invalid watermark_pos '{cfg.get('watermark_pos')}'. "
+            f"Choose from {', '.join(WATERMARK_POSITIONS)}"
+        )
+    if cfg["min_len"] >= cfg["max_len"]:
+        raise Problem(f"min_len ({cfg['min_len']}) must be less than max_len ({cfg['max_len']})")
+    return cfg
+
+
+def load(cli: dict[str, Any] | None = None, data_dir: Path | None = None) -> dict[str, Any]:
+    """Load merged defaults -> user settings.json -> CLI overrides."""
+    cfg = dict(DEFAULTS)
+    explicit: set[str] = set()
+    user = settings_path(data_dir)
+    if user.exists():
+        data = read_json(user)
+        if not isinstance(data, dict):
+            raise Problem(f"{user} is not valid JSON")
+        unknown = set(data) - set(DEFAULTS)
+        if unknown:
+            raise Problem(f"{user}: unknown setting(s) {', '.join(sorted(unknown))}")
+        cfg.update(data)
+        explicit.update(data.keys())
+    for key, value in (cli or {}).items():
+        if value is not None:
+            if key not in DEFAULTS:
+                raise Problem(f"unknown setting '{key}'")
+            cfg[key] = value
+            explicit.add(key)
+    return _apply_derived(cfg, explicit)
+
+
+def save_user_settings(updates: dict[str, Any], data_dir: Path | None = None) -> dict[str, Any]:
+    """Validate and persist updates into settings.json."""
+    user = settings_path(data_dir)
+    user.parent.mkdir(parents=True, exist_ok=True)
+    current = read_json(user, {}) if user.exists() else {}
+    if not isinstance(current, dict):
+        current = {}
+    unknown = set(updates) - set(DEFAULTS)
+    if unknown:
+        raise Problem(f"unknown setting(s): {', '.join(sorted(unknown))}")
+    merged = {**current, **updates}
+    # Validate full config before persisting
+    load(merged, data_dir=data_dir)
+    write_json(user, merged)
+    return load(data_dir=data_dir)

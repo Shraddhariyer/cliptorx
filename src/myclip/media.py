@@ -1,0 +1,260 @@
+"""Media ingestion for both remote stream URLs (yt-dlp) and local video/audio files."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import time
+from pathlib import Path
+
+from .common import Problem, probe, read_json, run, say, write_json
+
+META_KEYS = (
+    "id",
+    "title",
+    "channel",
+    "uploader",
+    "duration",
+    "view_count",
+    "live_status",
+    "is_live",
+    "was_live",
+    "webpage_url",
+    "extractor_key",
+    "timestamp",
+    "release_timestamp",
+    "upload_date",
+)
+
+LOCAL_EXTENSIONS = {
+    ".mp4", ".mkv", ".mov", ".webm", ".avi", ".flv", ".ts", ".m4v",
+    ".mp3", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".flac",
+}
+
+
+def is_local_source(source: str | Path) -> bool:
+    """Return True if `source` points to an existing local file (or looks like a file path)."""
+    text = str(source).strip()
+    if text.startswith(("http://", "https://")):
+        return False
+    p = Path(text).expanduser()
+    if p.exists():
+        return True
+    return p.suffix.lower() in LOCAL_EXTENSIONS and "://" not in text
+
+
+def resolve_local_path(source: str | Path) -> Path:
+    p = Path(str(source).strip()).expanduser().resolve()
+    if not p.exists():
+        raise Problem(f"local file not found: {p}")
+    if not p.is_file():
+        raise Problem(f"not a file: {p}")
+    return p
+
+
+def ytdlp_args(url: str, cookies: str | None = None) -> list[str]:
+    """Options needed by yt-dlp calls for this URL."""
+    args = ["--no-playlist", "--no-warnings"]
+    if "youtu" in url and not shutil.which("deno"):
+        for runtime in ("node", "bun"):
+            path = shutil.which(runtime)
+            if path:
+                args += ["--js-runtimes", f"{runtime}:{path}"]
+                break
+    if cookies:
+        args += ["--cookies-from-browser", cookies]
+    return args
+
+
+def friendly(exc: Exception, url: str) -> Problem:
+    """Translate common yt-dlp failures into actionable messages."""
+    text = str(exc)
+    low = text.lower()
+    if "confirm your age" in low or "sign in to confirm" in low or "age-restricted" in low:
+        return Problem(
+            "YouTube requires sign-in for this video (age-restricted). "
+            "Run again with --cookies chrome (or your signed-in browser)."
+        )
+    if "kick" in url and ("403" in text or "forbidden" in low):
+        return Problem("Kick blocked the download. Run again with --cookies chrome.")
+    if "subscriber" in low or "sub-only" in low or "only available to" in low:
+        return Problem(
+            "This VOD is subscriber-only. Run again with --cookies <browser> "
+            "from an account with access."
+        )
+    if "not a bot" in low:
+        return Problem(
+            "YouTube requested bot verification. Run again with --cookies chrome, or try later."
+        )
+    return exc if isinstance(exc, Problem) else Problem(text)
+
+
+def metadata(source: str, args: list[str], work: Path, refresh: bool = False) -> dict:
+    """Fetch metadata for either a local file or a remote stream URL."""
+    if is_local_source(source):
+        local = resolve_local_path(source)
+        info = probe(local)
+        if not info["has_audio"]:
+            raise Problem(f"local media '{local.name}' has no audio track to transcribe")
+        title = local.stem.replace("_", " ").replace("-", " ").strip() or local.name
+        meta = {
+            "id": local.stem,
+            "title": title,
+            "channel": "Local",
+            "uploader": "Local",
+            "name": local.parent.name or "Local",
+            "duration": info["duration"],
+            "view_count": 0,
+            "live_status": "not_live",
+            "is_live": False,
+            "was_live": False,
+            "webpage_url": str(local),
+            "extractor_key": "local",
+            "is_local": True,
+            "local_path": str(local),
+            "_at": time.time(),
+        }
+        write_json(work / "meta.json", meta)
+        return meta
+
+    cached = work / "meta.json"
+    meta = read_json(cached)
+    stale = meta and meta.get("live_status") == "is_live" and time.time() - meta.get("_at", 0) > 300
+    if meta and not refresh and not stale:
+        return meta
+    try:
+        full = json.loads(run(["yt-dlp", "-J", *args, source], timeout=240) or "{}")
+    except Problem as exc:
+        raise friendly(exc, source) from None
+    meta = {k: full.get(k) for k in META_KEYS}
+    meta["name"] = meta.get("channel") or meta.get("uploader") or "creator"
+    meta["is_local"] = False
+    meta["_at"] = time.time()
+    write_json(cached, meta)
+    return meta
+
+
+def _finished(folder: Path, stem: str) -> list[Path]:
+    return [
+        p
+        for p in folder.glob(stem + ".*")
+        if not p.name.endswith((".part", ".ytdl", ".json", ".tmp")) and ".part-" not in p.name
+    ]
+
+
+def audio(source: str, args: list[str], work: Path, live: bool = False, meta: dict | None = None) -> Path:
+    """Return path to audio source (local file directly, or full audio track via yt-dlp)."""
+    if meta and meta.get("is_local"):
+        local = Path(meta["local_path"])
+        say(f"using local media audio ({local.stat().st_size / 1e6:.1f} MB)", "good")
+        return local
+
+    have = _finished(work, "audio")
+    if have and not live:
+        say(f"reusing downloaded audio ({have[0].stat().st_size / 1e6:.0f} MB)", "good")
+        return have[0]
+    for old in work.glob("audio.*"):
+        old.unlink(missing_ok=True)
+    say("downloading stream audio (video downloaded later only for selected clips)...", "step")
+    extra = ["--live-from-start"] if live and "youtu" in source else []
+    try:
+        run(
+            [
+                "yt-dlp",
+                *args,
+                *extra,
+                "-f",
+                "ba/b",
+                "-N",
+                "4",
+                "-o",
+                str(work / "audio.%(ext)s"),
+                source,
+            ],
+            timeout=4 * 3600,
+        )
+    except Problem as exc:
+        raise friendly(exc, source) from None
+    have = _finished(work, "audio")
+    if not have:
+        raise Problem("download finished but no audio file appeared")
+    say(f"audio ready ({have[0].stat().st_size / 1e6:.0f} MB)", "good")
+    return have[0]
+
+
+def video_slice(
+    source: str,
+    args: list[str],
+    start: float,
+    end: float,
+    dest: Path,
+    max_height: int,
+    meta: dict | None = None,
+) -> Path:
+    """Slice [start, end] seconds of video into `dest` (.mp4)."""
+    if dest.exists() and dest.stat().st_size > 20_000:
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    for old in dest.parent.glob(dest.stem + ".*"):
+        old.unlink(missing_ok=True)
+
+    s = max(0.0, float(start))
+    dur = max(0.5, float(end) - s)
+
+    if meta and meta.get("is_local"):
+        local = Path(meta["local_path"])
+        info = probe(local)
+        if not info["has_video"]:
+            raise Problem(f"local file '{local.name}' has no video stream (audio-only files cannot be clipped yet)")
+        # Frame-accurate re-encode slice so timestamps start cleanly at 0.0
+        scale_filter = (
+            f"scale=-2:'min({max_height},ih)'" if info["height"] > max_height else "null"
+        )
+        cmd: list[str | Path] = ["ffmpeg", "-y", "-v", "error", "-nostdin"]
+        if s > 4.0:
+            cmd += ["-ss", f"{s - 2.0:.3f}", "-i", local, "-ss", "2.000"]
+        elif s > 0.0:
+            cmd += ["-i", local, "-ss", f"{s:.3f}"]
+        else:
+            cmd += ["-i", local]
+        cmd += ["-t", f"{dur:.3f}"]
+        if scale_filter != "null":
+            cmd += ["-vf", scale_filter]
+        cmd += [
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", dest,
+        ]
+        run(cmd, timeout=600)
+        if not dest.exists():
+            raise Problem(f"failed to slice local video {s:.1f}-{end:.1f}s")
+        return dest
+
+    fmt = (
+        f"bv*[height<={max_height}][vcodec^=avc1]+ba/bv*[height<={max_height}]+ba/"
+        f"b[height<={max_height}]/bv*+ba/b"
+    )
+    try:
+        run(
+            [
+                "yt-dlp",
+                *args,
+                "-f",
+                fmt,
+                "--merge-output-format",
+                "mp4",
+                "--download-sections",
+                f"*{s:.2f}-{end:.2f}",
+                "-o",
+                str(dest.with_suffix(".%(ext)s")),
+                source,
+            ],
+            timeout=1800,
+        )
+    except Problem as exc:
+        raise friendly(exc, source) from None
+    got = _finished(dest.parent, dest.stem)
+    if not got:
+        raise Problem(f"no video came back for {s:.0f}-{end:.0f}s")
+    if got[0] != dest:
+        got[0].replace(dest)
+    return dest

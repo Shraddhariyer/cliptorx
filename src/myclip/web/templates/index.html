@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>myclip Studio</title>
+  <style>
+    :root {
+      --bg: #0c0e14;
+      --panel: #141824;
+      --panel-2: #1b2131;
+      --border: #272f45;
+      --text: #eef2ff;
+      --muted: #93a0be;
+      --accent: #ffd400;
+      --accent-2: #38bdf8;
+      --good: #22c55e;
+      --bad: #ef4444;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: #10131e;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.15rem; letter-spacing: -0.02em; }
+    .brand span.badge {
+      background: var(--accent);
+      color: #111;
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 800;
+    }
+    .nav { display: flex; gap: 8px; }
+    .nav button {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    .nav button.active {
+      background: var(--panel-2);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .status-pills { display: flex; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+    }
+    .pill.ok { border-color: rgba(34,197,94,0.4); color: #86efac; }
+    .container { max-width: 1400px; margin: 0 auto; padding: 20px 24px; }
+    .hidden { display: none !important; }
+    .grid-2 { display: grid; grid-template-columns: 320px 1fr; gap: 20px; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    h2, h3 { margin: 0 0 12px; font-weight: 700; }
+    .proj-item {
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .proj-item:hover, .proj-item.active { border-color: var(--accent); }
+    .proj-title { font-weight: 600; font-size: 0.92rem; margin-bottom: 4px; }
+    .proj-meta { font-size: 0.78rem; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
+    .clips-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 16px;
+    }
+    .clip-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .clip-card video {
+      width: 100%;
+      aspect-ratio: 9 / 16;
+      max-height: 440px;
+      background: #000;
+      display: block;
+    }
+    .clip-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .clip-tags { display: flex; gap: 6px; flex-wrap: wrap; font-size: 0.75rem; }
+    .tag {
+      background: rgba(255,255,255,0.06);
+      padding: 2px 8px;
+      border-radius: 6px;
+      color: var(--muted);
+    }
+    .tag.score { background: rgba(255,212,0,0.16); color: var(--accent); font-weight: 700; }
+    .btn {
+      background: var(--accent);
+      color: #111;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.86rem;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn.secondary { background: var(--panel); color: var(--text); border: 1px solid var(--border); }
+    .btn.small { padding: 5px 10px; font-size: 0.78rem; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    label.field { display: flex; flex-direction: column; gap: 5px; font-size: 0.82rem; color: var(--muted); margin-bottom: 12px; }
+    input, select, textarea {
+      background: #0e111a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-family: inherit;
+    }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+    .logs {
+      background: #090b11;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      height: 220px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      white-space: pre-wrap;
+    }
+    /* Editor modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.78);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 50; padding: 20px;
+    }
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: min(1160px, 100%);
+      max-height: 92vh;
+      overflow-y: auto;
+      padding: 20px;
+    }
+    .editor-cols { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
+    @media (max-width: 900px) { .editor-cols { grid-template-columns: 1fr; } }
+    .word-chips {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      max-height: 210px; overflow-y: auto;
+      padding: 10px; background: #0d1018; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .word-chip {
+      display: inline-flex; flex-direction: column;
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 3px 6px;
+    }
+    .word-chip input {
+      border: none; background: transparent; padding: 1px 2px; font-size: 0.84rem;
+      width: 90px; font-weight: 600;
+    }
+    .word-chip small { font-size: 0.68rem; color: var(--muted); }
+    .cam-wrap {
+      position: relative; display: inline-block; max-width: 100%;
+      border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+      cursor: crosshair; user-select: none;
+    }
+    .cam-wrap img { display: block; max-width: 100%; height: auto; }
+    .cam-rect {
+      position: absolute; border: 2px solid var(--accent);
+      background: rgba(255,212,0,0.18); pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>myclip</span>
+      <span class="badge">STUDIO</span>
+    </div>
+    <div class="nav">
+      <button class="active" data-tab="library">Clips Library</button>
+      <button data-tab="create">New Clip / Discover</button>
+      <button data-tab="settings">Settings</button>
+    </div>
+    <div class="status-pills" id="healthPills"></div>
+  </header>
+
+  <main class="container">
+    <!-- TAB: LIBRARY -->
+    <section id="tab-library">
+      <div class="grid-2">
+        <div class="card">
+          <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+            <h3 style="margin:0;">Projects</h3>
+            <button class="btn secondary small" onclick="loadProjects()">Refresh</button>
+          </div>
+          <div id="projectsList"><p style="color:var(--muted);font-size:0.86rem;">Loading...</p></div>
+        </div>
+        <div class="card">
+          <div id="projectHeader" style="margin-bottom:16px;">
+            <h2>Select a project</h2>
+            <p style="color:var(--muted); margin:0;">Generated clips appear here for instant preview, caption editing, and re-rendering.</p>
+          </div>
+          <div class="clips-grid" id="clipsGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: CREATE / DISCOVER -->
+    <section id="tab-create" class="hidden">
+      <div class="grid-2" style="grid-template-columns: 1fr 1fr;">
+        <div class="card">
+          <h3>Create Vertical Clips</h3>
+          <label class="field">
+            Stream URL or Local Video Path
+            <input id="jobSource" placeholder="https://youtube.com/watch?v=... or <workspace>\stream.mp4" />
+          </label>
+          <div class="row" style="margin-bottom:12px;">
+            <input type="file" id="uploadFile" accept="video/*" style="flex:1;" />
+            <button class="btn secondary small" onclick="uploadLocalFile()">Upload File</button>
+          </div>
+          <div class="form-grid">
+            <label class="field">Topic <input id="jobTopic" value="gaming" /></label>
+            <label class="field">Clips Count <input id="jobClips" type="number" value="3" min="1" max="20" /></label>
+            <label class="field">Language
+              <select id="jobLanguage">
+                <option value="auto">Auto (stream-locked)</option>
+                <option value="hinglish">Hinglish (Romanized)</option>
+                <option value="en">English (en)</option>
+                <option value="hi">Hindi Devanagari (hi)</option>
+                <option value="es">Spanish (es)</option>
+              </select>
+            </label>
+            <label class="field">Caption Preset
+              <select id="jobPreset">
+                <option value="hormozi">Hormozi Pop</option>
+                <option value="pill">Pill Card</option>
+                <option value="mrbeast">MrBeast Impact</option>
+                <option value="karaoke">Karaoke Classic</option>
+                <option value="minimal">Minimal Clean</option>
+                <option value="none">No Captions</option>
+              </select>
+            </label>
+            <label class="field">AI Brain
+              <select id="jobBrain">
+                <option value="auto">Auto</option>
+                <option value="heuristic">Heuristic (Offline / No LLM)</option>
+                <option value="ollama">Ollama (Local LLM)</option>
+                <option value="openai">OpenAI Compatible</option>
+                <option value="claude">Claude CLI</option>
+                <option value="codex">Codex CLI</option>
+                <option value="gemini">Gemini CLI</option>
+              </select>
+            </label>
+            <label class="field">Layout
+              <select id="jobLayout">
+                <option value="auto">Auto</option>
+                <option value="stack">Stack (Cam + Gameplay)</option>
+                <option value="crop">Crop (Follow Speaker)</option>
+                <option value="duo">Duo (Split Speakers)</option>
+                <option value="blur">Blur Background</option>
+              </select>
+            </label>
+            <label class="field">Aspect Ratio
+              <select id="jobAspect">
+                <option value="9:16">9:16 Vertical</option>
+                <option value="4:5">4:5 Portrait</option>
+                <option value="1:1">1:1 Square</option>
+                <option value="16:9">16:9 Landscape</option>
+              </select>
+            </label>
+            <label class="field">Caption Whisper Model
+              <select id="jobCapModel">
+                <option value="small">small (recommended)</option>
+                <option value="base">base (faster)</option>
+                <option value="medium">medium (high accuracy)</option>
+                <option value="large-v3-turbo">large-v3-turbo (best)</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">Focus / Custom Guidance <input id="jobFocus" placeholder="e.g. funny reactions and clutch moments" /></label>
+          <div class="row" style="margin-bottom:14px;">
+            <label style="font-size:0.84rem;"><input type="checkbox" id="jobZoom" /> Reaction Punch-Zoom</label>
+            <label style="font-size:0.84rem;"><input type="checkbox" id="jobJump" /> Silence Jump Cuts</label>
+            <label style="font-size:0.84rem;"><input type="checkbox" id="jobFast" /> Hardware Encode</label>
+          </div>
+          <div class="row">
+            <input id="jobWatermark" placeholder="Watermark e.g. @mychannel (optional)" style="flex:1;" />
+            <button class="btn" onclick="startJob()">Start Clipping</button>
+          </div>
+          <div style="margin-top:14px;">
+            <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+              <strong style="font-size:0.85rem;">Live Job Log</strong>
+              <span id="jobStatus" style="font-size:0.8rem; color:var(--muted);">Idle</span>
+            </div>
+            <div class="logs" id="jobLogs"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Discover Recent Streams</h3>
+          <div class="row" style="margin-bottom:12px;">
+            <input id="findTopic" placeholder="Topic e.g. GTA 6, Valorant" style="flex:1;" />
+            <select id="findWhen">
+              <option value="today">Today</option>
+              <option value="week">This Week</option>
+              <option value="month">This Month</option>
+              <option value="hour">Past Hour</option>
+            </select>
+            <button class="btn secondary" onclick="runDiscover()">Search</button>
+          </div>
+          <div id="discoverResults"><p style="color:var(--muted);font-size:0.85rem;">Search YouTube + your watchlist to pick a stream.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: SETTINGS -->
+    <section id="tab-settings" class="hidden">
+      <div class="card" style="max-width:800px;">
+        <h3>Default Settings (settings.json)</h3>
+        <div class="form-grid" id="settingsForm"></div>
+        <button class="btn" onclick="saveSettings()">Save Settings</button>
+        <span id="settingsMsg" style="margin-left:12px; font-size:0.85rem; color:var(--good);"></span>
+      </div>
+    </section>
+  </main>
+
+  <!-- CLIP EDITOR MODAL -->
+  <div class="modal-backdrop hidden" id="editorModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between; margin-bottom:14px;">
+        <h2 style="margin:0;" id="edTitleHeading">Edit Clip</h2>
+        <button class="btn secondary small" onclick="closeEditor()">Close</button>
+      </div>
+      <div class="editor-cols">
+        <div>
+          <video id="edVideo" controls style="width:100%; border-radius:10px; background:#000; max-height:520px;"></video>
+          <div class="row" style="margin-top:10px; justify-content:space-between;">
+            <a id="edDlMp4" class="btn secondary small" download>Download MP4</a>
+            <a id="edDlSrt" class="btn secondary small" download>Download SRT</a>
+          </div>
+        </div>
+        <div>
+          <div class="form-grid">
+            <label class="field">Top Title Bar <input id="edTitle" /></label>
+            <label class="field">Title Style
+              <select id="edTitleStyle">
+                <option value="pill">Pill (White)</option>
+                <option value="dark">Dark Card</option>
+                <option value="accent">Accent Yellow</option>
+                <option value="none">None</option>
+              </select>
+            </label>
+            <label class="field">Caption Preset
+              <select id="edPreset">
+                <option value="hormozi">Hormozi Pop</option>
+                <option value="pill">Pill Card</option>
+                <option value="mrbeast">MrBeast Impact</option>
+                <option value="karaoke">Karaoke Classic</option>
+                <option value="minimal">Minimal Clean</option>
+                <option value="none">No Captions</option>
+              </select>
+            </label>
+            <label class="field">Layout
+              <select id="edLayout">
+                <option value="auto">Auto</option>
+                <option value="stack">Stack (Facecam + Game)</option>
+                <option value="crop">Crop (Follow Face)</option>
+                <option value="duo">Duo (Split Speakers)</option>
+                <option value="blur">Blur Background</option>
+              </select>
+            </label>
+            <label class="field">Active Word Color (hex) <input id="edActiveColor" placeholder="FFD400" /></label>
+            <label class="field">Caption Y Position (<span id="edYVal">0.70</span>)
+              <input id="edCapY" type="range" min="0.20" max="0.82" step="0.02" oninput="document.getElementById('edYVal').textContent=this.value" />
+            </label>
+          </div>
+
+          <div style="margin-bottom:12px;">
+            <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+              <strong style="font-size:0.85rem;">Captions (click any word to edit)</strong>
+              <div class="row">
+                <input id="edFind" placeholder="Find word..." style="padding:4px 8px; font-size:0.8rem; width:120px;" />
+                <input id="edReplace" placeholder="Replace..." style="padding:4px 8px; font-size:0.8rem; width:120px;" />
+                <button class="btn secondary small" onclick="findReplaceWords()">Replace</button>
+              </div>
+            </div>
+            <div class="word-chips" id="edWords"></div>
+          </div>
+
+          <div style="margin-bottom:14px;">
+            <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+              <strong style="font-size:0.85rem;">Visual Facecam Box (drag on frame to override --cam)</strong>
+              <div class="row">
+                <span id="edCamLabel" style="font-size:0.78rem; color:var(--muted);">Auto</span>
+                <button class="btn secondary small" onclick="clearCamBox()">Reset Auto</button>
+              </div>
+            </div>
+            <div class="cam-wrap" id="camWrap">
+              <img id="camImg" alt="Source frame" />
+              <div class="cam-rect hidden" id="camRect"></div>
+            </div>
+          </div>
+
+          <div class="row" style="justify-content:flex-end;">
+            <span id="edStatus" style="font-size:0.85rem; color:var(--muted); margin-right:auto;"></span>
+            <button class="btn" id="edRenderBtn" onclick="saveAndRerender()">Save Captions & Re-render</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  let currentProject = null;
+  let currentClip = null;
+  let edWords = [];
+  let edCam = null;
+  let activeJobId = null;
+
+  document.querySelectorAll('.nav button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const tab = btn.dataset.tab;
+      ['library', 'create', 'settings'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+      });
+      if (tab === 'settings') loadSettings();
+    });
+  });
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, opts);
+    if (!res.ok) {
+      let msg = res.statusText;
+      try { const j = await res.json(); msg = j.detail || msg; } catch {}
+      throw new Error(msg);
+    }
+    return res.json();
+  }
+
+  async function loadHealth() {
+    try {
+      const h = await api('/api/health');
+      const pills = [
+        { label: h.ffmpeg ? 'FFmpeg OK' : 'No FFmpeg', ok: h.ffmpeg },
+        { label: h.cuda_devices > 0 ? `CUDA (${h.cuda_devices})` : 'CPU', ok: h.cuda_devices > 0 },
+        { label: `Brain: ${h.auto_brain}`, ok: true },
+      ];
+      document.getElementById('healthPills').innerHTML = pills.map(p =>
+        `<span class="pill ${p.ok ? 'ok' : ''}">${p.label}</span>`
+      ).join('');
+    } catch {}
+  }
+
+  async function loadProjects() {
+    const data = await api('/api/projects');
+    const el = document.getElementById('projectsList');
+    if (!data.projects.length) {
+      el.innerHTML = '<p style="color:var(--muted);font-size:0.86rem;">No projects yet. Create one in "New Clip / Discover".</p>';
+      return;
+    }
+    el.innerHTML = data.projects.map(p => `
+      <div class="proj-item ${currentProject && currentProject.id === p.id ? 'active' : ''}" onclick="openProject('${p.id}')">
+        <div class="proj-title">${esc(p.source.title || 'Untitled')}</div>
+        <div class="proj-meta">
+          <span>${esc(p.source.name || '')}</span>
+          <span>• ${p.clip_count} clip(s)</span>
+          ${p.legacy ? '<span>• StreamClips</span>' : ''}
+        </div>
+      </div>
+    `).join('');
+    if (!currentProject && data.projects.length) openProject(data.projects[0].id);
+  }
+
+  async function openProject(id) {
+    const p = await api(`/api/projects/${id}`);
+    currentProject = p;
+    document.querySelectorAll('.proj-item').forEach(el => {
+      el.classList.toggle('active', el.getAttribute('onclick').includes(id));
+    });
+    document.getElementById('projectHeader').innerHTML = `
+      <h2>${esc(p.source.name || '')}: ${esc(p.source.title || 'Project')}</h2>
+      <p style="color:var(--muted); margin:0; font-size:0.84rem;">${esc(p.folder)}</p>
+    `;
+    const grid = document.getElementById('clipsGrid');
+    grid.innerHTML = p.clips.map(c => {
+      const mp4 = `/api/media/${p.id}/${encodeURIComponent(c.file)}?t=${Date.now()}`;
+      return `
+        <div class="clip-card">
+          <video controls preload="metadata" src="${mp4}"></video>
+          <div class="clip-body">
+            <div style="font-weight:700; font-size:0.94rem;">${esc(c.title || c.file)}</div>
+            <div class="clip-tags">
+              <span class="tag score">Score ${c.score ?? '-'}</span>
+              <span class="tag">${esc(c.type || 'clip')}</span>
+              <span class="tag">${Math.round(c.seconds || 0)}s</span>
+              <span class="tag">${esc(c.look || '')}</span>
+            </div>
+            <div style="font-size:0.8rem; color:var(--muted);">${esc(c.caption || '')}</div>
+            <div class="row" style="margin-top:auto;">
+              ${c.has_source ? `<button class="btn small" onclick="openEditor('${p.id}','${esc(c.id)}')">Edit & Re-render</button>` : ''}
+              <a class="btn secondary small" href="${mp4}" download="${esc(c.file)}">MP4</a>
+              ${c.has_srt ? `<a class="btn secondary small" href="/api/media/${p.id}/${encodeURIComponent(c.id + '.srt')}" download>SRT</a>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function openEditor(projectId, clipId) {
+    const st = await api(`/api/clips/${projectId}/${clipId}/state`);
+    currentClip = { projectId, clipId, ...st };
+    edWords = st.words || [];
+    edCam = st.meta.cam || null;
+
+    document.getElementById('edTitleHeading').textContent = `Edit: ${clipId}`;
+    document.getElementById('edTitle').value = st.meta.title || '';
+    document.getElementById('edTitleStyle').value = st.meta.title_style || 'pill';
+    document.getElementById('edPreset').value = st.meta.cap_preset || 'hormozi';
+    document.getElementById('edLayout').value = st.meta.layout || 'auto';
+    document.getElementById('edActiveColor').value = st.meta.cap_active || 'FFD400';
+    const cy = st.meta.cap_y ?? 0.70;
+    document.getElementById('edCapY').value = cy;
+    document.getElementById('edYVal').textContent = Number(cy).toFixed(2);
+    document.getElementById('edStatus').textContent = '';
+
+    const vidUrl = `/api/media/${projectId}/${encodeURIComponent(st.meta.file || (clipId + '.mp4'))}?t=${Date.now()}`;
+    document.getElementById('edVideo').src = vidUrl;
+    document.getElementById('edDlMp4').href = vidUrl;
+    document.getElementById('edDlSrt').href = `/api/media/${projectId}/${encodeURIComponent(clipId + '.srt')}`;
+
+    renderWordsEditor();
+    const img = document.getElementById('camImg');
+    img.onload = () => drawCamRect();
+    img.src = `/api/clips/${projectId}/${clipId}/source-frame?t=${Date.now()}`;
+    updateCamLabel();
+    document.getElementById('editorModal').classList.remove('hidden');
+  }
+
+  function closeEditor() {
+    document.getElementById('editorModal').classList.add('hidden');
+    document.getElementById('edVideo').pause();
+  }
+
+  function renderWordsEditor() {
+    const wrap = document.getElementById('edWords');
+    wrap.innerHTML = edWords.map((w, i) => `
+      <div class="word-chip">
+        <input value="${esc(w.w)}" onchange="edWords[${i}].w = this.value" />
+        <small>${Number(w.s).toFixed(2)}s</small>
+      </div>
+    `).join('');
+  }
+
+  function findReplaceWords() {
+    const f = document.getElementById('edFind').value.trim().toLowerCase();
+    const r = document.getElementById('edReplace').value;
+    if (!f) return;
+    edWords.forEach(w => {
+      if (w.w.toLowerCase().includes(f)) {
+        w.w = w.w.replace(new RegExp(f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), r);
+      }
+    });
+    renderWordsEditor();
+  }
+
+  function clearCamBox() {
+    edCam = null;
+    updateCamLabel();
+    drawCamRect();
+  }
+
+  function updateCamLabel() {
+    document.getElementById('edCamLabel').textContent = edCam
+      ? edCam.map(v => Number(v).toFixed(2)).join(', ')
+      : 'Auto';
+  }
+
+  function drawCamRect() {
+    const rect = document.getElementById('camRect');
+    const img = document.getElementById('camImg');
+    if (!edCam || !img.clientWidth) {
+      rect.classList.add('hidden');
+      return;
+    }
+    const [x, y, w, h] = edCam;
+    rect.style.left = (x * img.clientWidth) + 'px';
+    rect.style.top = (y * img.clientHeight) + 'px';
+    rect.style.width = (w * img.clientWidth) + 'px';
+    rect.style.height = (h * img.clientHeight) + 'px';
+    rect.classList.remove('hidden');
+  }
+
+  // Visual drag-to-select facecam box
+  (() => {
+    const wrap = document.getElementById('camWrap');
+    let dragStart = null;
+    wrap.addEventListener('mousedown', e => {
+      const r = wrap.getBoundingClientRect();
+      dragStart = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+    });
+    window.addEventListener('mousemove', e => {
+      if (!dragStart) return;
+      const r = wrap.getBoundingClientRect();
+      const x1 = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+      const y1 = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      edCam = [
+        Math.min(dragStart.x, x1),
+        Math.min(dragStart.y, y1),
+        Math.abs(x1 - dragStart.x),
+        Math.abs(y1 - dragStart.y),
+      ];
+      drawCamRect();
+    });
+    window.addEventListener('mouseup', () => {
+      if (!dragStart) return;
+      dragStart = null;
+      if (edCam && (edCam[2] < 0.05 || edCam[3] < 0.05)) edCam = null;
+      updateCamLabel();
+      drawCamRect();
+    });
+  })();
+
+  async function saveAndRerender() {
+    const btn = document.getElementById('edRenderBtn');
+    const st = document.getElementById('edStatus');
+    btn.disabled = true;
+    st.textContent = 'Saving captions & re-rendering...';
+    try {
+      await api(`/api/clips/${currentClip.projectId}/${currentClip.clipId}/captions`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ words: edWords }),
+      });
+      const res = await api(`/api/clips/${currentClip.projectId}/${currentClip.clipId}/rerender`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: document.getElementById('edTitle').value,
+          title_style: document.getElementById('edTitleStyle').value,
+          cap_preset: document.getElementById('edPreset').value,
+          layout: document.getElementById('edLayout').value,
+          cap_active: document.getElementById('edActiveColor').value,
+          cap_y: parseFloat(document.getElementById('edCapY').value),
+          cam: edCam,
+        }),
+      });
+      st.textContent = `Re-rendered (${res.clip.look})!`;
+      const vid = document.getElementById('edVideo');
+      vid.src = `/api/media/${currentClip.projectId}/${encodeURIComponent(res.clip.file)}?t=${Date.now()}`;
+      vid.load();
+      await openProject(currentClip.projectId);
+    } catch (err) {
+      st.textContent = 'Error: ' + err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function uploadLocalFile() {
+    const input = document.getElementById('uploadFile');
+    if (!input.files.length) return;
+    const fd = new FormData();
+    fd.append('file', input.files[0]);
+    document.getElementById('jobStatus').textContent = 'Uploading...';
+    const data = await api('/api/upload', { method: 'POST', body: fd });
+    document.getElementById('jobSource').value = data.path;
+    document.getElementById('jobStatus').textContent = `Uploaded ${data.filename}`;
+  }
+
+  async function startJob() {
+    const source = document.getElementById('jobSource').value.trim();
+    if (!source) return alert('Enter a stream URL or local video path.');
+    const payload = {
+      source,
+      topic: document.getElementById('jobTopic').value.trim() || 'clips',
+      focus: document.getElementById('jobFocus').value.trim() || null,
+      clips: parseInt(document.getElementById('jobClips').value || '3', 10),
+      language: document.getElementById('jobLanguage').value,
+      cap_preset: document.getElementById('jobPreset').value,
+      brain: document.getElementById('jobBrain').value,
+      layout: document.getElementById('jobLayout').value,
+      aspect: document.getElementById('jobAspect').value,
+      caption_model: document.getElementById('jobCapModel').value,
+      punch_zoom: document.getElementById('jobZoom').checked,
+      jump_cuts: document.getElementById('jobJump').checked,
+      fast: document.getElementById('jobFast').checked,
+      watermark: document.getElementById('jobWatermark').value.trim() || null,
+    };
+    const data = await api('/api/jobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    activeJobId = data.job.id;
+    pollJob();
+  }
+
+  async function pollJob() {
+    if (!activeJobId) return;
+    const data = await api(`/api/jobs/${activeJobId}`);
+    const j = data.job;
+    document.getElementById('jobStatus').textContent = j.status.toUpperCase();
+    const logsEl = document.getElementById('jobLogs');
+    logsEl.textContent = j.logs.map(l => l.line).join('\n');
+    logsEl.scrollTop = logsEl.scrollHeight;
+    if (j.status === 'running') {
+      setTimeout(pollJob, 1500);
+    } else if (j.status === 'done') {
+      await loadProjects();
+      if (j.result && j.result.project_id) await openProject(j.result.project_id);
+    }
+  }
+
+  async function runDiscover() {
+    const topic = document.getElementById('findTopic').value.trim();
+    if (!topic) return;
+    const el = document.getElementById('discoverResults');
+    el.innerHTML = '<p style="color:var(--muted);">Searching streams...</p>';
+    try {
+      const data = await api('/api/discover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topic, when: document.getElementById('findWhen').value }),
+      });
+      if (!data.streams.length) {
+        el.innerHTML = '<p style="color:var(--muted);">No matching streams found.</p>';
+        return;
+      }
+      el.innerHTML = data.streams.map(s => `
+        <div class="proj-item" style="cursor:default;">
+          <div class="proj-title">${esc(s.title)}</div>
+          <div class="proj-meta" style="margin-bottom:8px;">
+            <span>${esc(s.name)}</span>
+            <span>• ${(s.views || 0).toLocaleString()} views</span>
+            <span>• ${Math.round((s.seconds || 0) / 60)} min</span>
+          </div>
+          <button class="btn small" onclick="pickStream('${esc(s.url)}','${esc(topic)}')">Use This Stream</button>
+        </div>
+      `).join('');
+    } catch (err) {
+      el.innerHTML = `<p style="color:var(--bad);">${esc(err.message)}</p>`;
+    }
+  }
+
+  function pickStream(url, topic) {
+    document.getElementById('jobSource').value = url;
+    document.getElementById('jobTopic').value = topic;
+  }
+
+  const EDITABLE_SETTINGS = [
+    'scan_model', 'caption_model', 'language', 'cap_preset', 'title_style',
+    'layout', 'aspect', 'clips', 'min_len', 'max_len', 'cap_active', 'cap_y',
+    'watermark', 'punch_zoom', 'jump_cuts', 'speech_enhance', 'hallucination_filter'
+  ];
+
+  async function loadSettings() {
+    const data = await api('/api/settings');
+    const s = data.settings;
+    document.getElementById('settingsForm').innerHTML = EDITABLE_SETTINGS.map(k => `
+      <label class="field">${k}
+        <input data-setting="${k}" value="${esc(String(s[k] ?? ''))}" />
+      </label>
+    `).join('');
+  }
+
+  async function saveSettings() {
+    const payload = {};
+    document.querySelectorAll('[data-setting]').forEach(inp => {
+      const k = inp.dataset.setting;
+      const v = inp.value.trim();
+      if (v === '' || v === 'None') payload[k] = null;
+      else if (v === 'true') payload[k] = true;
+      else if (v === 'false') payload[k] = false;
+      else if (!isNaN(Number(v)) && ['clips', 'min_len', 'max_len'].includes(k)) payload[k] = parseInt(v, 10);
+      else if (!isNaN(Number(v)) && ['cap_y'].includes(k)) payload[k] = parseFloat(v);
+      else payload[k] = v;
+    });
+    await api('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    document.getElementById('settingsMsg').textContent = 'Saved!';
+    setTimeout(() => { document.getElementById('settingsMsg').textContent = ''; }, 2000);
+  }
+
+  function esc(str) {
+    return String(str ?? '').replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+  }
+
+  loadHealth();
+  loadProjects();
+</script>
+</body>
+</html>

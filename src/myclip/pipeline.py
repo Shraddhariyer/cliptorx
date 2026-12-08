@@ -1,0 +1,198 @@
+"""End-to-end stream/video processing pipeline."""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+from pathlib import Path
+
+from . import highlights, media, produce, transcribe
+from .common import (
+    CACHE_DIR,
+    DATA_DIR,
+    Problem,
+    Stopwatch,
+    clock,
+    human,
+    parse_clock,
+    probe,
+    read_json,
+    say,
+    slug,
+    tag,
+    write_json,
+)
+
+
+def work_dir(source: str) -> Path:
+    key = hashlib.sha1(source.strip().encode()).hexdigest()[:10]
+    tail = slug(source.split("://")[-1], 40)
+    path = CACHE_DIR / f"{tail}_{key}"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def section_bounds(opts, total: float, work: Path) -> tuple[float, float]:
+    lo, hi = 0.0, total
+    section = getattr(opts, "section", None)
+    new_only = getattr(opts, "new_only", False)
+    if section:
+        a, _, b = section.replace(" ", "").lstrip("*").partition("-")
+        lo = parse_clock(a) if a else 0.0
+        hi = min(parse_clock(b), total) if b else total
+    elif new_only:
+        done = (read_json(work / "progress.json") or {}).get("done_until", 0.0)
+        lo = max(0.0, done - 60)
+    if hi - lo < 15:
+        raise Problem(f"nothing new to clip ({clock(lo)}-{clock(hi)} is under 15 seconds)")
+    return lo, hi
+
+
+def process(source: str, opts, cfg: dict) -> dict:
+    watch = Stopwatch()
+    is_local = media.is_local_source(source)
+    args = [] if is_local else media.ytdlp_args(source, getattr(opts, "cookies", None))
+    work = work_dir(source)
+
+    with watch.lap("look up"):
+        meta = media.metadata(source, args, work)
+    tag(meta["name"][:18])
+    live = meta.get("live_status") == "is_live"
+    if live:
+        say("this stream is live: clipping what has been streamed so far", "warn")
+
+    with watch.lap("audio"):
+        audio = media.audio(source, args, work, live=live, meta=meta)
+    total = probe(audio)["duration"] or float(meta.get("duration") or 0)
+    lo, hi = section_bounds(opts, total, work)
+    say(
+        f"{meta['title'][:70]}  ({human(total)}"
+        + (f", clipping {clock(lo)}-{clock(hi)})" if (lo, hi) != (0.0, total) else ")"),
+        "good",
+    )
+
+    topic = getattr(opts, "topic", None) or "this video"
+    focus = getattr(opts, "focus", None)
+    prompt_hint = transcribe.build_initial_prompt(
+        topic=topic,
+        creator=meta["name"],
+        title=meta["title"],
+        vocabulary=cfg.get("vocabulary"),
+    )
+
+    with watch.lap("transcribe"):
+        heard = transcribe.scan(audio, total, lo, hi, work, cfg, live=live, prompt_hint=prompt_hint)
+        spike_db = transcribe.spikes(heard["volume"])
+        chat = transcribe.chat_speed(source, args, work, meta, cfg)
+
+    video = {
+        "title": meta["title"],
+        "name": meta["name"],
+        "url": source,
+        "topic": topic,
+        "focus": focus,
+    }
+    with watch.lap("pick"):
+        picks = highlights.pick(
+            heard,
+            spike_db,
+            chat,
+            lo,
+            hi,
+            work,
+            cfg,
+            video,
+            opts.brain_resolved,
+            getattr(opts, "model", None),
+            redo=getattr(opts, "repick", False),
+        )
+
+    day = datetime.date.today().isoformat()
+    out_root = Path(opts.out).expanduser() if getattr(opts, "out", None) else DATA_DIR
+    outdir = (
+        out_root
+        / day
+        / slug(topic, 30)
+        / f"{slug(meta['name'], 24)}__{slug(meta['title'], 40)}"
+    )
+    memory = read_json(work / "cam.json", {}) or {}
+    # Lock stream-detected language for captioning unless hinglish/explicit
+    cap_lang = cfg.get("language")
+    if not cap_lang or str(cap_lang).lower() == "auto":
+        cap_lang = heard.get("language")
+
+    ctx = {
+        "url": source,
+        "args": args,
+        "audio": audio,
+        "work": work,
+        "outdir": outdir,
+        "language": cap_lang,
+        "fast": getattr(opts, "fast", False),
+        "cam": getattr(opts, "cam_box", None),
+        "meta": meta,
+        "prompt_hint": prompt_hint,
+        "spike_db": spike_db,
+    }
+    made = []
+    with watch.lap("render"):
+        for i, pick in enumerate(picks, 1):
+            try:
+                made.append(produce.make(i, pick, ctx, cfg, memory))
+            except Exception as exc:  # noqa: BLE001
+                say(f"clip {i} failed: {str(exc)[:300]}", "bad")
+    write_json(work / "cam.json", memory)
+
+    summary = (
+        f"{human(hi - lo)} of media -> {len(made)} clip(s) in {human(watch.total())} ("
+        + ", ".join(f"{k} {human(v)}" for k, v in watch.parts.items())
+        + ")"
+    )
+    if made:
+        posting_sheet(outdir, video, made, summary, lo, hi)
+        write_json(work / "progress.json", {"done_until": hi, "at": datetime.datetime.now().isoformat()})
+        if not getattr(opts, "keep_audio", False) and not live and not meta.get("is_local"):
+            audio.unlink(missing_ok=True)
+    say(summary, "good")
+    tag("")
+    return {
+        "name": meta["name"],
+        "title": meta["title"],
+        "outdir": outdir,
+        "clips": made,
+        "summary": summary,
+    }
+
+
+def posting_sheet(outdir: Path, video: dict, clips: list[dict], summary: str, lo: float, hi: float) -> None:
+    lines = [
+        f"# {video['name']}: {video['title']}",
+        "",
+        f"Source: {video['url']}  ",
+        f"Covered: {clock(lo)} to {clock(hi)}  ",
+        summary,
+        "",
+        "Review every clip before posting.",
+        "",
+    ]
+    for c in clips:
+        lines += [
+            f"## {c['file']}",
+            "",
+            f"**{c.get('title') or ''}**  ",
+            f"{c.get('type', 'moment')} · {c['seconds']:.0f}s · score {c.get('score', '-')} · "
+            f"from {clock(c['start'])} · look: {c['look']}",
+            "",
+            "Caption to paste:",
+            "",
+            "```",
+            (c.get("caption") or "") + "\n" + " ".join(c.get("hashtags") or []),
+            "```",
+            "",
+            f"_Why it works: {c.get('why') or ''}_",
+            "",
+            "---",
+            "",
+        ]
+    (outdir / "POSTING.md").write_text("\n".join(lines), encoding="utf-8")
+    write_json(outdir / "clips.json", {"source": video, "covered": [lo, hi], "clips": clips})

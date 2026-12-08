@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Output, media & local state
+/StreamClips/
+/MyClip/
+/workspace/
+/output/
+/.myclip/
+*.mp4
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.ass
+*.srt
+*.vtt
+*.onnx
+
+# Keep example files
+!watchlist.example.txt
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

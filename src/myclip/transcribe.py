@@ -1,0 +1,861 @@
+"""Accurate local transcription, word-token cleanup, Hinglish romanization, and audio signals.
+
+Improvements over naive Whisper pipelines:
+  - Auto-detects CUDA GPU when available (with CPU int8 fallback) and uses stronger defaults
+  - Injects topic/creator/vocabulary via Whisper `initial_prompt` for proper-noun accuracy
+  - Applies speech-focused audio preprocessing (bandpass + dynamic normalization)
+  - Locks stream language consistently instead of flipping randomly on short noisy clips
+  - Supports `hinglish` mode: transliterates Devanagari tokens to natural Romanized Hinglish
+    while keeping English words intact
+  - Merges split BPE subwords, contractions ("don" + "'t" -> "don't"), and punctuation
+  - Filters Whisper silence hallucinations, repetition loops, and enforces monotonic timings
+  - Applies user glossaries and supports sequence-aligned caption text edits
+"""
+
+from __future__ import annotations
+
+import difflib
+import json
+import os
+import re
+import threading
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+from .common import MODELS_DIR, Problem, decode, model_path, read_json, run, say, write_json
+
+os.environ.setdefault("HF_HUB_VERBOSITY", "error")
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+
+_models: dict[tuple[str, str, str], object] = {}
+_models_lock = threading.Lock()
+RATE = 16000
+
+# Common Whisper phantom hallucinations during music/silence
+PHANTOM_PHRASES = (
+    "thank you for watching",
+    "thanks for watching",
+    "subscribe to my channel",
+    "please subscribe",
+    "subtitles by",
+    "amara.org",
+    "mbc news",
+    "all rights reserved",
+    "copyright",
+    "transcribed by",
+    "captioned by",
+)
+
+_CONTRACTION_PARTS = {
+    "'t", "n't", "'s", "'m", "'re", "'ve", "'ll", "'d",
+    "’t", "n’t", "’s", "’m", "’re", "’ve", "’ll", "’d",
+}
+_TRAILING_PUNCT_RE = re.compile(r"^[,.;:!?%…\)\]\}\"”’]+$")
+_OPEN_PREFIX_RE = re.compile(r"[\(\[\{\"“‘\-/]$")
+
+# ---------------------------------------------------------------------------
+# Devanagari -> Conversational Roman Hinglish transliterator
+# ---------------------------------------------------------------------------
+
+_VOWELS = {
+    "अ": "a", "आ": "aa", "इ": "i", "ई": "ee", "उ": "u", "ऊ": "oo",
+    "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
+    "ऑ": "o", "ऍ": "e",
+}
+
+_MATRAS = {
+    "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u",
+    "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
+    "ॉ": "o", "ॅ": "e",
+}
+
+_CONSONANTS = {
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
+    "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "ny",
+    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+    "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
+    "य": "y", "र": "r", "ल": "l", "व": "v",
+    "श": "sh", "ष": "sh", "स": "s", "ह": "h",
+    "ळ": "l",
+}
+
+_NUKTA_CONSONANTS = {
+    ("क", "\u093c"): "q",
+    ("ख", "\u093c"): "kh",
+    ("ग", "\u093c"): "gh",
+    ("ज", "\u093c"): "z",
+    ("ड", "\u093c"): "r",
+    ("ढ", "\u093c"): "rh",
+    ("फ", "\u093c"): "f",
+    ("य", "\u093c"): "y",
+}
+
+_HINGLISH_IRREGULARS = {
+    "मैं": "main",
+    "में": "mein",
+    "हूँ": "hoon",
+    "हूं": "hoon",
+    "है": "hai",
+    "हैं": "hain",
+    "और": "aur",
+    "को": "ko",
+    "से": "se",
+    "की": "ki",
+    "का": "ka",
+    "के": "ke",
+    "ये": "ye",
+    "यह": "yeh",
+    "वो": "wo",
+    "वह": "woh",
+    "क्या": "kya",
+    "क्यों": "kyon",
+    "क्योंकि": "kyunki",
+    "नहीं": "nahi",
+    "नही": "nahi",
+    "भाई": "bhai",
+    "यार": "yaar",
+    "अरे": "are",
+    "ठीक": "thik",
+    "बहुत": "bahut",
+    "थोड़ा": "thoda",
+    "थोडा": "thoda",
+    "ज़्यादा": "zyada",
+    "ज्यादा": "zyada",
+    "कुछ": "kuch",
+    "सब": "sab",
+    "अभी": "abhi",
+    "कभी": "kabhi",
+    "यहाँ": "yahan",
+    "यहां": "yahan",
+    "वहाँ": "wahan",
+    "वहां": "wahan",
+    "कहाँ": "kahan",
+    "कहां": "kahan",
+    "कैसे": "kaise",
+    "कैसा": "kaisa",
+    "कैसी": "kaisi",
+    "कौन": "kaun",
+    "किस": "kis",
+    "इस": "is",
+    "उस": "us",
+    "हम": "hum",
+    "तुम": "tum",
+    "आप": "aap",
+    "मेरा": "mera",
+    "मेरी": "meri",
+    "मेरे": "mere",
+    "तेरा": "tera",
+    "तेरी": "teri",
+    "तेरे": "tere",
+    "उसका": "uska",
+    "उसकी": "uski",
+    "उसके": "uske",
+    "हमारा": "hamara",
+    "तुम्हारा": "tumhara",
+    "कोई": "koi",
+    "होगा": "hoga",
+    "होगी": "hogi",
+    "होंगे": "honge",
+    "था": "tha",
+    "थी": "thi",
+    "थे": "the",
+    "रहा": "raha",
+    "रही": "rahi",
+    "रहे": "rahe",
+    "गया": "gaya",
+    "गयी": "gayi",
+    "गई": "gayi",
+    "गए": "gaye",
+    "दिया": "diya",
+    "लिया": "liya",
+    "किया": "kiya",
+    "हुआ": "hua",
+    "हुई": "hui",
+    "हुए": "hue",
+    "बोल": "bol",
+    "बोला": "bola",
+    "देख": "dekh",
+    "देखो": "dekho",
+    "कर": "kar",
+    "करो": "karo",
+    "चलो": "chalo",
+    "अच्छा": "accha",
+    "सही": "sahi",
+    "गलत": "galat",
+    "मज़ा": "maza",
+    "मजा": "maza",
+    "पता": "pata",
+    "वापस": "wapas",
+    "जल्दी": "jaldi",
+    "पहले": "pehle",
+    "बाद": "baad",
+    "साथ": "saath",
+    "सिर्फ": "sirf",
+    "लेकिन": "lekin",
+    "मगर": "magar",
+    "तो": "toh",
+    "भी": "bhi",
+    "ही": "hi",
+    "पर": "par",
+    "तक": "tak",
+    "अगर": "agar",
+    "जब": "jab",
+    "तब": "tab",
+    "फिर": "phir",
+    "एक": "ek",
+    "दो": "do",
+    "तीन": "teen",
+}
+
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]+")
+_DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+
+def _transliterate_dev_word(word: str) -> str:
+    word = word.translate(_DEV_DIGITS)
+    if word in _HINGLISH_IRREGULARS:
+        return _HINGLISH_IRREGULARS[word]
+
+    # Tokenize into consonant+nukta or single chars
+    units: list[str] = []
+    i = 0
+    while i < len(word):
+        ch = word[i]
+        if i + 1 < len(word) and word[i + 1] == "\u093c":
+            units.append(ch + "\u093c")
+            i += 2
+        else:
+            units.append(ch)
+            i += 1
+
+    out: list[str] = []
+    n = len(units)
+    for idx, u in enumerate(units):
+        base = u[0]
+        has_nukta = len(u) == 2 and u[1] == "\u093c"
+        if u in _VOWELS:
+            out.append(_VOWELS[u])
+            continue
+        if u in _MATRAS:
+            out.append(_MATRAS[u])
+            continue
+        if u == "्":  # virama
+            continue
+        if u in ("ं", "ँ"):
+            # Nasalization; use 'm' before labials, else 'n'
+            nxt = units[idx + 1][0] if idx + 1 < n else ""
+            out.append("m" if nxt in ("प", "फ", "ब", "भ", "म") else "n")
+            continue
+        if u == "ः":
+            out.append("h")
+            continue
+        if u == "।":
+            out.append(".")
+            continue
+
+        rom = _NUKTA_CONSONANTS.get((base, "\u093c")) if has_nukta else _CONSONANTS.get(base)
+        if rom is None:
+            out.append(u)
+            continue
+
+        out.append(rom)
+        nxt = units[idx + 1] if idx + 1 < n else ""
+        # Check whether inherent schwa 'a' should be emitted
+        if nxt == "्" or nxt in _MATRAS:
+            continue
+        if nxt in ("ं", "ँ"):
+            out.append("a")
+            continue
+        # At word end, drop inherent 'a' unless single-character word
+        if idx == n - 1:
+            if n == 1:
+                out.append("a")
+            continue
+        # Medial schwa deletion: if not at start, previous didn't have halant,
+        # and next is a consonant followed by a vowel/matra (not halant)
+        prev = units[idx - 1] if idx > 0 else ""
+        nxt2 = units[idx + 2] if idx + 2 < n else ""
+        is_first_consonant = idx == 0 or (idx == 1 and prev in _VOWELS)
+        nxt_is_cons = nxt[0] in _CONSONANTS
+        if not is_first_consonant and prev != "्" and nxt_is_cons and (nxt2 in _MATRAS):
+            continue
+        out.append("a")
+
+    return "".join(out)
+
+
+def devanagari_to_hinglish(text: str) -> str:
+    """Transliterate Devanagari words in `text` to conversational Roman Hinglish, leaving Latin text intact."""
+    if not _DEVANAGARI_RE.search(text):
+        return text
+    return _DEVANAGARI_RE.sub(lambda m: _transliterate_dev_word(m.group(0)), text)
+
+
+# ---------------------------------------------------------------------------
+# Whisper model loading & runtime selection
+# ---------------------------------------------------------------------------
+
+def resolve_runtime(cfg: dict) -> tuple[str, str]:
+    """Choose (device, compute_type) automatically or from cfg."""
+    dev = str(cfg.get("device") or "auto").lower()
+    ctype = str(cfg.get("compute_type") or "auto").lower()
+    if dev == "auto":
+        dev = "cpu"
+        try:
+            import ctranslate2
+            if ctranslate2.get_cuda_device_count() > 0:
+                dev = "cuda"
+        except Exception:
+            dev = "cpu"
+    if ctype == "auto":
+        ctype = "float16" if dev == "cuda" else "int8"
+    return dev, ctype
+
+
+def whisper(name: str, device: str = "cpu", compute_type: str = "int8"):
+    """Cached WhisperModel keyed by (name, device, compute_type)."""
+    key = (name, device, compute_type)
+    with _models_lock:
+        if key not in _models:
+            from faster_whisper import WhisperModel
+            say(f"loading Whisper '{name}' ({device}/{compute_type})...", "step")
+            dl_root = model_path("whisper")
+            if dl_root == MODELS_DIR / "whisper":
+                dl_root.mkdir(parents=True, exist_ok=True)
+            _models[key] = WhisperModel(
+                name,
+                device=device,
+                compute_type=compute_type,
+                num_workers=2 if device == "cpu" else 1,
+                download_root=str(dl_root),
+            )
+        return _models[key]
+
+
+def build_initial_prompt(
+    topic: str | None = None,
+    creator: str | None = None,
+    title: str | None = None,
+    vocabulary: list[str] | None = None,
+) -> str | None:
+    """Build a short context prompt to boost proper nouns, game terms, and creator names."""
+    parts: list[str] = []
+    if topic:
+        parts.append(f"Topic: {topic}.")
+    if creator and creator.lower() not in ("local", "creator", "?"):
+        parts.append(f"Creator: {creator}.")
+    if title:
+        clean_title = re.sub(r"[|#\[\]()]+", " ", title).strip()
+        if clean_title:
+            parts.append(f"Stream: {clean_title[:90]}.")
+    if vocabulary:
+        vocab = [str(v).strip() for v in vocabulary if str(v).strip()]
+        if vocab:
+            parts.append("Terms: " + ", ".join(vocab[:30]) + ".")
+    return " ".join(parts) if parts else None
+
+
+# ---------------------------------------------------------------------------
+# Word-token post-processing (contractions, hallucinations, timestamps, glossary)
+# ---------------------------------------------------------------------------
+
+def merge_word_tokens(raw_words: list[dict]) -> list[dict]:
+    """Merge BPE subword fragments, contractions ('t, 's, 'm), and attached punctuation.
+
+    Each input dict can have keys: s, e, w, raw (optional raw Whisper token with leading space), p (optional prob).
+    """
+    merged: list[dict] = []
+    for item in raw_words:
+        raw = item.get("raw")
+        text = str(item.get("w", "")).strip()
+        if not text:
+            continue
+        s = float(item["s"])
+        e = max(s + 0.02, float(item["e"]))
+        p = float(item.get("p", 1.0))
+
+        attach = False
+        if merged:
+            prev_w = merged[-1]["w"]
+            low = text.lower()
+            no_leading_space = raw is not None and not str(raw).startswith((" ", "\t", "\n"))
+            if no_leading_space:
+                attach = True
+            elif low in _CONTRACTION_PARTS or low.startswith(("'", "’")):
+                attach = True
+            elif _TRAILING_PUNCT_RE.match(text):
+                attach = True
+            elif _OPEN_PREFIX_RE.search(prev_w):
+                attach = True
+
+        if attach and merged:
+            merged[-1]["w"] += text
+            merged[-1]["e"] = round(max(merged[-1]["e"], e), 3)
+            merged[-1]["p"] = round(min(merged[-1].get("p", 1.0), p), 3)
+        else:
+            merged.append({"s": round(s, 3), "e": round(e, 3), "w": text, "p": round(p, 3)})
+    return merged
+
+
+def _strip_phantoms(words: list[dict]) -> list[dict]:
+    """Remove isolated known Whisper silence-hallucination phrases."""
+    if not words:
+        return words
+    joined = " ".join(w["w"].lower().strip(".,!?") for w in words)
+    if len(words) <= 8 and any(p in joined for p in PHANTOM_PHRASES):
+        avg_p = sum(w.get("p", 1.0) for w in words) / len(words)
+        if avg_p < 0.72:
+            return []
+    return words
+
+
+def clean_words(words: list[dict], hallucination_filter: bool = True) -> list[dict]:
+    """Collapse stuttering Whisper hallucination loops and enforce strict monotonic timings."""
+    if not words:
+        return []
+    filtered = words
+    if hallucination_filter:
+        # 1. Collapse single-word stutters repeated >= 4 times consecutively
+        deduped: list[dict] = []
+        run_word = ""
+        run_count = 0
+        for w in filtered:
+            norm = re.sub(r"[^\w']", "", w["w"].lower())
+            if norm and norm == run_word:
+                run_count += 1
+            else:
+                run_word = norm
+                run_count = 1
+            if run_count <= 3:
+                deduped.append(dict(w))
+        filtered = deduped
+
+    # 2. Enforce strictly monotonic, non-overlapping timestamps
+    out: list[dict] = []
+    for w in filtered:
+        text = str(w.get("w", "")).strip()
+        if not text:
+            continue
+        s = max(0.0, float(w["s"]))
+        e = max(s + 0.04, float(w["e"]))
+        if out and s < out[-1]["e"]:
+            prev = out[-1]
+            # Split overlap cleanly at midpoint if substantial, else snap start
+            if prev["s"] < s:
+                mid = round((prev["e"] + s) / 2, 3)
+                if mid > prev["s"] + 0.02:
+                    prev["e"] = mid
+                    s = mid
+                else:
+                    s = prev["e"]
+            else:
+                s = prev["e"]
+            e = max(s + 0.04, e)
+        item = {"s": round(s, 3), "e": round(e, 3), "w": text}
+        if "p" in w:
+            item["p"] = round(float(w["p"]), 3)
+        out.append(item)
+    return out
+
+
+def apply_glossary(words: list[dict], glossary: dict[str, str] | None) -> list[dict]:
+    """Apply case-insensitive word/multi-word replacements while preserving timestamps."""
+    if not words or not glossary:
+        return words
+    rules: list[tuple[list[str], list[str], list[str]]] = []
+    for src, dst in glossary.items():
+        raw_toks = [t.lower() for t in str(src).strip().split() if t.strip()]
+        bare_toks = [re.sub(r"^[^\w']+|[^\w']+$", "", t) for t in raw_toks]
+        d_toks = str(dst).strip().split()
+        if raw_toks and d_toks:
+            rules.append((raw_toks, bare_toks, d_toks))
+    if not rules:
+        return words
+    # Match longest phrases first
+    rules.sort(key=lambda r: -len(r[0]))
+
+    out: list[dict] = []
+    i = 0
+    n = len(words)
+    while i < n:
+        matched = False
+        for src_raw, src_bare, dst_toks in rules:
+            k = len(src_raw)
+            if i + k > n:
+                continue
+            window_raw = [words[i + j]["w"].lower() for j in range(k)]
+            window_bare = [re.sub(r"^[^\w']+|[^\w']+$", "", w) for w in window_raw]
+            exact_match = window_raw == src_raw
+            bare_match = all(src_bare) and window_bare == src_bare
+            if exact_match or bare_match:
+                first_w = words[i]["w"]
+                last_w = words[i + k - 1]["w"]
+                lead = re.match(r"^([^\w']*)", first_w).group(1)
+                trail = re.search(r"([^\w']*)$", last_w).group(1)
+                s0 = float(words[i]["s"])
+                e0 = float(words[i + k - 1]["e"])
+                step = max(0.04, (e0 - s0) / len(dst_toks))
+                for di, dw in enumerate(dst_toks):
+                    add_lead = lead if (di == 0 and not exact_match and not re.match(r"^[^\w']+", dw)) else ""
+                    add_trail = trail if (di == len(dst_toks) - 1 and not exact_match and not re.search(r"[^\w']+$", dw)) else ""
+                    txt = add_lead + dw + add_trail
+                    ws = round(s0 + di * step, 3)
+                    we = round(e0 if di == len(dst_toks) - 1 else s0 + (di + 1) * step, 3)
+                    out.append({"s": ws, "e": max(ws + 0.04, we), "w": txt})
+                i += k
+                matched = True
+                break
+        if not matched:
+            out.append(dict(words[i]))
+            i += 1
+    return out
+
+
+def align_corrected_text(orig_words: list[dict], edited_text: str) -> list[dict]:
+    """Re-align edited transcript text onto existing word timestamps using SequenceMatcher."""
+    new_tokens = [t for t in edited_text.split() if t.strip()]
+    if not new_tokens:
+        return []
+    if not orig_words:
+        return [{"s": round(i * 0.4, 3), "e": round((i + 1) * 0.4, 3), "w": t} for i, t in enumerate(new_tokens)]
+
+    a = [re.sub(r"[^\w']", "", w["w"].lower()) or w["w"].lower() for w in orig_words]
+    b = [re.sub(r"[^\w']", "", t.lower()) or t.lower() for t in new_tokens]
+    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    aligned: list[dict] = []
+
+    for tag_op, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag_op == "equal":
+            for oi, nj in zip(range(i1, i2), range(j1, j2)):
+                aligned.append({"s": orig_words[oi]["s"], "e": orig_words[oi]["e"], "w": new_tokens[nj]})
+        elif tag_op in ("replace", "insert"):
+            if i2 > i1:
+                t_start = orig_words[i1]["s"]
+                t_end = orig_words[i2 - 1]["e"]
+            else:
+                prev_end = aligned[-1]["e"] if aligned else orig_words[0]["s"]
+                next_start = orig_words[i1]["s"] if i1 < len(orig_words) else prev_end + 0.35 * (j2 - j1)
+                t_start = prev_end
+                t_end = max(prev_end + 0.1 * (j2 - j1), next_start)
+            count = j2 - j1
+            step = max(0.04, (t_end - t_start) / count)
+            for k, nj in enumerate(range(j1, j2)):
+                ws = round(t_start + k * step, 3)
+                we = round(t_end if k == count - 1 else t_start + (k + 1) * step, 3)
+                aligned.append({"s": ws, "e": max(ws + 0.04, we), "w": new_tokens[nj]})
+    return clean_words(aligned, hallucination_filter=False)
+
+
+# ---------------------------------------------------------------------------
+# Transcription entry points
+# ---------------------------------------------------------------------------
+
+def _whisper_language(lang: str | None) -> tuple[str | None, bool]:
+    """Map user language setting -> (whisper_lang_arg, should_romanize)."""
+    if not lang or str(lang).lower() == "auto":
+        return None, False
+    low = str(lang).lower().strip()
+    if low == "hinglish":
+        # Transcribe with Hindi acoustic model so Hindi words are phonetically exact,
+        # then romanize Devanagari tokens to Hinglish while preserving English words.
+        return "hi", True
+    return low, False
+
+
+def transcribe(
+    model_name: str,
+    samples: np.ndarray,
+    language: str | None = None,
+    offset: float = 0.0,
+    cfg: dict | None = None,
+    initial_prompt: str | None = None,
+) -> tuple[list[dict], str]:
+    """Transcribe audio samples -> (word list [{s, e, w, p}], detected_language)."""
+    cfg = cfg or {}
+    device, compute_type = resolve_runtime(cfg)
+    w_lang, auto_romanize = _whisper_language(language)
+    romanize = bool(cfg.get("romanize")) or auto_romanize
+    hallucination_filter = cfg.get("hallucination_filter", True)
+
+    np.seterr(all="ignore")
+    model = whisper(model_name, device=device, compute_type=compute_type)
+    segments, info = model.transcribe(
+        samples,
+        language=w_lang,
+        word_timestamps=True,
+        vad_filter=True,
+        vad_parameters={"min_silence_duration_ms": 350, "speech_pad_ms": 180},
+        beam_size=2 if model_name == "tiny" else 5,
+        condition_on_previous_text=True,
+        initial_prompt=initial_prompt,
+        hallucination_silence_threshold=1.5 if hallucination_filter else None,
+    )
+
+    raw_words: list[dict] = []
+    for seg in segments:
+        no_speech = getattr(seg, "no_speech_prob", 0.0) or 0.0
+        avg_logprob = getattr(seg, "avg_logprob", 0.0) or 0.0
+        if hallucination_filter and no_speech > 0.78 and avg_logprob < -1.05:
+            continue
+        seg_raw: list[dict] = []
+        for w in seg.words or []:
+            raw_txt = w.word
+            stripped = raw_txt.strip()
+            if not stripped:
+                continue
+            prob = float(getattr(w, "probability", 1.0) or 1.0)
+            seg_raw.append({
+                "s": float(w.start) + offset,
+                "e": float(w.end) + offset,
+                "w": stripped,
+                "raw": raw_txt,
+                "p": prob,
+            })
+        seg_merged = merge_word_tokens(seg_raw)
+        if hallucination_filter:
+            seg_merged = _strip_phantoms(seg_merged)
+        raw_words.extend(seg_merged)
+
+    words = clean_words(raw_words, hallucination_filter=hallucination_filter)
+    if romanize:
+        for w in words:
+            w["w"] = devanagari_to_hinglish(w["w"])
+    words = apply_glossary(words, cfg.get("glossary"))
+    words = clean_words(words, hallucination_filter=False)
+    detected = getattr(info, "language", None) or (w_lang or "en")
+    return words, detected
+
+
+def _volume(samples: np.ndarray) -> list[float]:
+    n = len(samples) // RATE
+    if not n:
+        return []
+    sec = samples[: n * RATE].reshape(n, RATE)
+    return (20 * np.log10(np.sqrt(np.mean(sec ** 2, axis=1)) + 1e-5)).round(1).tolist()
+
+
+def detect_silences(
+    samples: np.ndarray,
+    words: list[dict],
+    min_silence: float = 0.85,
+    pad: float = 0.12,
+    rate: int = RATE,
+) -> list[tuple[float, float]]:
+    """Find silent dead-air spans where BOTH no words are spoken AND audio energy is low."""
+    duration = len(samples) / rate if len(samples) else 0.0
+    if duration <= min_silence + 0.5:
+        return []
+    # Compute 50ms RMS energy envelope
+    hop = max(1, rate // 20)
+    n_frames = len(samples) // hop
+    if not n_frames:
+        return []
+    rms = np.sqrt(np.mean(samples[: n_frames * hop].reshape(n_frames, hop) ** 2, axis=1))
+    db = 20.0 * np.log10(rms + 1e-6)
+    noise_floor = float(np.percentile(db, 20))
+    thresh = min(-28.0, max(-48.0, noise_floor + 6.0))
+
+    # Build word speech intervals padded by `pad`
+    speech = []
+    for w in words:
+        a = max(0.0, float(w["s"]) - pad)
+        b = min(duration, float(w["e"]) + pad)
+        if speech and a <= speech[-1][1]:
+            speech[-1] = (speech[-1][0], max(speech[-1][1], b))
+        else:
+            speech.append((a, b))
+
+    # Candidate gaps between speech intervals
+    gaps: list[tuple[float, float]] = []
+    cursor = 0.0
+    for a, b in speech:
+        if a - cursor >= min_silence:
+            gaps.append((cursor, a))
+        cursor = max(cursor, b)
+    if duration - cursor >= min_silence:
+        gaps.append((cursor, duration))
+
+    # Confirm each gap is genuinely quiet (so reactions/laughter without words aren't cut)
+    silences: list[tuple[float, float]] = []
+    for g0, g1 in gaps:
+        i0 = max(0, int(g0 * 20))
+        i1 = min(len(db), int(g1 * 20))
+        if i1 <= i0:
+            continue
+        if float(np.percentile(db[i0:i1], 85)) <= thresh:
+            silences.append((round(g0, 3), round(g1, 3)))
+    return silences
+
+
+def scan(
+    audio_path: Path,
+    total: float,
+    lo: float,
+    hi: float,
+    work: Path,
+    cfg: dict,
+    live: bool = False,
+    prompt_hint: str | None = None,
+) -> dict:
+    """Scan [lo, hi) in cached blocks for words, resolved language, and per-second volume."""
+    size = cfg["block_minutes"] * 60
+    folder = work / "blocks"
+    folder.mkdir(exist_ok=True)
+    first, last = int(lo // size), int(max(lo, hi - 0.01) // size)
+    language = cfg.get("language")
+    scan_lang_arg = None if (not language or str(language).lower() == "auto") else language
+    enhance = bool(cfg.get("speech_enhance", True))
+    words: list[dict] = []
+    volume: dict[int, float] = {}
+    lang_votes: Counter[str] = Counter()
+    count = last - first + 1
+    say(
+        f"listening to {(hi - lo) / 60:.0f} min of audio ({count} block(s) of {cfg['block_minutes']} min)...",
+        "step",
+    )
+
+    def one_block(b: int):
+        path = folder / f"{b:04d}.json"
+        start = b * size
+        length = min(size, total - start)
+        if length <= 1:
+            return b, None
+        block = read_json(path)
+        cache_ver = 2
+        if (
+            not block
+            or block.get("v", 1) < cache_ver
+            or (block.get("length", 0) + 1 < length)
+            or block.get("model") != cfg["scan_model"]
+            or block.get("lang_req") != (scan_lang_arg or "auto")
+        ):
+            raw_samples = decode(audio_path, RATE, start, length, enhance=False)
+            tx_samples = (
+                decode(audio_path, RATE, start, length, enhance=True) if enhance else raw_samples
+            )
+            got, lang = transcribe(
+                cfg["scan_model"],
+                tx_samples,
+                scan_lang_arg,
+                offset=start,
+                cfg=cfg,
+                initial_prompt=prompt_hint,
+            )
+            block = {
+                "v": cache_ver,
+                "model": cfg["scan_model"],
+                "lang_req": scan_lang_arg or "auto",
+                "length": length,
+                "words": got,
+                "volume": _volume(raw_samples),
+                "language": lang,
+            }
+            if not (live and length < size):
+                write_json(path, block)
+        return b, block
+
+    results: dict[int, dict] = {}
+    completed = 0
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for b, block in pool.map(one_block, range(first, last + 1)):
+            completed += 1
+            say(f"  heard {completed}/{count}", "info")
+            if block:
+                results[b] = block
+
+    for b in range(first, last + 1):
+        block = results.get(b)
+        if not block:
+            continue
+        start = b * size
+        block_words = [w for w in block["words"] if lo <= w["s"] < hi]
+        words.extend(block_words)
+        if block.get("language") and block_words:
+            lang_votes[block["language"]] += len(block_words)
+        for i, db in enumerate(block["volume"]):
+            volume[start + i] = db
+
+    if not words:
+        raise Problem("no speech was found in this part of the stream")
+
+    resolved_language = scan_lang_arg or (lang_votes.most_common(1)[0][0] if lang_votes else "en")
+    secs = int(np.ceil(total))
+    typical = float(np.median(list(volume.values()))) if volume else -40.0
+    curve = np.full(secs, typical, dtype=np.float32)
+    for t, db in volume.items():
+        if t < secs:
+            curve[t] = db
+    return {"words": words, "language": resolved_language, "volume": curve}
+
+
+def spikes(curve: np.ndarray, window: int = 180) -> np.ndarray:
+    """Measure how many dB each second sits above the local baseline."""
+    v = np.asarray(curve, dtype=np.float32)
+    if len(v) < 10:
+        return np.zeros_like(v)
+    step = 5
+    coarse = v[::step]
+    half = max(1, window // step // 2)
+    pad = np.pad(coarse, half, mode="edge")
+    windows = np.lib.stride_tricks.sliding_window_view(pad, 2 * half + 1)
+    base = np.repeat(np.percentile(windows, 60, axis=1), step)[: len(v)]
+    return np.clip(v - base, 0, None)
+
+
+def chat_speed(url: str, args: list[str], work: Path, meta: dict, cfg: dict) -> list[int] | None:
+    """Extract YouTube live-chat message counts per 10s bucket, or None."""
+    if meta.get("is_local"):
+        return None
+    if not cfg["chat_replay"] or "youtube" not in str(meta.get("extractor_key", "")).lower():
+        return None
+    if meta.get("live_status") not in ("was_live", "post_live"):
+        return None
+    cached = work / "chat.json"
+    if cached.exists():
+        return read_json(cached)
+    say("reading live chat replay (tracks audience reaction spikes)...", "step")
+    try:
+        run(
+            [
+                "yt-dlp",
+                *args,
+                "--skip-download",
+                "--write-subs",
+                "--sub-langs",
+                "live_chat",
+                "-o",
+                str(work / "chat"),
+                url,
+            ],
+            timeout=cfg["chat_timeout"],
+        )
+    except Problem as exc:
+        say(f"chat replay skipped ({str(exc)[:80]})", "warn")
+    files = sorted(work.glob("chat*.live_chat.json*"))
+    if not files:
+        write_json(cached, None)
+        return None
+    counts: dict[int, int] = {}
+    with open(files[0], encoding="utf-8", errors="ignore") as fh:
+        for line in fh:
+            try:
+                item = json.loads(line)["replayChatItemAction"]
+                bucket = int(item.get("videoOffsetTimeMsec", 0)) // 10000
+            except (ValueError, KeyError, TypeError):
+                continue
+            counts[bucket] = counts.get(bucket, 0) + len(item.get("actions") or [1])
+    for f in files:
+        f.unlink(missing_ok=True)
+    if not counts:
+        write_json(cached, None)
+        return None
+    rate = [0] * (max(counts) + 1)
+    for k, n in counts.items():
+        rate[k] = n
+    write_json(cached, rate)
+    say(f"chat replay: {sum(rate):,} messages", "good")
+    return rate
