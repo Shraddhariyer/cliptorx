@@ -175,7 +175,8 @@ def _resolve_brand_cfg(cfg: dict) -> dict:
     kit_name = cfg.get("brand_kit")
     if not kit_name:
         return cfg
-    kit = branding.load_brand_kit(str(kit_name))
+    dd = Path(cfg["_data_dir"]) if cfg.get("_data_dir") else None
+    kit = branding.load_brand_kit(str(kit_name), data_dir=dd)
     if not isinstance(kit, dict):
         return cfg
     merged = dict(cfg)

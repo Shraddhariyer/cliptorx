@@ -7,11 +7,15 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
+from . import common
 from .common import DATA_DIR, font_file, read_json, write_json
+
+_DEFAULT_DATA_DIR = DATA_DIR
 
 
 def brand_kits_dir(data_dir: Path | None = None) -> Path:
-    d = (data_dir or DATA_DIR) / "brand-kits"
+    base = data_dir or (DATA_DIR if DATA_DIR != _DEFAULT_DATA_DIR else common.DATA_DIR)
+    d = base / "brand-kits"
     d.mkdir(parents=True, exist_ok=True)
     return d
 

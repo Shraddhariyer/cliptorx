@@ -44,7 +44,7 @@ Legend: `[x]` Done & Verified · `[-]` In Progress · `[ ]` Planned
 - [x] Automated post-render QA verifier (`qa.py`, `quality-report.json`: duration, A/V sync, loudness `ebur128`, black frames, silent spans, caption overlap/bounds, source fingerprint integrity check, auto-retry hook; verified `62 passed, 1 skipped`)
 
 ## Phase 6 — Local Web Studio Upgrades
-- [ ] Timeline/clip boundary adjustment, undo/redo, brand kit manager, QA report viewer, batch editing, cancellation
+- [x] Timeline/clip boundary adjustment (non-destructive `src.orig.mp4` trim + reset), undo/redo caption history, brand kit CRUD manager, QA report viewer, batch re-render, and job cancellation (`web/app.py`, `web/templates/index.html`; verified `63 passed, 1 skipped`)
 
 ## Phase 7 — Optional Live Stream Clipping
 - [ ] Rolling capture buffer, OBS WebSocket/directory watcher, incremental transcription, hotkey/real-time triggers

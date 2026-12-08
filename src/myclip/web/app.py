@@ -16,7 +16,20 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
-from .. import brains, config, discover, media, pipeline, produce, subs, transcribe
+from .. import (
+    brains,
+    branding,
+    config,
+    discover,
+    media,
+    pipeline,
+    produce,
+    qa,
+    schema,
+    store,
+    subs,
+    transcribe,
+)
 from ..common import (
     DATA_DIR,
     Problem,
@@ -55,6 +68,9 @@ class ClipRequest(BaseModel):
     cam: str | None = None
     cookies: str | None = None
     watermark: str | None = None
+    brand_kit: str | None = None
+    color_preset: str | None = None
+    mode: str = "auto"
     punch_zoom: bool = False
     jump_cuts: bool = False
     fast: bool = False
@@ -92,8 +108,39 @@ class RerenderRequest(BaseModel):
     layout: str | None = None
     cam: list[float] | None = None
     watermark: str | None = None
+    brand_kit: str | None = None
+    color_preset: str | None = None
+    cta_text: str | None = None
+    progress_bar: bool | None = None
+    fade_io: bool | None = None
     punch_zoom: bool | None = None
     fast: bool = False
+
+
+class TrimBoundariesRequest(BaseModel):
+    start_sec: float = 0.0
+    end_sec: float | None = None
+    reset: bool = False
+    fast: bool = False
+
+
+class BatchRerenderRequest(BaseModel):
+    clip_ids: list[str] | None = None
+    cap_preset: str | None = None
+    layout: str | None = None
+    brand_kit: str | None = None
+    color_preset: str | None = None
+    progress_bar: bool | None = None
+    fast: bool = False
+
+
+class BrandKitRequest(BaseModel):
+    name: str
+    creator_name: str | None = None
+    social_handles: dict[str, str] = {}
+    position: str = "top_right"
+    opacity: float = 0.75
+    cta_text: str | None = None
 
 
 def _encode_id(path: Path) -> str:
@@ -209,6 +256,7 @@ class JobManager:
             try:
                 cfg = config.load(
                     {
+                        "mode": req.get("mode") or "auto",
                         "clips": req.get("clips"),
                         "cap_preset": req.get("cap_preset"),
                         "title_style": req.get("title_style"),
@@ -220,6 +268,8 @@ class JobManager:
                         "punch_zoom": req.get("punch_zoom"),
                         "jump_cuts": req.get("jump_cuts"),
                         "watermark": req.get("watermark") or None,
+                        "brand_kit": req.get("brand_kit") or None,
+                        "color_preset": req.get("color_preset") or "none",
                     },
                     data_dir=self.data_dir,
                 )
@@ -227,6 +277,7 @@ class JobManager:
                 if req.get("cam"):
                     cam_box = tuple(float(v) for v in str(req["cam"]).split(","))
                 opts = SimpleNamespace(
+                    job_id=job_id,
                     topic=req.get("topic") or "clips",
                     focus=req.get("focus") or None,
                     cookies=req.get("cookies") or None,
@@ -332,6 +383,7 @@ def create_app(data_dir: Path | None = None):
         except Problem as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from None
         data = read_json(folder / "clips.json", {}) or {}
+        qa_rep = read_json(folder / "quality-report.json")
         posting = (folder / "POSTING.md").read_text(encoding="utf-8") if (folder / "POSTING.md").exists() else ""
         clips = []
         for c in data.get("clips") or []:
@@ -352,8 +404,42 @@ def create_app(data_dir: Path | None = None):
             "source": data.get("source") or {},
             "covered": data.get("covered") or [0, 0],
             "clips": clips,
+            "qa_report": qa_rep,
             "posting_md": posting,
         }
+
+    @app.get("/api/projects/{project_id}/qa")
+    def project_qa(project_id: str, refresh: bool = False):
+        try:
+            folder = _resolve_project_dir(project_id, workspace)
+        except Problem as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        rep_path = folder / "quality-report.json"
+        if refresh or not rep_path.is_file():
+            cfg = config.load(data_dir=workspace)
+            rep = qa.verify_project(folder, cfg=cfg, check_signals=True)
+            return {"qa_report": rep}
+        return {"qa_report": read_json(rep_path, {})}
+
+    @app.post("/api/projects/{project_id}/batch-rerender")
+    def batch_rerender(project_id: str, req: BatchRerenderRequest):
+        try:
+            folder = _resolve_project_dir(project_id, workspace)
+            data = read_json(folder / "clips.json", {}) or {}
+            cfg = config.load(data_dir=workspace)
+            overrides = req.model_dump(exclude_unset=True)
+            wanted = set(overrides.pop("clip_ids", None) or [])
+            results = []
+            for c in data.get("clips") or []:
+                cid = str(c.get("id") or Path(c.get("file", "")).stem)
+                if wanted and cid not in wanted:
+                    continue
+                if (folder / ".studio" / cid / "src.mp4").exists():
+                    results.append(produce.rerender_clip(folder, cid, overrides, cfg))
+            qa_rep = qa.verify_project(folder, cfg=cfg, check_signals=True)
+            return {"rendered": results, "qa_report": qa_rep}
+        except Problem as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
 
     @app.get("/api/media/{project_id}/{subpath:path}")
     def media_file(project_id: str, subpath: str):
@@ -412,14 +498,103 @@ def create_app(data_dir: Path | None = None):
 
     @app.get("/api/jobs")
     def list_jobs():
-        return {"jobs": jobs.list()}
+        mem = jobs.list()
+        seen = {j["id"] for j in mem}
+        try:
+            db = store.JobStore(data_dir=workspace)
+            try:
+                for dj in db.list_jobs(limit=25):
+                    if dj["job_id"] not in seen:
+                        mem.append({**dj, "id": dj["job_id"]})
+            finally:
+                db.close()
+        except Exception:
+            pass
+        return {"jobs": mem}
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str):
         j = jobs.get(job_id)
         if not j:
+            try:
+                db = store.JobStore(data_dir=workspace)
+                try:
+                    dj = db.get_job(job_id)
+                    if dj:
+                        j = {**dj, "id": dj["job_id"]}
+                finally:
+                    db.close()
+            except Exception:
+                j = None
+        if not j:
             raise HTTPException(status_code=404, detail="job not found")
         return {"job": j}
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def cancel_job(job_id: str):
+        found = False
+        j = jobs.get(job_id)
+        if j:
+            with jobs._lock:
+                if job_id in jobs._jobs:
+                    jobs._jobs[job_id]["status"] = "cancelled"
+                    found = True
+        try:
+            db = store.JobStore(data_dir=workspace)
+            try:
+                if db.request_cancel(job_id):
+                    found = True
+            finally:
+                db.close()
+        except Exception:
+            pass
+        if not found:
+            raise HTTPException(status_code=404, detail="job not found")
+        return {"ok": True, "job_id": job_id, "status": "cancelling"}
+
+    @app.get("/api/brands")
+    def list_brands():
+        bdir = branding.brand_kits_dir(workspace)
+        kits = []
+        for p in sorted(bdir.glob("*.json")):
+            kits.append({"name": p.stem, **(read_json(p, {}) or {})})
+        return {"brands": kits}
+
+    @app.post("/api/brands")
+    def save_brand(req: BrandKitRequest):
+        try:
+            safe_name = validate_safe_id(req.name, "brand_name")
+        except Problem as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        kit = schema.BrandingConfig(
+            enabled=True,
+            creator_name=req.creator_name,
+            social_handles={k: v for k, v in req.social_handles.items() if str(v).strip()},
+            call_to_action=schema.CallToActionConfig(
+                enabled=bool(req.cta_text),
+                text=req.cta_text or "Follow for more",
+            ),
+            watermark=schema.WatermarkConfig(
+                enabled=True,
+                position=req.position if req.position in ("top_left", "top_right", "bottom_left", "bottom_right") else "top_right",
+                opacity=max(0.1, min(1.0, float(req.opacity))),
+            ),
+        )
+        payload = kit.model_dump(mode="json")
+        branding.save_brand_kit(safe_name, payload, data_dir=workspace)
+        return {"name": safe_name, "brand": payload}
+
+    @app.delete("/api/brands/{name}")
+    def delete_brand(name: str):
+        try:
+            safe_name = validate_safe_id(name, "brand_name")
+            target = safe_child(branding.brand_kits_dir(workspace), f"{safe_name}.json")
+        except Problem as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail="brand kit not found")
+        target.unlink()
+        return {"deleted": safe_name}
 
     @app.get("/api/clips/{project_id}/{clip_id}/state")
     def clip_state(project_id: str, clip_id: str):
@@ -501,6 +676,68 @@ def create_app(data_dir: Path | None = None):
             return {"clip": res}
         except Problem as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    @app.post("/api/clips/{project_id}/{clip_id}/trim")
+    def trim_clip_boundaries(project_id: str, clip_id: str, req: TrimBoundariesRequest):
+        try:
+            safe_cid = validate_safe_id(clip_id, "clip_id")
+            folder = _resolve_project_dir(project_id, workspace)
+            studio_dir = _safe_child(folder, ".studio", safe_cid)
+        except Problem as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+
+        src = studio_dir / "src.mp4"
+        orig = studio_dir / "src.orig.mp4"
+        cap_file = studio_dir / "captions.json"
+        orig_cap = studio_dir / "captions.orig.json"
+        if not src.exists() or not cap_file.exists():
+            raise HTTPException(status_code=404, detail="clip source not available for trimming")
+
+        if not orig.exists():
+            shutil.copy2(src, orig)
+        if not orig_cap.exists():
+            shutil.copy2(cap_file, orig_cap)
+
+        cap_data = read_json(orig_cap, {}) or {}
+        words = cap_data.get("words") or []
+        meta = dict(cap_data.get("meta") or {})
+        from ..common import probe
+        full_dur = float(probe(orig).get("duration") or meta.get("length") or 5.0)
+
+        if req.reset:
+            shutil.copy2(orig, src)
+            new_words = words
+            new_len = full_dur
+        else:
+            s = max(0.0, float(req.start_sec or 0.0))
+            e = min(full_dur, float(req.end_sec if req.end_sec is not None else full_dur))
+            if e - s < 1.5:
+                raise HTTPException(status_code=400, detail="trimmed duration must be at least 1.5 seconds")
+            tmp_src = studio_dir / "src.trim.tmp.mp4"
+            run([
+                "ffmpeg", "-y", "-v", "error", "-nostdin",
+                "-ss", f"{s:.3f}", "-t", f"{e - s:.3f}", "-i", str(orig),
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "192k", str(tmp_src),
+            ], timeout=600)
+            tmp_src.replace(src)
+            new_len = round(e - s, 3)
+            new_words = []
+            for w in words:
+                ws, we = float(w["s"]), float(w["e"])
+                if we <= s or ws >= e:
+                    continue
+                new_words.append({
+                    **w,
+                    "s": round(max(0.0, ws - s), 3),
+                    "e": round(min(new_len, we - s), 3),
+                })
+
+        meta["length"] = round(new_len, 3)
+        subs.save_captions_json(new_words, cap_file, meta=meta)
+        cfg = config.load(data_dir=workspace)
+        res = produce.rerender_clip(folder, safe_cid, {"fast": req.fast}, cfg)
+        return {"clip": res, "length": new_len, "word_count": len(new_words)}
 
     return app
 

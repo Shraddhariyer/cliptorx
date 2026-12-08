@@ -184,20 +184,23 @@ def load(cli: dict[str, Any] | None = None, data_dir: Path | None = None) -> dic
                 raise Problem(f"unknown setting '{key}'")
             cfg[key] = value
             explicit.add(key)
+    if data_dir is not None:
+        cfg["_data_dir"] = str(data_dir)
     return _apply_derived(cfg, explicit)
 
 
 def save_user_settings(updates: dict[str, Any], data_dir: Path | None = None) -> dict[str, Any]:
     """Validate and persist updates into settings.json."""
+    clean_updates = {k: v for k, v in updates.items() if not str(k).startswith("_")}
     user = settings_path(data_dir)
     user.parent.mkdir(parents=True, exist_ok=True)
     current = read_json(user, {}) if user.exists() else {}
     if not isinstance(current, dict):
         current = {}
-    unknown = set(updates) - set(DEFAULTS)
+    unknown = set(clean_updates) - set(DEFAULTS)
     if unknown:
         raise Problem(f"unknown setting(s): {', '.join(sorted(unknown))}")
-    merged = {**current, **updates}
+    merged = {**current, **clean_updates}
     # Validate full config before persisting
     load(merged, data_dir=data_dir)
     write_json(user, merged)

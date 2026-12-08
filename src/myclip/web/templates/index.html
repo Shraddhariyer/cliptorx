@@ -211,6 +211,7 @@
     <div class="nav">
       <button class="active" data-tab="library">Clips Library</button>
       <button data-tab="create">New Clip / Discover</button>
+      <button data-tab="brands">Brand Kits</button>
       <button data-tab="settings">Settings</button>
     </div>
     <div class="status-pills" id="healthPills"></div>
@@ -228,9 +229,28 @@
           <div id="projectsList"><p style="color:var(--muted);font-size:0.86rem;">Loading...</p></div>
         </div>
         <div class="card">
-          <div id="projectHeader" style="margin-bottom:16px;">
+          <div id="projectHeader" style="margin-bottom:12px;">
             <h2>Select a project</h2>
             <p style="color:var(--muted); margin:0;">Generated clips appear here for instant preview, caption editing, and re-rendering.</p>
+          </div>
+          <div id="projectToolbar" class="hidden" style="margin-bottom:14px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--panel-2);">
+            <div class="row" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+              <div id="qaSummary" style="font-size:0.84rem;"></div>
+              <div class="row" style="gap:6px;">
+                <select id="batchPreset" style="padding:4px 8px; font-size:0.8rem;">
+                  <option value="">Keep Preset</option>
+                  <option value="hormozi">Hormozi Pop</option>
+                  <option value="pill">Pill Card</option>
+                  <option value="mrbeast">MrBeast</option>
+                  <option value="karaoke">Karaoke</option>
+                  <option value="cinematic">Cinematic</option>
+                  <option value="minimal">Minimal</option>
+                </select>
+                <button class="btn secondary small" onclick="batchRerenderProject()">Batch Re-render All</button>
+                <button class="btn secondary small" onclick="refreshQA()">Re-verify QA</button>
+              </div>
+            </div>
+            <div id="qaDetails" class="hidden" style="margin-top:8px; font-size:0.78rem; color:var(--muted);"></div>
           </div>
           <div class="clips-grid" id="clipsGrid"></div>
         </div>
@@ -318,6 +338,7 @@
           <div class="row">
             <input id="jobWatermark" placeholder="Watermark e.g. @mychannel (optional)" style="flex:1;" />
             <button class="btn" onclick="startJob()">Start Clipping</button>
+            <button class="btn secondary hidden" id="jobCancelBtn" onclick="cancelActiveJob()">Cancel</button>
           </div>
           <div style="margin-top:14px;">
             <div class="row" style="justify-content:space-between; margin-bottom:6px;">
@@ -341,6 +362,41 @@
             <button class="btn secondary" onclick="runDiscover()">Search</button>
           </div>
           <div id="discoverResults"><p style="color:var(--muted);font-size:0.85rem;">Search YouTube + your watchlist to pick a stream.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: BRAND KITS -->
+    <section id="tab-brands" class="hidden">
+      <div class="grid-2" style="grid-template-columns: 1fr 1fr;">
+        <div class="card">
+          <h3>Create / Update Brand Kit</h3>
+          <div class="form-grid">
+            <label class="field">Kit Slug <input id="bkName" placeholder="e.g. gaming_kit" /></label>
+            <label class="field">Creator Name <input id="bkCreator" placeholder="Display Name" /></label>
+            <label class="field">YouTube Handle <input id="bkYt" placeholder="@YourYouTube" /></label>
+            <label class="field">Instagram Handle <input id="bkIg" placeholder="@your.instagram" /></label>
+            <label class="field">TikTok Handle <input id="bkTt" placeholder="@your.tiktok" /></label>
+            <label class="field">Corner Position
+              <select id="bkPos">
+                <option value="top_right">Top Right</option>
+                <option value="top_left">Top Left</option>
+                <option value="bottom_right">Bottom Right</option>
+                <option value="bottom_left">Bottom Left</option>
+              </select>
+            </label>
+            <label class="field">CTA Pill Text <input id="bkCta" placeholder="Follow for more" /></label>
+            <label class="field">Opacity <input id="bkOpacity" type="number" min="0.1" max="1.0" step="0.05" value="0.75" /></label>
+          </div>
+          <button class="btn" onclick="saveBrandKit()">Save Brand Kit</button>
+          <span id="bkMsg" style="margin-left:10px; font-size:0.85rem;"></span>
+        </div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+            <h3 style="margin:0;">Saved Brand Kits</h3>
+            <button class="btn secondary small" onclick="loadBrands()">Refresh</button>
+          </div>
+          <div id="brandsList"></div>
         </div>
       </div>
     </section>
@@ -388,6 +444,7 @@
                 <option value="pill">Pill Card</option>
                 <option value="mrbeast">MrBeast Impact</option>
                 <option value="karaoke">Karaoke Classic</option>
+                <option value="cinematic">Cinematic Subtitle</option>
                 <option value="minimal">Minimal Clean</option>
                 <option value="none">No Captions</option>
               </select>
@@ -401,18 +458,38 @@
                 <option value="blur">Blur Background</option>
               </select>
             </label>
+            <label class="field">Color Grade
+              <select id="edColorPreset">
+                <option value="none">Original</option>
+                <option value="vibrant">Vibrant Punch</option>
+                <option value="cinematic">Cinematic Contrast</option>
+                <option value="clean">Clean Bright</option>
+              </select>
+            </label>
             <label class="field">Active Word Color (hex) <input id="edActiveColor" placeholder="FFD400" /></label>
             <label class="field">Caption Y Position (<span id="edYVal">0.70</span>)
               <input id="edCapY" type="range" min="0.20" max="0.82" step="0.02" oninput="document.getElementById('edYVal').textContent=this.value" />
             </label>
           </div>
 
+          <div class="row" style="margin-bottom:10px; gap:8px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--border); border-radius:8px;">
+            <strong style="font-size:0.82rem;">Clip Trim (s):</strong>
+            <input id="edTrimStart" type="number" step="0.2" min="0" value="0" style="width:76px; padding:4px 6px;" />
+            <span>to</span>
+            <input id="edTrimEnd" type="number" step="0.2" min="1.5" style="width:76px; padding:4px 6px;" />
+            <button class="btn secondary small" onclick="applyTrimBoundaries(false)">Apply Trim</button>
+            <button class="btn secondary small" onclick="applyTrimBoundaries(true)">Reset Full</button>
+            <label style="font-size:0.8rem; margin-left:auto;"><input type="checkbox" id="edProgressBar" /> Progress Bar</label>
+          </div>
+
           <div style="margin-bottom:12px;">
             <div class="row" style="justify-content:space-between; margin-bottom:6px;">
               <strong style="font-size:0.85rem;">Captions (click any word to edit)</strong>
               <div class="row">
-                <input id="edFind" placeholder="Find word..." style="padding:4px 8px; font-size:0.8rem; width:120px;" />
-                <input id="edReplace" placeholder="Replace..." style="padding:4px 8px; font-size:0.8rem; width:120px;" />
+                <button class="btn secondary small" id="edUndoBtn" onclick="edUndo()">Undo</button>
+                <button class="btn secondary small" id="edRedoBtn" onclick="edRedo()">Redo</button>
+                <input id="edFind" placeholder="Find word..." style="padding:4px 8px; font-size:0.8rem; width:110px;" />
+                <input id="edReplace" placeholder="Replace..." style="padding:4px 8px; font-size:0.8rem; width:110px;" />
                 <button class="btn secondary small" onclick="findReplaceWords()">Replace</button>
               </div>
             </div>
@@ -446,6 +523,8 @@
   let currentProject = null;
   let currentClip = null;
   let edWords = [];
+  let edHistory = [];
+  let edFuture = [];
   let edCam = null;
   let activeJobId = null;
 
@@ -454,10 +533,11 @@
       document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       const tab = btn.dataset.tab;
-      ['library', 'create', 'settings'].forEach(t => {
+      ['library', 'create', 'brands', 'settings'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
       });
       if (tab === 'settings') loadSettings();
+      if (tab === 'brands') loadBrands();
     });
   });
 
@@ -515,6 +595,7 @@
       <h2>${esc(p.source.name || '')}: ${esc(p.source.title || 'Project')}</h2>
       <p style="color:var(--muted); margin:0; font-size:0.84rem;">${esc(p.folder)}</p>
     `;
+    renderProjectQA(p.qa_report);
     const grid = document.getElementById('clipsGrid');
     grid.innerHTML = p.clips.map(c => {
       const mp4 = `/api/media/${p.id}/${encodeURIComponent(c.file)}?t=${Date.now()}`;
@@ -545,6 +626,8 @@
     const st = await api(`/api/clips/${projectId}/${clipId}/state`);
     currentClip = { projectId, clipId, ...st };
     edWords = st.words || [];
+    edHistory = [JSON.stringify(edWords)];
+    edFuture = [];
     edCam = st.meta.cam || null;
 
     document.getElementById('edTitleHeading').textContent = `Edit: ${clipId}`;
@@ -552,6 +635,10 @@
     document.getElementById('edTitleStyle').value = st.meta.title_style || 'pill';
     document.getElementById('edPreset').value = st.meta.cap_preset || 'hormozi';
     document.getElementById('edLayout').value = st.meta.layout || 'auto';
+    document.getElementById('edColorPreset').value = st.meta.color_preset || 'none';
+    document.getElementById('edProgressBar').checked = Boolean(st.meta.progress_bar);
+    document.getElementById('edTrimStart').value = '0';
+    document.getElementById('edTrimEnd').value = Number(st.meta.length || 10).toFixed(1);
     document.getElementById('edActiveColor').value = st.meta.cap_active || 'FFD400';
     const cy = st.meta.cap_y ?? 0.70;
     document.getElementById('edCapY').value = cy;
@@ -576,11 +663,32 @@
     document.getElementById('edVideo').pause();
   }
 
+  function snapshotWords() {
+    edHistory.push(JSON.stringify(edWords));
+    if (edHistory.length > 50) edHistory.shift();
+    edFuture = [];
+  }
+
+  function edUndo() {
+    if (edHistory.length <= 1) return;
+    edFuture.push(edHistory.pop());
+    edWords = JSON.parse(edHistory[edHistory.length - 1]);
+    renderWordsEditor();
+  }
+
+  function edRedo() {
+    if (!edFuture.length) return;
+    const nxt = edFuture.pop();
+    edHistory.push(nxt);
+    edWords = JSON.parse(nxt);
+    renderWordsEditor();
+  }
+
   function renderWordsEditor() {
     const wrap = document.getElementById('edWords');
     wrap.innerHTML = edWords.map((w, i) => `
       <div class="word-chip">
-        <input value="${esc(w.w)}" onchange="edWords[${i}].w = this.value" />
+        <input value="${esc(w.w)}" onchange="edWords[${i}].w = this.value; snapshotWords();" />
         <small>${Number(w.s).toFixed(2)}s</small>
       </div>
     `).join('');
@@ -595,7 +703,30 @@
         w.w = w.w.replace(new RegExp(f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), r);
       }
     });
+    snapshotWords();
     renderWordsEditor();
+  }
+
+  async function applyTrimBoundaries(reset) {
+    if (!currentClip) return;
+    const st = document.getElementById('edStatus');
+    st.textContent = reset ? 'Resetting clip boundaries...' : 'Trimming clip & adjusting subtitles...';
+    const body = reset ? { reset: true } : {
+      start_sec: parseFloat(document.getElementById('edTrimStart').value || '0'),
+      end_sec: parseFloat(document.getElementById('edTrimEnd').value || '10'),
+    };
+    try {
+      const res = await api(`/api/clips/${currentClip.projectId}/${currentClip.clipId}/trim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      await openEditor(currentClip.projectId, currentClip.clipId);
+      await openProject(currentClip.projectId);
+      document.getElementById('edStatus').textContent = `Trimmed (${res.length.toFixed(1)}s)!`;
+    } catch (err) {
+      st.textContent = 'Trim error: ' + err.message;
+    }
   }
 
   function clearCamBox() {
@@ -676,6 +807,8 @@
           layout: document.getElementById('edLayout').value,
           cap_active: document.getElementById('edActiveColor').value,
           cap_y: parseFloat(document.getElementById('edCapY').value),
+          color_preset: document.getElementById('edColorPreset').value,
+          progress_bar: document.getElementById('edProgressBar').checked,
           cam: edCam,
         }),
       });
@@ -727,7 +860,92 @@
       body: JSON.stringify(payload),
     });
     activeJobId = data.job.id;
+    document.getElementById('jobCancelBtn').classList.remove('hidden');
     pollJob();
+  }
+
+  async function cancelActiveJob() {
+    if (!activeJobId) return;
+    await api(`/api/jobs/${activeJobId}/cancel`, { method: 'POST' });
+    document.getElementById('jobStatus').textContent = 'CANCELLING';
+  }
+
+  function renderProjectQA(rep) {
+    const tb = document.getElementById('projectToolbar');
+    if (!currentProject) { tb.classList.add('hidden'); return; }
+    tb.classList.remove('hidden');
+    const sumEl = document.getElementById('qaSummary');
+    const detEl = document.getElementById('qaDetails');
+    if (!rep || !rep.clips) {
+      sumEl.textContent = 'QA report not generated yet.';
+      detEl.classList.add('hidden');
+      return;
+    }
+    sumEl.innerHTML = `<strong>QA ${rep.passed ? 'PASS' : 'WARN'}</strong> (${rep.average_score}/100) • Source Intact: ${rep.source_unmodified ? 'Yes' : 'No'}`;
+    detEl.innerHTML = rep.clips.map(c =>
+      `<div>• ${esc(c.file)}: ${c.score}/100 | ${(c.metrics?.resolution || '')} | LUFS: ${c.metrics?.integrated_lufs ?? '-'} ${(c.warnings || []).length ? '| Warn: ' + esc(c.warnings.join('; ')) : ''}</div>`
+    ).join('');
+    detEl.classList.remove('hidden');
+  }
+
+  async function refreshQA() {
+    if (!currentProject) return;
+    const data = await api(`/api/projects/${currentProject.id}/qa?refresh=true`);
+    renderProjectQA(data.qa_report);
+  }
+
+  async function batchRerenderProject() {
+    if (!currentProject) return;
+    const preset = document.getElementById('batchPreset').value || null;
+    await api(`/api/projects/${currentProject.id}/batch-rerender`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(preset ? { cap_preset: preset } : {}),
+    });
+    await openProject(currentProject.id);
+  }
+
+  async function loadBrands() {
+    const data = await api('/api/brands');
+    const el = document.getElementById('brandsList');
+    if (!data.brands.length) { el.innerHTML = '<p style="color:var(--muted);">No brand kits yet.</p>'; return; }
+    el.innerHTML = data.brands.map(b => `
+      <div class="proj-item" style="cursor:default; margin-bottom:8px;">
+        <div class="row" style="justify-content:space-between;">
+          <strong>${esc(b.name)} (${esc(b.creator_name || '')})</strong>
+          <button class="btn secondary small" onclick="deleteBrandKit('${esc(b.name)}')">Delete</button>
+        </div>
+        <div class="proj-meta">${esc(JSON.stringify(b.social_handles || {}))}</div>
+      </div>
+    `).join('');
+  }
+
+  async function saveBrandKit() {
+    const name = document.getElementById('bkName').value.trim();
+    if (!name) return alert('Enter a kit slug.');
+    const handles = {};
+    if (document.getElementById('bkYt').value.trim()) handles.youtube = document.getElementById('bkYt').value.trim();
+    if (document.getElementById('bkIg').value.trim()) handles.instagram = document.getElementById('bkIg').value.trim();
+    if (document.getElementById('bkTt').value.trim()) handles.tiktok = document.getElementById('bkTt').value.trim();
+    await api('/api/brands', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        creator_name: document.getElementById('bkCreator').value.trim() || null,
+        social_handles: handles,
+        position: document.getElementById('bkPos').value,
+        opacity: parseFloat(document.getElementById('bkOpacity').value || '0.75'),
+        cta_text: document.getElementById('bkCta').value.trim() || null,
+      }),
+    });
+    document.getElementById('bkMsg').textContent = 'Saved!';
+    loadBrands();
+  }
+
+  async function deleteBrandKit(name) {
+    await api(`/api/brands/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    loadBrands();
   }
 
   async function pollJob() {
