@@ -1,0 +1,7 @@
+{
+  "name": "myclip",
+  "version": "0.3.0",
+  "min_myclip_version": "0.3.0",
+  "spec": "agentskills-v1",
+  "entrypoint": "SKILL.md"
+}

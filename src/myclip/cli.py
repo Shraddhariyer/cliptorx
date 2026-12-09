@@ -28,6 +28,7 @@ from . import (
     review,
     schema,
     setup_env,
+    skills,
     store,
     transcribe,
 )
@@ -304,6 +305,38 @@ def parser() -> argparse.ArgumentParser:
     su = sub.add_parser("setup", help="install dependencies and download speech/face models")
     su.add_argument("--current-env", action="store_true", help="install into current Python environment")
     su.add_argument("--verify-smoke", action="store_true", help="run quick synthetic FFmpeg render test")
+
+    sk = sub.add_parser("skill", help="install, inspect, remove, or export portable IDE agent skills")
+    sk_sub = sk.add_subparsers(dest="skill_action", required=True)
+    def _skill_scope_flags(p_sk: argparse.ArgumentParser) -> None:
+        p_sk.add_argument(
+            "--agent",
+            help=f"target agent(s), comma-separated or 'all' ({', '.join(skills.SUPPORTED_AGENTS)})",
+        )
+        p_sk.add_argument("--scope", choices=["user", "project", "all"], default="user")
+        p_sk.add_argument("--target", help="workspace directory for project-scoped installation (default cwd)")
+        p_sk.add_argument("--home", help="override home directory for user-scoped installation")
+
+    sk_stat = sk_sub.add_parser("status", help="detect installed skills, versions, and executable paths")
+    _skill_scope_flags(sk_stat)
+    _output_flags(sk_stat)
+
+    sk_inst = sk_sub.add_parser("install", help="install or upgrade the portable myclip skill bundle")
+    _skill_scope_flags(sk_inst)
+    sk_inst.add_argument("--with-mcp", action="store_true", help="also configure local stdio MCP entry safely")
+    sk_inst.add_argument("--force", action="store_true", help="overwrite existing unmanaged skill directory")
+    sk_inst.add_argument("--dry-run", action="store_true")
+    _output_flags(sk_inst)
+
+    sk_rem = sk_sub.add_parser("remove", help="remove installed myclip skill and optional MCP entry")
+    _skill_scope_flags(sk_rem)
+    sk_rem.add_argument("--with-mcp", action="store_true", help="also remove myclip MCP entry from agent config")
+    sk_rem.add_argument("--dry-run", action="store_true")
+    _output_flags(sk_rem)
+
+    sk_exp = sk_sub.add_parser("export-bundle", help="export standalone portable myclip-skill zip archive")
+    sk_exp.add_argument("--out", help="destination directory for exported skill zip")
+    _output_flags(sk_exp)
     return p
 
 
@@ -445,6 +478,69 @@ def main(argv: list[str] | None = None) -> int:
             if opts.verify_smoke:
                 args.append("--verify-smoke")
             return setup_env.main(args)
+        if opts.command == "skill":
+            if opts.skill_action == "export-bundle":
+                z_p, s_p = skills.export_skill_bundle(Path(opts.out).expanduser() if opts.out else None)
+                if json_out:
+                    _emit_json({"ok": True, "zip": str(z_p), "sha256_file": str(s_p)}, True)
+                else:
+                    say(f"exported portable skill bundle -> {z_p}", "good")
+                return 0
+
+            raw_ag = getattr(opts, "agent", None)
+            agent_list = (
+                None
+                if (not raw_ag or raw_ag.strip().lower() == "all")
+                else [a.strip().lower() for a in raw_ag.split(",") if a.strip()]
+            )
+            home_p = Path(opts.home).expanduser() if getattr(opts, "home", None) else None
+            proj_p = Path(opts.target).expanduser() if getattr(opts, "target", None) else None
+            if opts.skill_action == "status":
+                rows = skills.detect_installations(agents=agent_list, scope=opts.scope, home=home_p, project_dir=proj_p)
+                exe_info = skills.resolve_safe_executable()
+                if json_out:
+                    _emit_json({"ok": True, "executable": exe_info, "installations": rows}, True)
+                else:
+                    print(f"Executable: {exe_info['cli_display']}")
+                    for r in rows:
+                        st = "INSTALLED" if r["installed"] else "not installed"
+                        ver = f" v{r['installed_version']}" if r.get("installed_version") else ""
+                        mcp_s = " +MCP" if r["mcp_registered"] else ""
+                        print(f"  {r['agent']:12} [{r['scope']:7}] {st}{ver}{mcp_s} -> {r['skill_dir']}")
+                return 0
+            if opts.scope == "all":
+                raise Problem("specify --scope user or --scope project for install/remove")
+            if opts.skill_action == "install":
+                res = skills.install_skill(
+                    agents=agent_list,
+                    scope=opts.scope,
+                    home=home_p,
+                    project_dir=proj_p,
+                    with_mcp=bool(opts.with_mcp),
+                    force=bool(opts.force),
+                    dry_run=bool(opts.dry_run),
+                )
+                if json_out:
+                    _emit_json(res, True)
+                else:
+                    for item in res["installed"]:
+                        say(f"installed skill [{item['agent']}:{item['scope']}] -> {item['skill_dir']}", "good")
+                return 0
+            if opts.skill_action == "remove":
+                res = skills.remove_skill(
+                    agents=agent_list,
+                    scope=opts.scope,
+                    home=home_p,
+                    project_dir=proj_p,
+                    remove_mcp=bool(opts.with_mcp),
+                    dry_run=bool(opts.dry_run),
+                )
+                if json_out:
+                    _emit_json(res, True)
+                else:
+                    for item in res["removed"]:
+                        say(f"removed [{item['agent']}:{item['scope']}] removed={item['skill_removed']}", "info")
+                return 0
         if opts.command == "studio":
             from .web.app import run_studio
             if opts.open:
