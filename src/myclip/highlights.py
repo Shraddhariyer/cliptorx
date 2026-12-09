@@ -256,6 +256,15 @@ def tidy(pick: dict, words: list[dict], cfg: dict) -> dict | None:
         - (0.8 if gap_before(w) > 0.35 else 0.0)
         + (1.2 if is_filler(w) else 0.0),
     )
+    # Preserve brief question/setup lead-in up to 3.2s earlier if fits inside max_len
+    fi = where[id(first)]
+    if fi > 0 and words[fi - 1]["e"] >= first["s"] - 1.5 and words[fi - 1]["w"].endswith(("?", ":", "...")):
+        k = fi - 1
+        while k > 0 and first["s"] - words[k - 1]["s"] <= 3.2 and gap_before(words[k]) < 0.8:
+            k -= 1
+        if not is_filler(words[k]):
+            first = words[k]
+
     tail = [w for w in pool if w["s"] >= first["s"] and abs(w["e"] - e) <= 2.5]
     if not tail:
         tail = [w for w in pool if w["s"] >= first["s"]]
@@ -269,6 +278,16 @@ def tidy(pick: dict, words: list[dict], cfg: dict) -> dict | None:
     )
 
     lo_len, hi_len = cfg["min_len"], cfg["max_len"]
+    # Extend cleanly up to +2.5s to complete a mid-sentence payoff if within max_len
+    if not last["w"].endswith((".", "!", "?")):
+        finish = [
+            w for w in words
+            if last["e"] <= w["s"] <= last["e"] + 2.5
+            and w["e"] - first["s"] <= hi_len - 0.6
+            and w["w"].endswith((".", "!", "?"))
+        ]
+        if finish:
+            last = finish[0]
     if last["e"] - first["s"] > hi_len:
         fits = [w for w in words if first["s"] <= w["s"] and w["e"] - first["s"] <= hi_len - 1]
         if not fits:
@@ -370,8 +389,12 @@ def explain_pick(
         suggestions.append("Consider enabling --jump-cuts to tighten pauses")
 
     return {
+        "editorial_score": int(cand.get("score", 50)),
         "estimated_quality_score": int(cand.get("score", 50)),
-        "note": "Estimated from local audio/visual/speech/chat signals; not a guarantee of platform views.",
+        "note": (
+            "Editorial estimate from local audio/visual/speech/chat signals; "
+            "distinct from technical QA score and NOT a guarantee of audience views or virality."
+        ),
         "components": {
             "opening_hook": opening_hook,
             "context_completeness": context_comp,
@@ -385,14 +408,41 @@ def explain_pick(
     }
 
 
-def best(cands: list[dict], n: int, min_score: int) -> list[dict]:
-    """Return top `n` non-overlapping picks sorted chronologically."""
+def _window_tokens(words: list[dict] | None, start: float, end: float) -> set[str]:
+    if not words:
+        return set()
+    return {
+        re.sub(r"[^\w']", "", str(w["w"]).lower())
+        for w in words
+        if start <= float(w["s"]) <= end and len(str(w["w"])) > 2
+    } - _FILLER_WORDS
+
+
+def best(
+    cands: list[dict],
+    n: int,
+    min_score: int,
+    words: list[dict] | None = None,
+    diversity_threshold: float = 0.65,
+) -> list[dict]:
+    """Return top `n` non-overlapping, lexically diverse picks sorted chronologically."""
     chosen: list[dict] = []
+    chosen_toks: list[set[str]] = []
     for c in sorted(cands, key=lambda c: -c["score"]):
         if c["score"] < min_score:
             continue
-        if all(min(c["end"], k["end"]) - max(c["start"], k["start"]) < 2.0 for k in chosen):
-            chosen.append(c)
+        if not all(min(c["end"], k["end"]) - max(c["start"], k["start"]) < 2.0 for k in chosen):
+            continue
+        toks = _window_tokens(words, float(c["start"]), float(c["end"]))
+        if toks and diversity_threshold < 1.0:
+            is_dup = any(
+                prev_toks and (len(toks & prev_toks) / max(1, len(toks | prev_toks))) >= diversity_threshold
+                for prev_toks in chosen_toks
+            )
+            if is_dup:
+                continue
+        chosen.append(c)
+        chosen_toks.append(toks)
         if len(chosen) >= n:
             break
     return sorted(chosen, key=lambda c: c["start"])
@@ -531,7 +581,7 @@ def pick(
     visual: dict[str, np.ndarray] | None = None,
 ) -> list[dict]:
     folder = work / "picks"
-    folder.mkdir(exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
     final = folder / f"chosen_{int(lo)}_{int(hi)}.json"
     if redo:
         for f in folder.glob("*"):
@@ -543,15 +593,30 @@ def pick(
         return chosen
 
     words = heard["words"]
+    min_score = int(cfg.get("min_score", 40))
+    quality_mode = str(cfg.get("quality_mode") or "quality_first").lower()
+
     if brain == "heuristic" or not words:
         say("scoring moments locally (audio + visual + speech + chat)...", "step")
         cands = heuristic_pick(words, spike_db, chat, lo, hi, cfg, video, visual=visual)
-        chosen = best(cands, cfg["clips"], min(cfg["min_score"], 30))
-        if not chosen and cands:
-            chosen = best(cands, cfg["clips"], 1)
+        chosen = best(cands, cfg["clips"], min_score, words=words)
+        if quality_mode == "quantity_first" and len(chosen) < cfg["clips"]:
+            # Fill remaining slots cleanly only when user explicitly asks for quantity_first
+            chosen = best(cands, cfg["clips"], 1, words=words, diversity_threshold=0.90)
         write_json(folder / f"candidates_{int(lo)}_{int(hi)}.json", cands)
         if not chosen:
-            raise Problem("no clip-worthy windows met length limits in this media")
+            top_s = max((c["score"] for c in cands), default=0)
+            raise Problem(
+                f"no highlight candidates met min_score >= {min_score} "
+                f"(found {len(cands)} candidate(s), top editorial score {top_s}). "
+                "Lower --min-score or pass --quality-mode quantity_first."
+            )
+        if len(chosen) < cfg["clips"]:
+            say(
+                f"quality-first: selected {len(chosen)}/{cfg['clips']} clip(s) meeting min_score >= {min_score} "
+                "(omitting weak filler)",
+                "warn",
+            )
         write_json(final, chosen)
         say(f"picked {len(chosen)} of {len(cands)} candidate moments (multimodal)", "good")
         return chosen
@@ -633,13 +698,18 @@ def pick(
     with ThreadPoolExecutor(max_workers=max(1, int(cfg["brain_parallel"]))) as pool:
         for got in pool.map(work_on, parts):
             cands += got
-    chosen = best(cands, cfg["clips"], cfg["min_score"])
+    chosen = best(cands, cfg["clips"], min_score, words=words)
+    if quality_mode == "quantity_first" and len(chosen) < cfg["clips"]:
+        chosen = best(cands, cfg["clips"], 1, words=words, diversity_threshold=0.90)
     write_json(folder / f"candidates_{int(lo)}_{int(hi)}.json", cands)
     if not chosen:
+        top_s = max((c["score"] for c in cands), default=0)
         raise Problem(
-            "no moments scored high enough to clip (try --brain heuristic, another stream, "
-            "or lower min_score in settings.json)"
+            f"no moments met min_score >= {min_score} (top editorial score {top_s}; "
+            "try --brain heuristic, --quality-mode quantity_first, or lower --min-score)"
         )
+    if len(chosen) < cfg["clips"]:
+        say(f"quality-first: returning {len(chosen)}/{cfg['clips']} highlight(s) above threshold", "warn")
     write_json(final, chosen)
     say(f"picked {len(chosen)} of {len(cands)} candidate moments", "good")
     return chosen

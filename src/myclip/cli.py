@@ -128,6 +128,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--caption-model", help="Whisper model for clip captions (base/small/medium/large-v3-turbo)")
     c.add_argument("--min", dest="min_len", type=int, help="minimum clip length (seconds)")
     c.add_argument("--max", dest="max_len", type=int, help="maximum clip length (seconds)")
+    c.add_argument("--min-score", dest="min_score", type=int, help="minimum editorial highlight score (1-99)")
+    c.add_argument("--quality-mode", choices=["quality_first", "quantity_first"], help="quality_first omits weak clips; quantity_first fills requested count")
     c.add_argument("--parallel", type=int, default=2, help="streams processed concurrently")
     c.add_argument("--fast", action="store_true", help="use hardware H.264 encoder when available")
     c.add_argument("--punch-zoom", action="store_true", default=None, help="add subtle zoom burst on spikes")
@@ -723,6 +725,8 @@ def main(argv: list[str] | None = None) -> int:
                 "caption_model": getattr(opts, "caption_model", None),
                 "min_len": getattr(opts, "min_len", None),
                 "max_len": getattr(opts, "max_len", None),
+                "min_score": getattr(opts, "min_score", None),
+                "quality_mode": getattr(opts, "quality_mode", None),
                 "language": getattr(opts, "language", None),
                 "audio_track": getattr(opts, "audio_track", None),
                 "diarize": getattr(opts, "diarize", None),

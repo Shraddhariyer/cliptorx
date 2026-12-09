@@ -47,6 +47,8 @@ class ClippingConfig(BaseModel):
     clips: int = Field(default=3, ge=1, le=50)
     min_len: int = Field(default=15, ge=3, le=600)
     max_len: int = Field(default=59, ge=5, le=1800)
+    min_score: int = Field(default=40, ge=1, le=99)
+    quality_mode: Literal["quality_first", "quantity_first"] = "quality_first"
 
     @model_validator(mode="after")
     def _check_len_order(self) -> ClippingConfig:
@@ -195,6 +197,8 @@ class JobSpec(BaseModel):
             "clips": self.clipping.clips,
             "min_len": self.clipping.min_len,
             "max_len": self.clipping.max_len,
+            "min_score": self.clipping.min_score,
+            "quality_mode": self.clipping.quality_mode,
             "aspect": self.editing.aspect,
             "layout": self.editing.layout,
             "editing_style": self.editing.editing_style,

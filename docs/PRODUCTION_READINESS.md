@@ -59,7 +59,7 @@
 
 *Honest limitation:* No native Hindi/Tamil SAPI TTS voices or GPU (`CUDA 0`) hardware exist in this local Windows image; local multi-hour real streamer VODs were also absent locally, so long-duration tests used a synthesized `2100s` FFmpeg stream and two-speaker English SAPI audio.
 - [x] **Step 3:** Professional Editing Styles (`editing.py`: `viral_gaming`, `clean_gaming`, `cinematic`, `podcast`, `educational`, `storytelling`, `funny_moments`, `minimal`, `high_energy`, `custom`), lower-thirds, freeze hold, restrained zoom spacing, and per-clip Editing Decision List (`edl.json`; verified `2 passed` real renders + EDL inspection)
-- [ ] **Step 4:** Highlight quality upgrades (`quality_mode=quality_first|quantity_first`, strict `min_editorial_score` enforcement, shortfall reporting, setup/payoff extensions, semantic topic dedup, separate `editorial_score` vs `qa_score`)
+- [x] **Step 4:** Highlight quality upgrades (`quality_mode=quality_first|quantity_first`, strict `min_score` enforcement & shortfall reporting, setup/payoff boundary extension, lexical diversity dedup, separate `editorial_score` vs `technical_qa_score`; verified `9 passed` highlight/profile suite)
 - [ ] **Step 5:** Transcription & caption polish (expanded Hinglish/Tanglish dictionaries, low-confidence review JSON, face/HUD/watermark collision checks, caption visual inspection sheets `checks/*_captions.jpg`)
 - [ ] **Step 6:** Creator Onboarding & reusable multi-profile system (`profile.py`, `myclip onboard`, `myclip profile`, NL profile overrides, excluded from release archives)
 - [ ] **Step 7:** Animated watermarks, dynamic face/HUD-aware repositioning, gaming HUD preservation & layouts (`stack_bottom`, `pip`, minimap/kill-feed/scoreboard heuristics, game presets)

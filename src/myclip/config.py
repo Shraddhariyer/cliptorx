@@ -58,6 +58,7 @@ DEFAULTS: dict[str, Any] = {
     "picks_per_part": 3,
     "brain_parallel": 3,
     "min_score": 40,
+    "quality_mode": "quality_first", # quality_first | quantity_first (quality_first never pads weak filler clips)
     "ollama_model": "qwen2.5:7b",    # default local model for --brain ollama
     "openai_model": "gpt-4o-mini",   # default model for --brain openai (or OPENAI_BASE_URL)
 

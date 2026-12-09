@@ -232,6 +232,7 @@ def process(source: str, opts, cfg: dict) -> dict:
                             cfg=cfg,
                             check_signals=True,
                         )
+                    rec["technical_qa_score"] = qrep["score"]
                     rec["qa"] = {"passed": qrep["passed"], "score": qrep["score"]}
                     db.upsert_clip(
                         job_id,
@@ -264,12 +265,20 @@ def process(source: str, opts, cfg: dict) -> dict:
         db.update_status(job_id, "completed", stage="done", project_dir=outdir)
         say(summary, "good")
         tag("")
+        shortfall = None
+        if len(made) < int(cfg.get("clips", 3)):
+            shortfall = (
+                f"Generated {len(made)} of {cfg['clips']} requested clip(s) "
+                f"(quality_mode={cfg.get('quality_mode', 'quality_first')}, min_score={cfg.get('min_score', 40)})."
+            )
         return {
             "job_id": job_id,
             "name": meta["name"],
             "title": meta["title"],
             "outdir": outdir,
+            "requested_clips": int(cfg.get("clips", 3)),
             "clips": made,
+            "shortfall_notice": shortfall,
             "qa": qa_report,
             "timings": {k: round(v, 2) for k, v in watch.parts.items()},
             "summary": summary,

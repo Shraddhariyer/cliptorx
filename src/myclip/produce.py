@@ -667,6 +667,8 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         "caption": pick.get("caption"),
         "hashtags": pick.get("hashtags", []),
         "score": pick.get("score"),
+        "editorial_score": pick.get("score"),
+        "technical_qa_score": None,
         "why": pick.get("why"),
         "score_breakdown": pick.get("score_breakdown"),
         "look": look,
