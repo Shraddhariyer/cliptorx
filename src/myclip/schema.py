@@ -80,10 +80,15 @@ class EditingConfig(BaseModel):
     cap_color: str = "FFFFFF"
     cap_active: str = "FFD400"
     title_style: Literal["pill", "dark", "accent", "none"] = "pill"
+    editing_style: Literal[
+        "custom", "viral_gaming", "clean_gaming", "cinematic", "podcast",
+        "educational", "storytelling", "funny_moments", "minimal", "high_energy",
+    ] = "custom"
     punch_zoom: bool = False
     jump_cuts: bool = False
     speed_ramps: bool = False
     fade_io: bool = False
+    lower_third: bool = False
     color_preset: Literal["none", "vibrant", "cinematic", "clean"] = "none"
     loudness: float | None = -14.0
     bgm: str | None = None
@@ -192,8 +197,10 @@ class JobSpec(BaseModel):
             "max_len": self.clipping.max_len,
             "aspect": self.editing.aspect,
             "layout": self.editing.layout,
+            "editing_style": self.editing.editing_style,
             "punch_zoom": self.editing.punch_zoom,
             "jump_cuts": self.editing.jump_cuts,
+            "lower_third": self.editing.lower_third,
             "speed_factor": 1.12 if self.editing.speed_ramps else 1.0,
             "fade_io": self.editing.fade_io,
             "color_preset": self.editing.color_preset,
@@ -356,7 +363,9 @@ def job_spec_from_prompt(
     cap_preset = "hormozi"
     if "without caption" in low or "no caption" in low or "no subtitle" in low:
         cap_preset = "none"
-    elif "minimal" in low or "cinematic" in low:
+    elif "cinematic" in low:
+        cap_preset = "cinematic"
+    elif "minimal" in low:
         cap_preset = "minimal"
     elif "pill" in low:
         cap_preset = "pill"
@@ -364,6 +373,22 @@ def job_spec_from_prompt(
         cap_preset = "mrbeast"
     elif "karaoke" in low:
         cap_preset = "karaoke"
+
+    editing_style = "custom"
+    for phrase, st_key in (
+        ("viral gaming", "viral_gaming"),
+        ("clean gaming", "clean_gaming"),
+        ("high energy", "high_energy"),
+        ("funny moments", "funny_moments"),
+        ("storytelling", "storytelling"),
+        ("educational", "educational"),
+        ("cinematic", "cinematic"),
+        ("podcast", "podcast"),
+        ("minimal", "minimal"),
+    ):
+        if phrase in low:
+            editing_style = st_key
+            break
 
     # Framing
     layout = "auto"
@@ -409,6 +434,7 @@ def job_spec_from_prompt(
             aspect=aspect,
             layout=layout,
             cap_preset=cap_preset,
+            editing_style=editing_style,
             jump_cuts=jump_cuts,
             punch_zoom=punch_zoom,
         ),

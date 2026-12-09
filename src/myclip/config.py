@@ -69,8 +69,13 @@ DEFAULTS: dict[str, Any] = {
     "cam_share": 0.40,               # stack layout: top fraction allocated to facecam
     "big_face": 0.13,                # face width fraction classifying talking-head vs small cam
     "speaker_switch": True,          # switch between active speakers in multi-face crop mode
+    "editing_style": "custom",       # viral_gaming|clean_gaming|cinematic|podcast|educational|storytelling|funny_moments|minimal|high_energy|custom
     "punch_zoom": False,             # subtle reaction zoom bursts on audio spikes
+    "max_zooms": 3,                  # max reaction zooms allowed per clip
+    "zoom_intensity": 0.08,          # scale boost fraction (0.04 - 0.12)
     "jump_cuts": False,              # trim long silent pauses inside clips
+    "lower_third": False,            # brief opening lower-third card
+    "lower_third_text": None,        # optional lower-third subtitle text
     "silence_min_sec": 0.85,         # minimum silence duration to cut when jump_cuts=True
     "silence_pad_sec": 0.12,         # breathing room preserved around speech on jump cuts
     "color_preset": "none",          # none | vibrant | cinematic | clean
@@ -186,6 +191,7 @@ def load(cli: dict[str, Any] | None = None, data_dir: Path | None = None) -> dic
             explicit.add(key)
     if data_dir is not None:
         cfg["_data_dir"] = str(data_dir)
+    cfg["_explicit"] = sorted(explicit)
     return _apply_derived(cfg, explicit)
 
 

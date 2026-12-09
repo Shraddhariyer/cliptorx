@@ -43,9 +43,22 @@
 
 ## 3. v0.3.0 Execution Plan & Live Tracker
 
-- [ ] **Step 1:** Audit classification matrix & `docs/PRODUCTION_READINESS.md`
-- [ ] **Step 2:** Real-world & challenging media suite + long-duration benchmark metrics recorded (VFR, portrait, low-res, no-audio, multi-track, noisy, 2-speaker TTS, long-form scaling) + fix discovered bugs (portrait->landscape `crop_graph`, VFR handling)
-- [ ] **Step 3:** Professional Editing Styles (`viral_gaming`, `clean_gaming`, `cinematic`, `podcast`, `educational`, `storytelling`, `funny_moments`, `minimal`, `high_energy`, `custom`), lower-thirds, freeze/replay effects, restrained timing, and per-clip Editing Decision List (`edl.json`)
+- [x] **Step 1:** Audit classification matrix & `docs/PRODUCTION_READINESS.md`
+- [x] **Step 2:** Real-world & challenging media suite + long-duration benchmark metrics recorded (`scripts/run_benchmarks.py`, `tests/test_v030_media_edge_cases.py`: portrait->landscape crop/blur aspect fix, VFR `avg/r_frame_rate` clamp + `-fps_mode cfr`, spaced & non-ASCII directory fix in `subs.py`, `peak_dbfs is None` silent QA fix in `pipeline.py`, jump-cut/captions word attr preservation in `produce.py`/`subs.py`, pitch+spectral `diarize_words` upgrade)
+
+### Recorded Benchmark Telemetry (`scripts/run_benchmarks.py`, CPU 8 cores, Python 3.14.4, Whisper `tiny` int8)
+
+| Scenario | Source Dur | Total Time | Key Timings | Clips / QA Pass | Peak RAM | Notes |
+|---|---|---|---|---|---|---|
+| `two_speaker_english_tts_podcast` (`David`+`Zira`) | `18.0s` | `11.43s` | `tx 3.38s`, `render 7.18s` | `1 / 1` | `283.1 MB` | Real SAPI male+female speech; jump cuts preserved `spk` |
+| `noisy_low_volume_speech` (pink noise + low voice) | `18.0s` | `7.18s` | `tx 1.55s`, `render 4.73s` | `1 / 1` | `295.9 MB` | Transcribed target words under `speech_enhance=True` |
+| `multitrack_obs_track1_speech` (track 0 tone / track 1 voice) | `18.0s` | `6.60s` | `tx 1.41s`, `render 4.48s` | `1 / 1` | `296.3 MB` | Track 1 voice extracted cleanly |
+| `no_audio_gameplay_visual_only` | `18.0s` | `6.67s` | silent fallback | `1 / 1` | - | Fixed `peak_dbfs=None` QA auto-retry crash |
+| `long_35min_benchmark_stream` (`2100.0s`) | `2100.0s` | - | `vision 0.65s`, `decode_180s 0.20s` | - | `600.1 MB` (`10.6 MB` disk) | Synthetic 35-min stream scaling test |
+| `test_v030_media_edge_cases` (`portrait->16:9`, `VFR`, spaced non-ASCII dir) | `4.0s` | `4.38s` | FFmpeg real burn-in | `2 / 2` | - | Fixed portrait crop vertical stretch & `.srt` mkdir |
+
+*Honest limitation:* No native Hindi/Tamil SAPI TTS voices or GPU (`CUDA 0`) hardware exist in this local Windows image; local multi-hour real streamer VODs were also absent locally, so long-duration tests used a synthesized `2100s` FFmpeg stream and two-speaker English SAPI audio.
+- [x] **Step 3:** Professional Editing Styles (`editing.py`: `viral_gaming`, `clean_gaming`, `cinematic`, `podcast`, `educational`, `storytelling`, `funny_moments`, `minimal`, `high_energy`, `custom`), lower-thirds, freeze hold, restrained zoom spacing, and per-clip Editing Decision List (`edl.json`; verified `2 passed` real renders + EDL inspection)
 - [ ] **Step 4:** Highlight quality upgrades (`quality_mode=quality_first|quantity_first`, strict `min_editorial_score` enforcement, shortfall reporting, setup/payoff extensions, semantic topic dedup, separate `editorial_score` vs `qa_score`)
 - [ ] **Step 5:** Transcription & caption polish (expanded Hinglish/Tanglish dictionaries, low-confidence review JSON, face/HUD/watermark collision checks, caption visual inspection sheets `checks/*_captions.jpg`)
 - [ ] **Step 6:** Creator Onboarding & reusable multi-profile system (`profile.py`, `myclip onboard`, `myclip profile`, NL profile overrides, excluded from release archives)

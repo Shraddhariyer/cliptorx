@@ -58,6 +58,76 @@ def progress_bar_filter(
     return src_stage, ov_stage
 
 
+def render_lower_third(
+    title: str,
+    subtitle: str | None,
+    cfg: dict,
+    path: Path,
+) -> tuple[Path, int, int] | None:
+    """Render a clean accent lower-third PNG overlay for educational/podcast/gaming intros."""
+    label = str(title or "").strip()
+    if not label:
+        return None
+    from PIL import Image, ImageDraw, ImageFont
+
+    from .common import font_file
+
+    W = int(cfg.get("width", 1080))
+    f_main = max(24, int(W * 0.032))
+    f_sub = max(18, int(W * 0.022))
+    fp_b = font_file("bold") or font_file("sans")
+    fp_r = font_file("sans") or fp_b
+    font_m = ImageFont.truetype(fp_b, f_main) if fp_b else ImageFont.load_default(f_main)
+    font_s = ImageFont.truetype(fp_r, f_sub) if fp_r else ImageFont.load_default(f_sub)
+
+    sub_txt = str(subtitle or "").strip()
+    tw = max(int(font_m.getlength(label[:36])), int(font_s.getlength(sub_txt[:42])) if sub_txt else 0)
+    bw = min(int(W * 0.78), tw + 44)
+    bh = int(f_main * (2.35 if sub_txt else 1.65))
+    img = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle((0, 0, bw - 1, bh - 1), radius=12, fill=(14, 18, 28, 220))
+    draw.rounded_rectangle((0, 0, 8, bh - 1), radius=4, fill=(255, 212, 0, 255))
+    draw.text((22, 10 if sub_txt else bh // 2), label[:36], font=font_m, fill=(255, 255, 255, 255), anchor="lt" if sub_txt else "lm")
+    if sub_txt:
+        draw.text((22, int(f_main * 1.25)), sub_txt[:42], font=font_s, fill=(185, 198, 224, 240), anchor="lt")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path)
+    return path, img.width, img.height
+
+
+def freeze_moment_clip(src: Path, dest: Path, at_sec: float = 1.0, hold_sec: float = 1.2) -> Path:
+    """Create a real FFmpeg freeze-frame hold effect cleanly around `at_sec`."""
+    info = probe(src)
+    dur = float(info.get("duration") or 3.0)
+    t_split = max(0.3, min(dur - 0.3, float(at_sec)))
+    h = max(0.4, min(3.0, float(hold_sec)))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    vf = (
+        f"[0:v]split=3[v0][vf][v1];"
+        f"[v0]trim=0:{t_split:.2f},setpts=PTS-STARTPTS[a];"
+        f"[vf]trim={t_split:.2f}:{t_split + 0.05:.2f},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={h:.2f},trim=0:{h:.2f}[hold];"
+        f"[v1]trim={t_split:.2f}:{dur:.2f},setpts=PTS-STARTPTS[b];"
+        f"[a][hold][b]concat=n=3:v=1:a=0,format=yuv420p[vout]"
+    )
+    af = (
+        f"[0:a]asplit=2[a0][a1];"
+        f"[a0]atrim=0:{t_split:.2f},asetpts=PTS-STARTPTS[aa];"
+        f"anullsrc=channel_layout=stereo:sample_rate=48000:d={h:.2f}[asil];"
+        f"[a1]atrim={t_split:.2f}:{dur:.2f},asetpts=PTS-STARTPTS[ab];"
+        f"[aa][asil][ab]concat=n=3:v=0:a=1[aout]"
+    )
+    has_aud = bool(info.get("has_audio", True))
+    cmd = ["ffmpeg", "-y", "-v", "error", "-nostdin", "-i", str(src), "-filter_complex", vf + (";" + af if has_aud else "")]
+    cmd += ["-map", "[vout]"] + (["-map", "[aout]"] if has_aud else [])
+    cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-pix_fmt", "yuv420p"]
+    if has_aud:
+        cmd += ["-c:a", "aac", "-b:a", "192k"]
+    cmd += [str(dest)]
+    run(cmd, timeout=300)
+    return dest
+
+
 def mask_profanity(words: list[dict], extra_words: list[str] | None = None) -> tuple[list[dict], list[tuple[float, float]]]:
     """Return (masked_words, mute_spans) for profanity muting without altering timing."""
     banned = set(DEFAULT_PROFANITY)

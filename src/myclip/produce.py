@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import branding, effects, exports, frame, media, subs, titlecard, transcribe
+from . import branding, editing, effects, exports, frame, media, subs, titlecard, transcribe
 from .common import Problem, decode, probe, read_json, run, say, slug, write_json
 
 PAD = 5.0
@@ -220,7 +220,8 @@ def _render_from_source(
     render_overlays: bool = True,
 ) -> tuple[str, Path | None, list[Path]]:
     """Build filtergraph, effects, subtitles, branding, and encode `dest`. Returns (look, ass_path, exports)."""
-    cfg = _resolve_brand_cfg(cfg)
+    cfg = editing.apply_editing_style(_resolve_brand_cfg(cfg))
+    dest.parent.mkdir(parents=True, exist_ok=True)
     info = probe(part)
     if not info["width"]:
         raise Problem("source video has no picture")
@@ -252,8 +253,23 @@ def _render_from_source(
     chain = graph
     v_label = "framed"
 
+    style_spec = editing.get_editing_style(cfg.get("editing_style"))
+    applied_zooms: list[float] = []
     if cfg.get("punch_zoom") and spike_times:
-        pz = frame.punch_zoom_filter(v_label, "zoomed", spike_times, W, H)
+        applied_zooms = editing.select_restrained_zoom_spikes(
+            spike_times,
+            length,
+            max_zooms=int(cfg.get("max_zooms", style_spec.max_zooms) or 3),
+            min_gap=float(style_spec.min_zoom_gap_sec),
+        )
+        pz = frame.punch_zoom_filter(
+            v_label,
+            "zoomed",
+            applied_zooms,
+            W,
+            H,
+            intensity=float(cfg.get("zoom_intensity", style_spec.zoom_intensity) or 0.08),
+        )
         if pz:
             chain += ";" + pz
             v_label = "zoomed"
@@ -340,6 +356,29 @@ def _render_from_source(
             chain += f";{p_src};{p_ov}"
             v_label = "pbar"
 
+        has_lt = False
+        if cfg.get("lower_third"):
+            lt_title = str(cfg.get("lower_third_text") or (title or "")).strip()
+            lt_sub = cfg.get("watermark") or (cfg.get("social_handles") or {}).get("youtube")
+            if lt_title:
+                try:
+                    lt = effects.render_lower_third(lt_title, lt_sub, cfg, clips_dir / f"{stem}.lt.png")
+                    if lt:
+                        lt_png, _, lth = lt
+                        lt_y = max(20, H - lth - int(H * 0.24))
+                        inputs += ["-i", str(lt_png)]
+                        chain += (
+                            f";[{v_label}][{next_in}:v]overlay={int(W * 0.05)}:{lt_y}"
+                            f":enable='between(t,0.4,{min(eff_length, 3.8):.2f})'[lt_v]"
+                        )
+                        v_label = "lt_v"
+                        next_in += 1
+                        has_lt = True
+                except (OSError, ValueError) as exc:
+                    say(f"  lower-third skipped ({exc})", "warn")
+    else:
+        has_lt = False
+
     if cfg.get("fade_io"):
         chain += ";" + effects.fade_video_filter(v_label, "faded", eff_length)
         v_label = "faded"
@@ -383,6 +422,21 @@ def _render_from_source(
     produced = clips_dir / dest.name
     produced.replace(dest)
 
+    if render_overlays:
+        edl_doc = editing.build_edl(
+            clip_id=stem,
+            length=eff_length,
+            look=look,
+            cfg=cfg,
+            applied_zooms=applied_zooms,
+            mute_spans=mute_spans,
+            has_title=bool(title and str(cfg.get("title_style") or "pill").lower() != "none"),
+            has_watermark=bool(cfg.get("social_handles") or cfg.get("watermark") or cfg.get("logo_path")),
+            has_lower_third=has_lt,
+            has_cta=bool(cfg.get("cta_text")),
+        )
+        write_json(clips_dir / f"{stem}.edl.json", edl_doc)
+
     if render_overlays and (cfg.get("intro_path") or cfg.get("outro_path")):
         has_intro = bool(cfg.get("intro_path") and Path(str(cfg["intro_path"])).expanduser().is_file())
         has_outro = bool(cfg.get("outro_path") and Path(str(cfg["outro_path"])).expanduser().is_file())
@@ -404,6 +458,7 @@ def _render_from_source(
 
 def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
     """Download/slice clip, sync, transcribe captions, render vertical clip, and save Studio state."""
+    cfg = editing.apply_editing_style(_resolve_brand_cfg(cfg))
     start, end = float(pick["start"]), float(pick["end"])
     length = end - start
     stem = f"{index:02d}_{slug(pick.get('title') or pick.get('type'), 48)}"
@@ -630,6 +685,23 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
     pkg_dir.mkdir(exist_ok=True)
     write_json(pkg_dir / f"{stem}.json", pkg)
     clip_record["package"] = f"packages/{stem}.json"
+
+    edl_src = clips_dir / f"{stem}.edl.json"
+    if edl_src.is_file():
+        edl_data = read_json(edl_src, {}) or {}
+        if jc_used := (active_part != src_part):
+            edl_data.setdefault("decisions", []).append({
+                "category": "pacing",
+                "action": "silence_jump_cuts",
+                "start_sec": 0.0,
+                "end_sec": round(active_length, 2),
+                "params": {"trimmed_sec": round(length - active_length, 2), "applied": jc_used},
+                "why": f"Removed {round(length - active_length, 2)}s of dead silence before render.",
+            })
+            edl_data["decision_count"] = len(edl_data["decisions"])
+        write_json(studio_dir / "edl.json", edl_data)
+        write_json(pkg_dir / f"{stem}.edl.json", edl_data)
+        clip_record["edl"] = f"packages/{stem}.edl.json"
 
     say(f"  saved {dest.name} ({look}, {len(words)} words)", "good")
     return clip_record

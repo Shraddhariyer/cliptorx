@@ -337,14 +337,22 @@ def crop_graph(
     )
 
 
-def punch_zoom_filter(in_label: str, out_label: str, spike_times: list[float], W: int, H: int) -> str | None:
-    """Create a subtle reaction punch-in zoom expression at `spike_times` (up to 6 bursts)."""
+def punch_zoom_filter(
+    in_label: str,
+    out_label: str,
+    spike_times: list[float],
+    W: int,
+    H: int,
+    intensity: float = 0.08,
+) -> str | None:
+    """Create restrained reaction punch-in zoom bursts at `spike_times` (up to 6 bursts)."""
     if not spike_times:
         return None
+    boost = min(0.14, max(0.03, float(intensity or 0.08)))
     terms = []
     for ts in spike_times[:6]:
-        # 0.85s smooth half-sine pulse of +9% scale at spike peak
-        terms.append(f"if(between(t,{ts:.2f},{ts + 0.85:.2f}),0.09*sin(PI*(t-{ts:.2f})/0.85),0)")
+        # 0.85s smooth half-sine pulse at spike peak
+        terms.append(f"if(between(t,{ts:.2f},{ts + 0.85:.2f}),{boost:.3f}*sin(PI*(t-{ts:.2f})/0.85),0)")
     zoom_expr = "1+" + "+".join(terms)
     return (
         f"[{in_label}]scale=w='trunc(iw*({zoom_expr})/2)*2':h='-2':eval=frame,"

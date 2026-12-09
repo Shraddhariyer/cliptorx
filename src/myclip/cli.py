@@ -113,6 +113,11 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--aspect", choices=list(config.ASPECT_DIMENSIONS), help="output aspect ratio")
     c.add_argument("--cam", help="facecam box as fractions x,y,w,h (e.g. 0.72,0.0,0.28,0.3)")
     c.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS), help="caption preset")
+    c.add_argument("--style", "--editing-style", dest="editing_style", choices=[
+        "custom", "viral_gaming", "clean_gaming", "cinematic", "podcast",
+        "educational", "storytelling", "funny_moments", "minimal", "high_energy",
+    ], help="coherent editing style profile")
+    c.add_argument("--lower-third", action="store_true", default=None, help="show brief opening lower-third overlay")
     c.add_argument("--title-style", choices=list(config.TITLE_STYLES), help="title bar style")
     c.add_argument("--language", help='speech language ("auto", "hinglish", "en", "hi", "mr", "ta", "te", "bn", ...)')
     c.add_argument("--audio-track", type=int, default=None, help="audio stream index for multi-track OBS recordings")
@@ -711,6 +716,8 @@ def main(argv: list[str] | None = None) -> int:
                 "layout": getattr(opts, "layout", None),
                 "aspect": getattr(opts, "aspect", None),
                 "cap_preset": getattr(opts, "cap_preset", None),
+                "editing_style": getattr(opts, "editing_style", None),
+                "lower_third": getattr(opts, "lower_third", None),
                 "title_style": getattr(opts, "title_style", None),
                 "scan_model": getattr(opts, "scan_model", None),
                 "caption_model": getattr(opts, "caption_model", None),
