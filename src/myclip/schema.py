@@ -107,6 +107,7 @@ class WatermarkConfig(BaseModel):
     mode: Literal["persistent", "animated", "timed"] = "persistent"
     fade_sec: float = Field(default=0.45, ge=0.0, le=3.0)
     duration: float | None = Field(default=None, ge=1.0, le=300.0)
+    scale: float = Field(default=1.0, ge=0.5, le=1.6)
     show_platform_icons: bool = True
     text: str | None = None
     image_path: str | None = None
@@ -265,6 +266,7 @@ class JobSpec(BaseModel):
                 overrides["watermark_mode"] = self.branding.watermark.mode
                 overrides["watermark_fade_sec"] = self.branding.watermark.fade_sec
                 overrides["watermark_duration"] = self.branding.watermark.duration
+                overrides["watermark_scale"] = self.branding.watermark.scale
 
         return config.load(overrides, data_dir=data_dir)
 
@@ -332,11 +334,11 @@ def job_spec_from_prompt(
             explicit.add("mode")
             break
 
-    # Clip count detection: e.g. "10 vertical shorts", "ten clips", "5 clips"
+    # Clip count detection: e.g. "10 vertical shorts", "five entertaining GTA shorts", "5 clips"
     clips = 3
     m_num = re.search(
         r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen)\s+"
-        r"(?:vertical\s+)?(?:short|shorts|clip|clips|reel|reels|tiktok|tiktoks)\b",
+        r"(?:\w+\s+){0,3}(?:short|shorts|clip|clips|reel|reels|tiktok|tiktoks)\b",
         low,
     )
     if m_num:
@@ -447,8 +449,30 @@ def job_spec_from_prompt(
     elif "timed watermark" in low:
         wm_mode = "timed"
 
-    jump_cuts = any(k in low for k in ("silence", "dead air", "jump cut", "jump-cut", "pause"))
+    jump_cuts = any(
+        k in low for k in ("silence", "dead air", "boring", "jump cut", "jump-cut", "pause")
+    )
     punch_zoom = any(k in low for k in ("punch zoom", "zoom", "energetic", "hype"))
+    include_clean = True if ("clean version" in low or "without caption" not in low) else False
+    if "no clean" in low or "skip clean" in low:
+        include_clean = False
+    quality_mode: Literal["quality_first", "quantity_first"] = "quality_first"
+    min_score = 40
+    if any(
+        k in low
+        for k in (
+            "only genuinely interesting",
+            "do not generate unnecessary",
+            "don't generate unnecessary",
+            "quality over quantity",
+            "strict quality",
+            "no filler",
+        )
+    ):
+        quality_mode = "quality_first"
+        min_score = 52
+    elif "exact count" in low or "quantity first" in low:
+        quality_mode = "quantity_first"
 
     # Watermark / social handles
     handles: dict[str, str] = {}
@@ -488,7 +512,13 @@ def job_spec_from_prompt(
     )
     resolved_handles = dict(merged_cfg.get("social_handles") or {})
     resolved_wm_pos = str(merged_cfg.get("watermark_pos") or "top-right").replace("-", "_")
-    branding_enabled = bool(resolved_handles) or bool(merged_cfg.get("watermark")) or "watermark" in low or "branding" in low
+    branding_enabled = (
+        bool(resolved_handles)
+        or bool(merged_cfg.get("watermark"))
+        or "watermark" in low
+        or "branding" in low
+        or "handle" in low
+    )
 
     return JobSpec(
         profile=merged_cfg.get("profile") or profile,
@@ -502,6 +532,8 @@ def job_spec_from_prompt(
             clips=clips,
             min_len=int(merged_cfg.get("min_len", min_len)),
             max_len=int(merged_cfg.get("max_len", max_len)),
+            min_score=min_score,
+            quality_mode=quality_mode,
         ),
         transcription=TranscriptionConfig(
             language=str(merged_cfg.get("language", language)),
@@ -511,6 +543,7 @@ def job_spec_from_prompt(
             aspect=aspect,
             layout=layout,
             game_preset=game_preset,
+            preserve_hud=("preserve gameplay" in low or "preserve hud" in low or bool(game_preset)),
             cap_preset=str(merged_cfg.get("cap_preset", cap_preset)),
             editing_style=str(merged_cfg.get("editing_style", editing_style)),
             jump_cuts=jump_cuts,
@@ -530,9 +563,11 @@ def job_spec_from_prompt(
                 position=resolved_wm_pos if resolved_wm_pos in ("top_left", "top_right", "bottom_left", "bottom_right") else "top_right",
                 opacity=float(merged_cfg.get("watermark_opacity", 0.75)),
                 mode=wm_mode,
+                scale=float(merged_cfg.get("watermark_scale", 1.0)),
             ),
         ),
         export=ExportConfig(
             platforms=list(merged_cfg.get("export_platforms") or [platform]),
+            include_clean=include_clean,
         ),
     )

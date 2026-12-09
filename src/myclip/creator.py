@@ -271,18 +271,22 @@ def apply_creator_profile_nl(
     dd = data_dir or (Path(cfg["_data_dir"]) if cfg.get("_data_dir") else None)
     prof = profile
     if prof is None:
-        m_prof = re.search(r"(?:use\s+)?profile\s+([a-z0-9_-]{2,40})", low)
-        prof = load_profile(m_prof.group(1) if m_prof else None, data_dir=dd)
+        m_prof = re.search(r"(?:use\s+)?profile\s+(?:named|called\s+)?([a-z0-9_-]{2,40})", low)
+        cand_slug = m_prof.group(1) if m_prof else None
+        if cand_slug in {"but", "and", "with", "for", "in", "on", "to", "that", "without", "more", "less", "as", "from", "while"}:
+            cand_slug = None
+        prof = load_profile(cand_slug, data_dir=dd)
 
     out = dict(cfg)
     notes: list[str] = []
 
     wants_usual = bool(
         re.search(
-            r"\b(?:my|usual)\b[^.\n]{0,40}\b(?:branding|handles?|style|gaming|podcast|profile|default|preset|settings)\b"
+            r"\b(?:my|usual)\b[^.\n]{0,48}\b(?:branding|handles?|style|gaming|podcast|profile|default|preset|settings|youtube|instagram|tiktok|twitch|kick)\b"
             r"|\b(?:use|with|keep)\s+my\b"
             r"|\b(?:as|than)\s+usual\b"
-            r"|\b(?:remove|without|drop|exclude)\s+(?:youtube|instagram|tiktok|twitch|kick)\b",
+            r"|\b(?:remove|without|drop|exclude)\s+(?:youtube|instagram|tiktok|twitch|kick)\b"
+            r"|\bmake\b[^.\n]{0,36}\bwatermark\s+(?:smaller|bigger|larger)\b",
             low,
         )
     )
@@ -339,5 +343,12 @@ def apply_creator_profile_nl(
     elif any(k in low for k in ("more energetic", "more hype", "more fast-paced")) and "editing_style" not in explicit:
         out["editing_style"] = "high_energy"
         notes.append("Shifted editing_style to 'high_energy'")
+
+    if re.search(r"(?:watermark|logo)[^.\n]{0,20}\b(?:smaller|shrink|tiny|subtle)\b|\b(?:smaller|shrink)\s+(?:youtube|instagram|tiktok|twitch|kick\s+)?watermark\b", low):
+        out["watermark_scale"] = 0.72
+        notes.append("Reduced watermark_scale to 0.72")
+    elif re.search(r"(?:watermark|logo)[^.\n]{0,20}\b(?:bigger|larger)\b|\b(?:bigger|larger)\s+(?:youtube|instagram|tiktok|twitch|kick\s+)?watermark\b", low):
+        out["watermark_scale"] = 1.25
+        notes.append("Increased watermark_scale to 1.25")
 
     return out, notes

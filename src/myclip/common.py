@@ -139,19 +139,33 @@ def need(binary: str, fix: str) -> str:
     return found
 
 
+def _win_long(path: Path) -> str:
+    """Return an extended-length Windows path string when nearing MAX_PATH."""
+    if os.name == "nt":
+        s = str(path.resolve())
+        if len(s) >= 240 and not s.startswith("\\\\?\\"):
+            if s.startswith("\\\\"):
+                return "\\\\?\\UNC\\" + s[2:]
+            return "\\\\?\\" + s
+        return s
+    return str(path)
+
+
 def read_json(path: str | Path, default=None):
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        with open(_win_long(Path(path)), encoding="utf-8") as fh:
+            return json.loads(fh.read())
     except (OSError, ValueError):
         return default
 
 
 def write_json(path: str | Path, data) -> Path:
     p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
+    os.makedirs(_win_long(p.parent), exist_ok=True)
     tmp = p.with_suffix(p.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, p)
+    with open(_win_long(tmp), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(data, indent=2, ensure_ascii=False))
+    os.replace(_win_long(tmp), _win_long(p))
     return p
 
 
