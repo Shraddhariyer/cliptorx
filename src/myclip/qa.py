@@ -138,10 +138,11 @@ def verify_clip(
                 "-af", "ebur128=framelog=verbose,silencedetect=noise=-48dB:d=2.5",
                 "-vn", "-f", "null", "-",
             ])
+            expect_silent = meta.get("type") == "visual"
             m_lufs = re.findall(r"\bI:\s*(-?\d+(?:\.\d+)?)\s*LUFS", alog)
             if m_lufs:
                 lufs = float(m_lufs[-1])
-                if lufs < -55.0:
+                if lufs < -55.0 and not expect_silent:
                     warnings.append(f"near-silent audio track (integrated loudness {lufs:.1f} LUFS)")
             m_peak = re.findall(r"\bPeak:\s*(-?\d+(?:\.\d+)?)\s*dBFS", alog)
             if m_peak:
@@ -149,7 +150,7 @@ def verify_clip(
                 if peak_db >= -0.05:
                     warnings.append(f"audio peak hits {peak_db:.2f} dBFS (possible clipping)")
             long_silences = len(re.findall(r"silence_end:", alog))
-            if long_silences > 0:
+            if long_silences > 0 and not expect_silent:
                 warnings.append(f"{long_silences} prolonged silent pause(s) >= 2.5s detected")
 
     # Compute overall QA score
@@ -162,7 +163,7 @@ def verify_clip(
     retry: dict[str, Any] = {}
     if peak_db is not None and peak_db >= -0.05:
         retry["loudness"] = -14
-    if long_silences > 0:
+    if long_silences > 0 and meta.get("type") != "visual":
         retry["jump_cuts"] = True
 
     return {

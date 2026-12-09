@@ -278,18 +278,23 @@ def tidy(pick: dict, words: list[dict], cfg: dict) -> dict | None:
             if w["w"].endswith((".", "!", "?")) and w["e"] - first["s"] >= lo_len
         ]
         last = enders[-1] if enders else fits[-1]
+    extended_end = last["e"] + 0.55
     if last["e"] - first["s"] < lo_len:
         more = [
             w for w in words
             if w["e"] > last["e"] and lo_len <= w["e"] - first["s"] <= hi_len - 1
         ]
-        if not more:
+        if more:
+            last = more[0]
+            extended_end = last["e"] + 0.55
+        elif e - first["s"] >= lo_len:
+            extended_end = max(last["e"] + 0.55, min(e, first["s"] + lo_len))
+        else:
             return None
-        last = more[0]
 
     out = dict(pick)
     out["start"] = round(max(0.0, first["s"] - 0.35), 2)
-    out["end"] = round(min(last["e"] + 0.55, out["start"] + hi_len), 2)
+    out["end"] = round(min(extended_end, out["start"] + hi_len), 2)
     try:
         out["score"] = max(1, min(100, int(float(pick.get("score", 50)))))
     except (TypeError, ValueError):
@@ -428,7 +433,12 @@ def heuristic_pick(
     while t + lo_len <= hi:
         w_end = min(hi, t + span)
         win_words = [w for w in words if t <= w["s"] <= w_end]
-        if not silent_mode and len(win_words) < max(6, int((w_end - t) * 0.45)):
+        a_tmp = min(int(t), max(0, len(spike_db) - 1))
+        b_tmp = max(a_tmp + 1, min(int(np.ceil(w_end)), len(spike_db)))
+        has_av_action = (len(spike_db) and float(np.max(spike_db[a_tmp:b_tmp])) >= 5.0) or (
+            motion_arr is not None and len(motion_arr) and float(np.max(motion_arr[min(int(t), len(motion_arr)-1):max(1, min(int(np.ceil(w_end)), len(motion_arr)))])) >= 0.45
+        )
+        if not silent_mode and not has_av_action and len(win_words) < min(max(4, int((w_end - t) * 0.25)), max(4, len(words))):
             t += step
             continue
 

@@ -260,11 +260,15 @@ def probe(path: str | Path) -> dict:
     audio = audios[0] if audios else None
     fps = 30.0
     if video:
-        num, _, den = (video.get("avg_frame_rate") or "30/1").partition("/")
-        try:
-            fps = float(num) / float(den or 1) or 30.0
-        except (ValueError, ZeroDivisionError):
-            fps = 30.0
+        for rate_key in ("avg_frame_rate", "r_frame_rate"):
+            num, _, den = (video.get(rate_key) or "").partition("/")
+            try:
+                val = float(num) / float(den or 1)
+                if 5.0 <= val <= 120.0:
+                    fps = val
+                    break
+            except (ValueError, ZeroDivisionError):
+                continue
     audio_tracks = [
         {
             "track": idx,

@@ -199,8 +199,8 @@ def blur_graph(cfg: dict, info: dict) -> str:
         f"[0:v]split=2[bg0][fg0];"
         f"[bg0]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
         f"boxblur=24:2,eq=brightness=-0.10[bg1];"
-        f"[fg0]scale={W}:-2:flags=lanczos,setsar=1[fg1];"
-        f"[bg1][fg1]overlay=0:(H-h)/2,format=yuv420p[framed]"
+        f"[fg0]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1[fg1];"
+        f"[bg1][fg1]overlay=(W-w)/2:(H-h)/2,format=yuv420p[framed]"
     )
 
 
@@ -279,11 +279,16 @@ def crop_graph(
     n_frames: int,
     scale: float,
 ) -> str:
-    """9:16 (or target aspect) crop window following face, with active-speaker switching."""
+    """Aspect-aware crop window following face, with active-speaker switching."""
     sw, sh = info["width"], info["height"]
     W, H = int(cfg["width"]), int(cfg["height"])
     cw = even(min(sw, sh * W / H))
+    ch = even(min(sh, cw * H / W))
     limit = max(0, sw - cw)
+    cy = 0
+    if ch < sh and tracks_list:
+        bx, by, bw, bh = [v * scale for v in tracks_list[0]["box"]]
+        cy = even(min(max(0.0, by + bh * 0.5 - ch * 0.42), max(0.0, sh - ch)))
 
     if len(tracks_list) == 1 or not cfg.get("speaker_switch", True):
         centre = _track_centres(tracks_list[0], n_frames, scale)
@@ -327,7 +332,7 @@ def crop_graph(
             f"(1-cos(PI*min(1,(t-{t0:.2f})/{span:.2f})))/2,{expr})"
         )
     return (
-        f"[0:v]crop={cw}:{even(sh)}:x='{expr}':y=0,"
+        f"[0:v]crop={cw}:{ch}:x='{expr}':y={cy},"
         f"scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p[framed]"
     )
 

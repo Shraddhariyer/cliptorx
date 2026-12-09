@@ -140,7 +140,7 @@ def _apply_jump_cuts(
             ns = max(a, ws) - a + out_cursor
             ne = min(b, we) - a + out_cursor
             if ne > ns + 0.02:
-                remapped.append({"s": round(ns, 3), "e": round(ne, 3), "w": w["w"]})
+                remapped.append({**w, "s": round(ns, 3), "e": round(ne, 3)})
         out_cursor += b - a
 
     new_length = round(out_cursor, 3)
@@ -372,6 +372,7 @@ def _render_from_source(
             "-filter_complex", chain,
             "-map", f"[{v_label}]", "-map", f"[{a_label}]",
             *_encode_args(enc, cfg),
+            "-fps_mode", "cfr",
             "-r", f"{min(60.0, info['fps']):.3f}",
             "-c:a", "aac", "-b:a", f"{cfg['audio_kbps']}k",
             "-movflags", "+faststart", dest.name,

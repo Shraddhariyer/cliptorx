@@ -220,7 +220,9 @@ def process(source: str, opts, cfg: dict) -> dict:
                         cfg=cfg,
                         check_signals=True,
                     )
-                    if qrep["retry_suggestions"] and (not qrep["passed"] or qrep["metrics"].get("peak_dbfs", -99) >= -0.05):
+                    peak_dbfs = qrep["metrics"].get("peak_dbfs")
+                    is_clipping = peak_dbfs is not None and peak_dbfs >= -0.05
+                    if qrep["retry_suggestions"] and (not qrep["passed"] or is_clipping):
                         say(f"  QA auto-retry on {rec['id']} with {qrep['retry_suggestions']}", "warn")
                         produce.rerender_clip(outdir, rec["id"], {**qrep["retry_suggestions"], "fast": ctx["fast"]}, cfg)
                         qrep = qa.verify_clip(
@@ -269,6 +271,7 @@ def process(source: str, opts, cfg: dict) -> dict:
             "outdir": outdir,
             "clips": made,
             "qa": qa_report,
+            "timings": {k: round(v, 2) for k, v in watch.parts.items()},
             "summary": summary,
         }
     except Exception as exc:

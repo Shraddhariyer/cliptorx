@@ -388,6 +388,7 @@ def write_srt(words: list[dict], length: float, path: Path, cfg: dict) -> Path:
         e = max(s + 0.05, e)
         line = " ".join(_clean_word(w["w"]) for w in grp)
         blocks.append(f"{idx}\n{_t_srt(s)} --> {_t_srt(e)}\n{line}\n")
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(blocks), encoding="utf-8")
     return path
 
@@ -409,6 +410,7 @@ def write_vtt(words: list[dict], length: float, path: Path, cfg: dict) -> Path:
         e = max(s + 0.05, e)
         text = " ".join(_clean_word(w["w"]) for w in grp)
         lines.extend([f"{_t_vtt(s)} --> {_t_vtt(e)}", text, ""])
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")
     return path
 
@@ -419,16 +421,21 @@ def save_captions_json(
     meta: dict | None = None,
 ) -> Path:
     """Persist editable word-level captions JSON for Studio re-rendering."""
+    cleaned_words = []
+    for w in words:
+        if not str(w.get("w", "")).strip():
+            continue
+        item = {
+            "s": round(float(w["s"]), 3),
+            "e": round(float(w["e"]), 3),
+            "w": str(w["w"]),
+        }
+        for extra_k in ("spk", "tr", "low_conf", "p"):
+            if extra_k in w and w[extra_k] is not None:
+                item[extra_k] = w[extra_k]
+        cleaned_words.append(item)
     payload = {
-        "words": [
-            {
-                "s": round(float(w["s"]), 3),
-                "e": round(float(w["e"]), 3),
-                "w": str(w["w"]),
-            }
-            for w in words
-            if str(w.get("w", "")).strip()
-        ],
+        "words": cleaned_words,
         "meta": meta or {},
     }
     return write_json(path, payload)

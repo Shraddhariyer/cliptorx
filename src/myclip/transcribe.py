@@ -595,8 +595,22 @@ def _whisper_language(lang: str | None) -> tuple[str | None, bool]:
     return low, False
 
 
+def _estimate_f0(x: np.ndarray, rate: int = RATE) -> float:
+    """Fast autocorrelation fundamental pitch estimator in [70 Hz, 340 Hz]."""
+    win = x[: min(len(x), rate)]
+    if len(win) < rate // 10:
+        return 140.0
+    win = win - float(np.mean(win))
+    ac = np.correlate(win, win, mode="full")[len(win) - 1:]
+    lo_lag, hi_lag = max(1, rate // 340), min(len(ac) - 1, rate // 70)
+    if hi_lag <= lo_lag:
+        return 140.0
+    lag = lo_lag + int(np.argmax(ac[lo_lag:hi_lag]))
+    return float(rate / max(1, lag))
+
+
 def _turn_signature(seg: np.ndarray, rate: int = RATE) -> np.ndarray | None:
-    """Extract an 8-D acoustic voice signature (ZCR, centroid, rolloff, 5 log-band energies)."""
+    """Extract a scale-invariant acoustic speaker vector (F0 pitch + spectral tilt + ZCR)."""
     if len(seg) < int(rate * 0.25):
         return None
     x = seg.astype(np.float32)
@@ -605,19 +619,26 @@ def _turn_signature(seg: np.ndarray, rate: int = RATE) -> np.ndarray | None:
     if rms < 1e-4:
         return None
     x = x / (rms + 1e-6)
+    f0_norm = (_estimate_f0(x, rate=rate) - 150.0) / 100.0
     zcr = float(np.mean(np.abs(np.diff(np.signbit(x)))))
     spec = np.abs(np.fft.rfft(x * np.hanning(len(x)))) + 1e-8
     freqs = np.fft.rfftfreq(len(x), d=1.0 / rate)
     mag_sum = float(np.sum(spec)) + 1e-8
-    centroid = float(np.sum(freqs * spec) / mag_sum) / 4000.0
+    centroid = float(np.sum(freqs * spec) / mag_sum) / 2500.0
     cum = np.cumsum(spec) / mag_sum
-    rolloff = float(freqs[min(len(freqs) - 1, int(np.searchsorted(cum, 0.85)))]) / 4000.0
-    bands = [(80, 260), (260, 600), (600, 1400), (1400, 3000), (3000, 6500)]
-    band_vals = []
-    for f0, f1 in bands:
-        mask = (freqs >= f0) & (freqs < f1)
-        band_vals.append(float(np.log10(np.mean(spec[mask] ** 2) + 1e-6)) if np.any(mask) else -6.0)
-    vec = np.array([zcr * 10.0, centroid, rolloff, *band_vals], dtype=np.float32)
+    rolloff = float(freqs[min(len(freqs) - 1, int(np.searchsorted(cum, 0.85)))]) / 3500.0
+    bands = [(80, 220), (220, 500), (500, 1200), (1200, 2800), (2800, 6500)]
+    band_vals = np.array(
+        [
+            float(np.log10(np.mean(spec[(freqs >= f0) & (freqs < f1)] ** 2) + 1e-6))
+            if np.any((freqs >= f0) & (freqs < f1))
+            else -6.0
+            for f0, f1 in bands
+        ],
+        dtype=np.float32,
+    )
+    band_rel = band_vals - float(np.mean(band_vals))
+    vec = np.array([f0_norm * 1.4, (zcr - 0.1) * 6.0, centroid - 0.5, rolloff - 0.5, *band_rel], dtype=np.float32)
     norm = float(np.linalg.norm(vec))
     return vec / (norm + 1e-6)
 
@@ -627,7 +648,7 @@ def diarize_words(
     words: list[dict],
     rate: int = RATE,
     max_speakers: int = 4,
-    pause_split: float = 0.55,
+    pause_split: float = 0.35,
 ) -> list[dict]:
     """Assign lightweight acoustic speaker labels ('Speaker 1', 'Speaker 2', ...) to words."""
     if not words or len(samples) < rate:
@@ -636,7 +657,9 @@ def diarize_words(
     turns: list[list[dict]] = []
     cur: list[dict] = []
     for w in words:
-        if cur and float(w["s"]) - float(cur[-1]["e"]) > pause_split:
+        gap = float(w["s"]) - float(cur[-1]["e"]) if cur else 0.0
+        end_sentence = bool(cur and str(cur[-1].get("w", "")).endswith((".", "!", "?")))
+        if cur and (gap > pause_split or (end_sentence and gap > 0.18)):
             turns.append(cur)
             cur = [w]
         else:
@@ -659,7 +682,7 @@ def diarize_words(
     centroids: list[np.ndarray] = [valid_sigs[0]]
     turn_labels: list[int] = []
     # Cosine similarity threshold separating distinct voices without over-splitting one voice
-    sim_threshold = 0.965
+    sim_threshold = 0.78
     for sig in sigs:
         if sig is None:
             turn_labels.append(turn_labels[-1] if turn_labels else 1)
