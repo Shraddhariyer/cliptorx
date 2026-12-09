@@ -25,10 +25,11 @@ from .common import (
 )
 
 
-def work_dir(source: str) -> Path:
+def work_dir(source: str, cache_dir: Path | None = None) -> Path:
     key = hashlib.sha1(source.strip().encode()).hexdigest()[:10]
     tail = slug(source.split("://")[-1], 40)
-    path = CACHE_DIR / f"{tail}_{key}"
+    base_cache = Path(cache_dir) if cache_dir else CACHE_DIR
+    path = base_cache / f"{tail}_{key}"
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -53,12 +54,13 @@ def process(source: str, opts, cfg: dict) -> dict:
     watch = Stopwatch()
     is_local = media.is_local_source(source)
     args = [] if is_local else media.ytdlp_args(source, getattr(opts, "cookies", None))
-    work = work_dir(source)
+    cfg_data_dir = Path(cfg["_data_dir"]) if cfg.get("_data_dir") else None
+    work = work_dir(source, cache_dir=(cfg_data_dir / ".cache") if cfg_data_dir else None)
 
     sec_tag = str(getattr(opts, "section", None) or "")
     job_id = getattr(opts, "job_id", None) or hashlib.sha1(f"{source.strip()}|{sec_tag}".encode()).hexdigest()[:12]
     try:
-        target_db_dir = DATA_DIR if str(DATA_DIR) != str(common.DATA_DIR) else common.DATA_DIR
+        target_db_dir = cfg_data_dir or (DATA_DIR if str(DATA_DIR) != str(common.DATA_DIR) else common.DATA_DIR)
         db = store.JobStore(data_dir=target_db_dir)
     except PermissionError:
         db = store.JobStore(db_path=work / "myclip.db")

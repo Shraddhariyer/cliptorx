@@ -40,13 +40,16 @@ web = [
     "jinja2>=3.1",
     "python-multipart>=0.0.9",
 ]
+agent = [
+    "mcp>=1.2,<3",
+]
 dev = [
     "pytest>=8.0",
     "httpx>=0.27",
     "ruff>=0.4",
 ]
 all = [
-    "myclip[web,dev]",
+    "myclip[web,agent,dev]",
 ]
 
 [project.scripts]

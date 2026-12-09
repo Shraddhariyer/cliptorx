@@ -337,6 +337,10 @@ def parser() -> argparse.ArgumentParser:
     sk_exp = sk_sub.add_parser("export-bundle", help="export standalone portable myclip-skill zip archive")
     sk_exp.add_argument("--out", help="destination directory for exported skill zip")
     _output_flags(sk_exp)
+
+    mcp_p = sub.add_parser("mcp", help="run optional local MCP server over stdio")
+    mcp_p.add_argument("--allow-dir", action="append", default=[], help="extra authorized workspace root directory")
+    mcp_p.add_argument("--data-dir", help="override MYCLIP_HOME data/output directory")
     return p
 
 
@@ -344,7 +348,7 @@ def doctor_report() -> dict:
     tools = {t: bool(shutil.which(t)) for t in ("ffmpeg", "ffprobe", "yt-dlp")}
     js = bool(shutil.which("deno") or shutil.which("node") or shutil.which("bun"))
     py_mods = {}
-    for mod in ("faster_whisper", "cv2", "PIL", "fastapi", "uvicorn", "pydantic", "yaml"):
+    for mod in ("faster_whisper", "cv2", "PIL", "fastapi", "uvicorn", "pydantic", "yaml", "mcp"):
         try:
             __import__(mod)
             py_mods[mod] = True
@@ -478,6 +482,14 @@ def main(argv: list[str] | None = None) -> int:
             if opts.verify_smoke:
                 args.append("--verify-smoke")
             return setup_env.main(args)
+        if opts.command == "mcp":
+            from . import mcp_server
+
+            mcp_server.serve_stdio(
+                allowed_roots=getattr(opts, "allow_dir", None) or None,
+                data_dir=getattr(opts, "data_dir", None),
+            )
+            return 0
         if opts.command == "skill":
             if opts.skill_action == "export-bundle":
                 z_p, s_p = skills.export_skill_bundle(Path(opts.out).expanduser() if opts.out else None)
