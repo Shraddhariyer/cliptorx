@@ -119,7 +119,7 @@ Optionally expose `myclip` tools over local **stdio MCP** (no cloud backend, str
 
 ```bash
 pip install -e ".[agent]"
-myclip mcp --workspace /path/to/videos
+myclip mcp --allow-dir /path/to/videos
 ```
 
 ### Creator Onboarding & Visual QA Review

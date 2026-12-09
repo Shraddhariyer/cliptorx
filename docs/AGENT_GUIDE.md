@@ -71,7 +71,7 @@ When a user describes what clips they want in natural language:
 | `myclip doctor --json` | Hardware (CPU/RAM/GPU/VRAM/encoders), tools, models, optional `mcp`, backends |
 | `myclip setup --profile core --verify-smoke` | Create isolated env, install tiered deps (`core`/`studio`/`agent`/`full`), smoke test |
 | `myclip skill status \| install \| remove \| export-bundle` | Install or manage the portable agent skill across 7 IDEs + `.mcp` registrations |
-| `myclip mcp --workspace <dir>` | Start optional local stdio MCP server (requires `.[agent]`, strict workspace confinement) |
+| `myclip mcp --allow-dir <dir>` | Start optional local stdio MCP server (requires `.[agent]`, strict workspace confinement) |
 | `myclip onboard ... --json` | Save creator handles, mode, style, language, and watermark defaults locally once |
 | `myclip profile list \| show \| missing \| use` | Inspect or switch saved creator profiles (never ask repeatedly for saved settings) |
 | `myclip find --topic "GTA 6" --json` | Find trending streams on YouTube + `watchlist.txt` |

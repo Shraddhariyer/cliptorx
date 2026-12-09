@@ -2,6 +2,22 @@
 
 All notable changes to `myclip` are documented in this file.
 
+## [0.3.0b1] - 2026-12-09 — Public Beta Release Candidate
+
+### Added
+- **Portable Cross-Agent Skill Bundle (`skills.py`, `myclip skill`):**
+  - Install, inspect status, check version compatibility, remove non-destructively (with `.bak` backups), or export standalone `myclip-skill-v<version>.zip` across 7 IDE agents (`antigravity`, `claude`, `codex`, `cursor`, `gemini`, `copilot`, `opencode`).
+- **Optional Local Stdio MCP Server (`mcp_server.py`, `myclip mcp`):**
+  - Exposes 15 workspace-confined tools over local stdio transport (`mcp>=1.2,<3`, `[agent]` extra), including async `start_clip_job` backed by SQLite state, without modifying or coupling core CLI dependencies.
+- **Tiered Installation Profiles (`install.ps1`, `install.sh`, `setup_env.py`):**
+  - Defaults to slim `core` (`481.6 MB` measured venv, 42 packages) with optional `studio`, `agent`, `advanced`, and `full` extras and opt-in `-DownloadModels` / `--download-models` (`149.16 MB` Whisper `tiny` snapshot), measured in `docs/INSTALLATION.md`.
+- **Natural-Language Acceptance Suite & Beta Validation Report (`docs/BETA_VALIDATION.md`):**
+  - Verified all 6 Section 6 creator prompt workflows end-to-end and inspected real SAPI speech + Whisper `tiny` + gaming HUD contact sheets; explicitly documents known beta UI limits and real creator-footage blockers.
+
+### Fixed
+- Resolved Windows `MAX_PATH` (`>=240` chars) `read_json`/`write_json` failures inside nested `.studio/` clip directories (`common._win_long`).
+- Refined NL profile delta compiler (`schema.py`, `creator.py`) for multi-word clip queries, selective handle removal (`"remove Instagram ..."`), watermark scaling (`0.72` / `1.25`), and `quality_first` strict threshold gating.
+
 ## [0.3.0] - 2026-12-09 — Production Refinement, HUD Intelligence & Visual QA Loop
 
 ### Added

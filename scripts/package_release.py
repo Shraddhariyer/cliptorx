@@ -101,13 +101,43 @@ def build_release_zip(out_dir: Path | None = None, root: Path = ROOT) -> tuple[P
     return zip_path, sha_file
 
 
+def build_skill_zip(out_dir: Path | None = None, root: Path = ROOT) -> tuple[Path, Path]:
+    version = read_version(root)
+    dest_dir = out_dir or (root / "dist")
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    skill_root = root / ".agents" / "skills" / "myclip"
+    zip_path = dest_dir / f"myclip-skill-v{version}.zip"
+    files = sorted(
+        (p for p in skill_root.rglob("*") if p.is_file() and p.name != ".myclip-installed.json"),
+        key=lambda p: p.relative_to(skill_root).as_posix(),
+    )
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in files:
+            rel = file_path.relative_to(skill_root).as_posix()
+            zi = zipfile.ZipInfo(f"myclip/{rel}", date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o644 << 16
+            zf.writestr(zi, file_path.read_bytes())
+    digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    sha_file = dest_dir / f"{zip_path.name}.sha256"
+    sha_file.write_text(f"{digest}  {zip_path.name}\n", encoding="utf-8")
+    return zip_path, sha_file
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Package clean myclip release ZIP & SHA256 checksums.")
+    parser = argparse.ArgumentParser(description="Package clean myclip release ZIP, portable skill bundle, & SHA256 checksums.")
     parser.add_argument("--out", help="output directory (default: ./dist)")
     args = parser.parse_args()
-    zpath, spath = build_release_zip(Path(args.out).resolve() if args.out else None)
+    out_p = Path(args.out).resolve() if args.out else None
+    zpath, spath = build_release_zip(out_p)
+    szpath, sspath = build_skill_zip(out_p)
+    dest = zpath.parent
+    combined = spath.read_text(encoding="utf-8") + sspath.read_text(encoding="utf-8")
+    (dest / "SHA256SUMS.txt").write_text(combined, encoding="utf-8")
     print(f"Built {zpath} ({zpath.stat().st_size:,} bytes)")
-    print(f"SHA256: {spath.read_text(encoding='utf-8').strip()}")
+    print(f"Built {szpath} ({szpath.stat().st_size:,} bytes)")
+    print("SHA256SUMS:")
+    print(combined.strip())
     return 0
 
 

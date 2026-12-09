@@ -28,7 +28,7 @@ myclip skill install --agent all --scope user --with-mcp
 ## 2. Starting Manually
 
 ```bash
-myclip mcp --allow-dir <workspace> --allow-dir D:\Podcasts
+myclip mcp --allow-dir /path/to/StreamArchive --allow-dir /path/to/Podcasts
 ```
 
 By default, local file access is confined strictly to the current working directory + `MYCLIP_HOME` (`~/MyClip`). Add extra allowed roots via repeatable `--allow-dir` flags or `MYCLIP_MCP_ALLOWED_DIRS`.

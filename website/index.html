@@ -113,11 +113,11 @@ myclip skill install --agent antigravity --scope project --with-mcp</code></pre>
         <div class="terminal-card">
           <div class="terminal-bar">
             <span>Optional Stdio MCP Server (mcp&gt;=1.2,&lt;3)</span>
-            <button class="copy-btn" data-copy='pip install -e ".[agent]" && myclip mcp --workspace .'>Copy</button>
+            <button class="copy-btn" data-copy='pip install -e ".[agent]" && myclip mcp --allow-dir .'>Copy</button>
           </div>
           <pre><code># Install optional agent profile &amp; start workspace-confined stdio server
 pip install -e ".[agent]"
-myclip mcp --workspace "D:\your-video-workspace"
+myclip mcp --allow-dir "C:\YourVideosWorkspace"
 
 # Core CLI requires no MCP install and runs identically standalone.</code></pre>
         </div>

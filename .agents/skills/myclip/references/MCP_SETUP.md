@@ -4,7 +4,7 @@
 
 Recommended server command (resolved automatically by `myclip skill install --with-mcp`):
 ```bash
-"<path-to-python>" -m myclip mcp --workspace "<project-dir>"
+"<path-to-python>" -m myclip mcp --allow-dir "<project-dir>"
 ```
 
 ## Client Snippets
