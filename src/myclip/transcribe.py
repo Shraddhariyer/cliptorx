@@ -210,6 +210,44 @@ _HINGLISH_IRREGULARS = {
     "एक": "ek",
     "दो": "do",
     "तीन": "teen",
+    "हाँ": "haan",
+    "अबे": "abe",
+    "गज़ब": "gazab",
+    "गजब": "gazab",
+    "कमाल": "kamaal",
+    "पागल": "pagal",
+    "बिल्कुल": "bilkul",
+    "शायद": "shayad",
+    "दोस्त": "dost",
+    "मतलब": "matlab",
+    "रुक": "ruk",
+    "भाग": "bhaag",
+    "मार": "maar",
+    "चुप": "chup",
+    "बोलो": "bolo",
+    "मस्ती": "masti",
+    "असली": "asli",
+    "नकली": "nakli",
+    "पक्का": "pakka",
+    "बंदा": "banda",
+    "बंदे": "bande",
+    "समझे": "samjhe",
+    "जबरदस्त": "zabardast",
+    "ज़बरदस्त": "zabardast",
+    "कहना": "kehna",
+    "लगा": "laga",
+    "लगी": "lagi",
+    "लगे": "lage",
+    "मिला": "mila",
+    "मिली": "mili",
+    "कब": "kab",
+    "हर": "har",
+    "यानी": "yaani",
+    "बचा": "bacha",
+    "जीता": "jeeta",
+    "हारा": "haara",
+    "खेल": "khel",
+    "खेलो": "khelo",
 }
 
 _DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]+")
@@ -350,11 +388,17 @@ def whisper(name: str, device: str = "cpu", compute_type: str = "int8"):
 
 DOMAIN_VOCABULARIES: dict[str, list[str]] = {
     "gaming": ["clutch", "ace", "headshot", "GG", "respawn", "nerf", "buff", "stream snipe", "ranked", "lobby"],
-    "valorant": ["Valorant", "Vandal", "Phantom", "Radiant", "spike", "Radiant", "Jett", "Omen", "clutch", "ace"],
+    "valorant": ["Valorant", "Vandal", "Phantom", "Radiant", "spike", "Jett", "Omen", "clutch", "ace"],
     "gta": ["GTA", "GTA 6", "Vice City", "Lucia", "Jason", "wanted level", "heist", "RP", "Mythpat"],
+    "bgmi": ["BGMI", "PUBG", "Erangel", "chicken dinner", "squad wipe", "revive", "zone", "flare gun", "headshot"],
+    "freefire": ["Free Fire", "Booyah", "one tap", "gloo wall", "rush", "custom room"],
     "minecraft": ["Minecraft", "Nether", "Ender Dragon", "Creeper", "speedrun", "hardcore", "redstone"],
     "podcast": ["episode", "guest", "podcast", "subscribe", "clip", "perspective"],
-    "hinglish": ["bhai", "yaar", "kya", "matlab", "accha", "scene", "bro", "OP", "arre"],
+    "hinglish": ["bhai", "yaar", "kya", "matlab", "accha", "scene", "bro", "OP", "arre", "pakka", "gazab", "lobby"],
+    "ta": ["bro", "machan", "mass", "semma", "vera level", "clutch", "podu", "dei", "enna"],
+    "tanglish": ["bro", "machan", "mass", "semma", "vera level", "clutch", "podu", "dei", "enna"],
+    "mr": ["bhau", "arre", "ekdam", "kadak", "bhari", "clutch"],
+    "bn": ["dada", "bhai", "darun", "oshadharon", "clutch"],
 }
 
 
@@ -579,6 +623,58 @@ def align_corrected_text(orig_words: list[dict], edited_text: str) -> list[dict]
     return clean_words(aligned, hallucination_filter=False)
 
 
+_INTERROGATIVES = {
+    "what", "why", "how", "who", "where", "when", "kya", "kaise", "kyon", "kahan", "kaun", "kab",
+}
+
+
+def restore_punctuation_and_casing(words: list[dict]) -> list[dict]:
+    """Conservatively restore sentence capitalization and pause punctuation without altering spoken words."""
+    if not words:
+        return words
+    out = [dict(w) for w in words]
+    clause_start_idx = 0
+    for i, w in enumerate(out):
+        txt = str(w.get("w") or "").strip()
+        if not txt:
+            continue
+        is_start = (i == 0) or (i > 0 and str(out[i - 1].get("w", "")).endswith((".", "!", "?")))
+        if is_start:
+            clause_start_idx = i
+            if txt[0].islower() and txt[0].isalpha():
+                txt = txt[0].upper() + txt[1:]
+        gap_next = (float(out[i + 1]["s"]) - float(w["e"])) if i + 1 < len(out) else 9.0
+        if gap_next >= 0.70 and not txt.endswith((".", "!", "?", ",")):
+            head_tok = re.sub(r"[^\w']", "", str(out[clause_start_idx].get("w", "")).lower())
+            txt += "?" if head_tok in _INTERROGATIVES else "."
+        w["w"] = txt
+    return out
+
+
+def build_low_confidence_report(words: list[dict], threshold: float = 0.62) -> dict:
+    """Summarize low-confidence transcribed tokens with neighboring context for fast human/agent review."""
+    flagged: list[dict] = []
+    for i, w in enumerate(words):
+        conf = float(w.get("p", 1.0) or 1.0)
+        if w.get("low_conf") or conf < threshold:
+            ctx_words = " ".join(str(x.get("w", "")) for x in words[max(0, i - 2): min(len(words), i + 3)])
+            flagged.append({
+                "index": i,
+                "start": round(float(w["s"]), 2),
+                "end": round(float(w["e"]), 2),
+                "word": w["w"],
+                "confidence": round(conf, 3),
+                "context": ctx_words,
+            })
+    return {
+        "threshold": threshold,
+        "total_words": len(words),
+        "flagged_count": len(flagged),
+        "needs_review": len(flagged) > 0,
+        "items": flagged,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Transcription entry points
 # ---------------------------------------------------------------------------
@@ -788,6 +884,8 @@ def transcribe(
             w["w"] = devanagari_to_hinglish(w["w"])
     words = apply_glossary(words, cfg.get("glossary"))
     words = clean_words(words, hallucination_filter=False)
+    if task == "transcribe":
+        words = restore_punctuation_and_casing(words)
     if cfg.get("diarize") and task == "transcribe" and offset == 0.0:
         words = diarize_words(samples, words)
     if cfg.get("dual_language") and task == "transcribe" and (getattr(info, "language", None) or w_lang) != "en":

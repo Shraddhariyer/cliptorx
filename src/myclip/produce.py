@@ -96,6 +96,47 @@ def check_image(clip: Path, length: float, dest: Path) -> Path:
     return dest
 
 
+def check_caption_sheet(clip: Path, words: list[dict], length: float, dest: Path) -> Path | None:
+    """Sample frames cleanly at actual caption word timestamps for visual inspection."""
+    if not words:
+        return None
+    from PIL import Image, ImageDraw
+
+    times = sorted({
+        round(min(max(0.1, float(w["s"]) + 0.08), max(0.15, length - 0.1)), 2)
+        for w in (words[0], words[len(words) // 2], words[-1])
+    })[:3]
+    if not times:
+        return None
+    shots = []
+    for i, t_val in enumerate(times):
+        tmp = dest.with_name(dest.stem + f"_cap_{i}.jpg")
+        try:
+            run([
+                "ffmpeg", "-y", "-v", "error", "-nostdin",
+                "-ss", f"{t_val:.2f}", "-i", str(clip),
+                "-frames:v", "1", "-vf", "scale=360:-2", str(tmp),
+            ])
+            with Image.open(tmp) as im:
+                frame_im = im.convert("RGB")
+                ImageDraw.Draw(frame_im).text((8, 8), f"@{t_val:.2f}s", fill=(255, 212, 0))
+                shots.append(frame_im)
+        except Exception:
+            pass
+        finally:
+            tmp.unlink(missing_ok=True)
+    if not shots:
+        return None
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    sheet = Image.new("RGB", (sum(s.width for s in shots) + 20, shots[0].height), (20, 20, 20))
+    x = 0
+    for s in shots:
+        sheet.paste(s, (x, 0))
+        x += s.width + 10
+    sheet.save(dest, quality=85)
+    return dest
+
+
 def _apply_jump_cuts(
     src: Path,
     dest: Path,
@@ -239,6 +280,18 @@ def _render_from_source(
     if cfg.get("profanity_mute"):
         words, mute_spans = effects.mask_profanity(words, cfg.get("profanity_words"))
 
+    graph, look, seam = frame.plan(part, offset, length, info, cfg, memory, forced_cam)
+    W, H = int(cfg["width"]), int(cfg["height"])
+
+    avoid_rects: list[tuple[float, float, float, float]] = []
+    if look == "stack" and seam:
+        avoid_rects.append((0.0, 0.0, float(W), float(seam + 28)))
+    if not cfg.get("width") or "_safe_cap_y" not in cfg:
+        cfg = {
+            **cfg,
+            "_safe_cap_y": subs.resolve_safe_cap_y(float(cfg.get("cap_y", 0.70)), W, H, avoid_rects=avoid_rects),
+        }
+
     exports_list: list[Path] = []
     ass_path: Path | None = None
     if render_overlays:
@@ -248,8 +301,6 @@ def _render_from_source(
         if cfg.get("export_vtt", False):
             exports_list.append(subs.write_vtt(words, length, dest.with_suffix(".vtt"), cfg))
 
-    graph, look, seam = frame.plan(part, offset, length, info, cfg, memory, forced_cam)
-    W, H = int(cfg["width"]), int(cfg["height"])
     chain = graph
     v_label = "framed"
 
@@ -321,7 +372,7 @@ def _render_from_source(
                         H,
                         ww,
                         wh,
-                        cap_y=float(cfg.get("cap_y", 0.70)),
+                        cap_y=float(cfg.get("_safe_cap_y", cfg.get("cap_y", 0.70))),
                         seam_y=seam,
                     )
                     inputs += ["-i", str(wm_png)]
@@ -615,8 +666,10 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
             exports.export_platform_variant(dest, p_dest, prof, fast_encoder=enc_fast)
             platform_files.append(f"exports/{prof.name}/{stem}.mp4")
 
-    # Save original raw transcript + editable caption JSON for Studio
+    # Save original raw transcript + editable caption JSON + low-confidence review sheet
     write_json(studio_dir / "transcript_raw.json", {"words": raw_words_snapshot, "language": cap_lang})
+    lc_report = transcribe.build_low_confidence_report(raw_words_snapshot)
+    write_json(studio_dir / "low_confidence_review.json", lc_report)
     caption_words = (
         effects.mask_profanity(words, cfg.get("profanity_words"))[0]
         if cfg.get("profanity_mute")
@@ -650,6 +703,7 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
     checks.mkdir(exist_ok=True)
     try:
         check_image(dest, active_length, checks / f"{stem}.jpg")
+        check_caption_sheet(dest, words, active_length, checks / f"{stem}_captions.jpg")
     except Problem:
         pass
 

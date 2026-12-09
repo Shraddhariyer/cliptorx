@@ -217,13 +217,49 @@ def _speaker_colour(spk: str | None, fallback_ass: str) -> str:
     return _colour(SPEAKER_PALETTE[idx % len(SPEAKER_PALETTE)])
 
 
+def resolve_safe_cap_y(
+    desired_cap_y: float,
+    W: int,
+    H: int,
+    avoid_rects: list[tuple[float, float, float, float]] | None = None,
+) -> float:
+    """Shift caption vertical anchor `desired_cap_y` away from detected faces, HUDs, or watermarks."""
+    y0 = min(max(0.16, float(desired_cap_y)), 0.82)
+    rects = avoid_rects or []
+    if not rects:
+        return y0
+
+    band_h = max(90.0, H * 0.075)
+    cap_x0, cap_x1 = W * 0.12, W * 0.88
+
+    def _overlaps(anchor_y: float) -> float:
+        cy = anchor_y * H
+        cy0, cy1 = cy - band_h, cy + band_h
+        pen = 0.0
+        for rx, ry, rw, rh in rects:
+            ox = max(0.0, min(cap_x1, rx + rw) - max(cap_x0, rx))
+            oy = max(0.0, min(cy1, ry + rh) - max(cy0, ry))
+            if ox > W * 0.12 and oy > 0:
+                pen += ox * oy
+        return pen
+
+    if _overlaps(y0) == 0.0:
+        return y0
+    candidates = [y0, 0.78, 0.72, 0.64, 0.54, 0.82, 0.30, 0.22]
+    best = min(candidates, key=lambda c: (_overlaps(c), abs(c - y0)))
+    return round(best, 3)
+
+
 def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | None:
     """Render word list to `.ass` at `path` (or return None if cap_preset == 'none')."""
     preset = str(cfg.get("cap_preset") or "hormozi").lower()
     if preset == "none":
         return None
+    path.parent.mkdir(parents=True, exist_ok=True)
 
     st = _preset_style(preset, cfg)
+    if cfg.get("_safe_cap_y") is not None:
+        st["cap_y"] = min(max(0.16, float(cfg["_safe_cap_y"])), 0.82)
     fill = _colour(cfg["cap_color"])
     active = _colour(cfg["cap_active"])
     secondary = _colour(cfg.get("cap_secondary", "00E5FF"))
