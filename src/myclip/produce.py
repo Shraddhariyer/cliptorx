@@ -798,13 +798,19 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
     cap_data = read_json(cap_file, {}) or {}
     words = cap_data.get("words") or []
     meta = dict(cap_data.get("meta") or {})
-    length = float(meta.get("length") or probe(src)["duration"])
+    src_dur = float(probe(src).get("duration") or 0.0)
+    length = float(overrides.get("length") or meta.get("length") or src_dur)
+    if src_dur > 0:
+        length = min(length, src_dur)
 
     cfg = dict(base_cfg)
     for k in (
         "cap_preset", "cap_y", "cap_color", "cap_active", "cap_size", "cap_words",
-        "cap_upper", "title_style", "layout", "watermark", "punch_zoom",
-        "color_preset", "fade_io", "progress_bar", "brand_kit", "social_handles", "cta_text",
+        "cap_upper", "title_style", "layout", "watermark", "watermark_pos",
+        "watermark_opacity", "watermark_mode", "watermark_scale", "punch_zoom",
+        "max_zooms", "zoom_intensity", "color_preset", "fade_io", "progress_bar",
+        "brand_kit", "social_handles", "cta_text", "bgm_db", "loudness",
+        "game_preset", "preserve_hud", "editing_style",
     ):
         if k in overrides and overrides[k] is not None:
             cfg[k] = overrides[k]
@@ -844,6 +850,7 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
 
     meta.update({
         "title": title or "",
+        "length": round(length, 3),
         "look": look,
         "cap_preset": cfg.get("cap_preset"),
         "cap_y": cfg.get("cap_y"),
@@ -853,6 +860,14 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
         "layout": cfg.get("layout"),
         "cam": list(forced_cam) if forced_cam else None,
         "watermark": cfg.get("watermark"),
+        "watermark_pos": cfg.get("watermark_pos"),
+        "watermark_mode": cfg.get("watermark_mode"),
+        "watermark_scale": cfg.get("watermark_scale"),
+        "punch_zoom": cfg.get("punch_zoom"),
+        "max_zooms": cfg.get("max_zooms"),
+        "bgm_db": cfg.get("bgm_db"),
+        "game_preset": cfg.get("game_preset"),
+        "preserve_hud": cfg.get("preserve_hud"),
     })
     subs.save_captions_json(words, cap_file, meta=meta)
 

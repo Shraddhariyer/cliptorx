@@ -102,6 +102,7 @@ DEFAULTS: dict[str, Any] = {
     "watermark_mode": "persistent",  # persistent | animated | timed
     "watermark_fade_sec": 0.45,
     "watermark_duration": None,      # seconds visible when watermark_mode='timed'
+    "watermark_scale": 1.0,          # relative size multiplier (e.g. 0.75 on shrink_watermark review fix)
     "profile": None,                 # optional creator onboarding profile slug under DATA_DIR/profiles/
     "brand_kit": None,               # saved brand kit name under DATA_DIR/brand-kits/
     "social_handles": {},            # e.g. {"youtube": "@ch", "instagram": "@ig"}

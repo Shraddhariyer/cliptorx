@@ -25,6 +25,7 @@ from . import (
     pipeline,
     produce,
     qa,
+    review,
     schema,
     setup_env,
     store,
@@ -181,6 +182,14 @@ def parser() -> argparse.ArgumentParser:
     rnd.add_argument("--layout", choices=list(config.LAYOUT_MODES))
     rnd.add_argument("--fast", action="store_true")
     _output_flags(rnd)
+
+    rev = sub.add_parser("review", help="generate visual QA review bundles or apply bounded review fixes")
+    rev.add_argument("project_dir", help="project output directory containing clips.json / .studio/")
+    rev.add_argument("--clip-id", help="optional single clip ID to review/fix")
+    rev.add_argument("--fix", help=f"comma-separated fixes: {', '.join(review.REVIEW_FIXES)}")
+    rev.add_argument("--auto-fix", action="store_true", help="apply deterministic recommended fixes (bounded)")
+    rev.add_argument("--max-attempts", type=int, default=2, help="maximum bounded auto-fix attempts per clip")
+    _output_flags(rev)
 
     st = sub.add_parser("studio", help="launch the local Web Studio dashboard & clip editor")
     st.add_argument("--host", default="127.0.0.1")
@@ -724,6 +733,47 @@ def main(argv: list[str] | None = None) -> int:
                 _emit_json({"ok": True, "rendered": rendered}, True)
             else:
                 say(f"rendered {len(rendered)} clip(s) in {pdir}", "good")
+            return 0
+
+        if opts.command == "review":
+            pdir = Path(opts.project_dir).expanduser()
+            clips_json = read_json(pdir / "clips.json")
+            if not isinstance(clips_json, dict) or not isinstance(clips_json.get("clips"), list):
+                raise Problem(f"missing or invalid clips.json in {pdir}")
+            cfg = config.load(data_dir=_data_dir())
+            requested_fixes = [f.strip() for f in str(opts.fix or "").split(",") if f.strip()]
+            packets = []
+            fixes_applied = []
+            for c in clips_json["clips"]:
+                cid = str(c.get("id") or Path(str(c.get("file") or "")).stem)
+                if opts.clip_id and cid != opts.clip_id:
+                    continue
+                pkt = review.generate_clip_review(pdir, c, cfg=cfg)
+                packets.append(pkt)
+                adj = requested_fixes or (pkt.get("recommended_fixes", []) if opts.auto_fix else [])
+                if adj:
+                    need("ffmpeg", "Install ffmpeg.")
+                    fixes_applied.append(
+                        review.apply_review_adjustments(
+                            pdir,
+                            cid,
+                            adj,
+                            cfg,
+                            max_attempts=max(1, int(opts.max_attempts)),
+                        )
+                    )
+            refreshed = read_json(pdir / "clips.json", {}) or {}
+            review.populate_publish_folder(pdir, refreshed.get("clips") or clips_json["clips"])
+            summary_p = review.write_project_summary(
+                pdir,
+                refreshed.get("source") or clips_json.get("source") or {"name": pdir.name, "url": ""},
+                refreshed.get("clips") or clips_json["clips"],
+                cfg=cfg,
+            )
+            if json_out:
+                _emit_json({"ok": True, "reviews": packets, "fixes": fixes_applied, "summary": str(summary_p)}, True)
+            else:
+                say(f"reviewed {len(packets)} clip(s) -> {summary_p}", "good")
             return 0
 
         if opts.command == "run":

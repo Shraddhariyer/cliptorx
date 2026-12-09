@@ -71,7 +71,8 @@ def render_brand_watermark(
         return None
 
     W = int(cfg.get("width", 1080))
-    size = max(22, int(W * 0.028))
+    wm_scale = min(1.5, max(0.55, float(cfg.get("watermark_scale", 1.0) or 1.0)))
+    size = max(14, int(W * 0.028 * wm_scale))
     font_path = font_file("bold") or font_file("sans")
     font = ImageFont.truetype(font_path, size) if font_path else ImageFont.load_default(size)
     alpha = int(min(1.0, max(0.15, float(cfg.get("watermark_opacity", 0.75)))) * 255)

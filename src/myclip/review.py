@@ -1,0 +1,502 @@
+"""Agent-powered visual QA review bundles, bounded auto-fixes, and publish-ready project summaries."""
+
+from __future__ import annotations
+
+import os
+import shutil
+from pathlib import Path
+from typing import Any
+
+import yaml
+from PIL import Image, ImageDraw
+
+from . import produce, qa
+from .common import Problem, clock, probe, read_json, run, write_json
+
+REVIEW_FIXES = (
+    "move_captions_up",
+    "shrink_watermark",
+    "preserve_hud",
+    "reduce_zooms",
+    "extend_end",
+    "bgm_db_adjust",
+)
+
+_SENSITIVE_CFG_KEYS = ("openai_api_key", "api_key", "token", "cookies")
+
+
+def _grab_frame(clip: Path, at_sec: float, dest: Path, scale_w: int = 420) -> Path | None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        run([
+            "ffmpeg", "-y", "-v", "error", "-nostdin",
+            "-ss", f"{max(0.05, at_sec):.2f}", "-i", str(clip),
+            "-frames:v", "1", "-vf", f"scale={scale_w}:-2", str(dest),
+        ])
+        return dest if dest.is_file() else None
+    except Problem:
+        return None
+
+
+def _build_frames_grid(clip: Path, length: float, dest: Path) -> Path | None:
+    ratios = (0.10, 0.35, 0.65, 0.90)
+    tiles: list[Image.Image] = []
+    for i, r in enumerate(ratios):
+        ts = max(0.05, min(max(0.1, length - 0.1), length * r))
+        tmp = dest.with_name(f"_tile_{i}.jpg")
+        got = _grab_frame(clip, ts, tmp, scale_w=320)
+        if got:
+            with Image.open(got) as im:
+                rgb = im.convert("RGB")
+                draw = ImageDraw.Draw(rgb)
+                label = f"{int(ts // 60):02d}:{ts % 60:05.2f}"
+                draw.rectangle((8, 8, 96, 30), fill=(15, 18, 26))
+                draw.text((14, 12), label, fill=(255, 220, 60))
+                tiles.append(rgb)
+            tmp.unlink(missing_ok=True)
+    if not tiles:
+        return None
+    tw, th = tiles[0].width, tiles[0].height
+    cols = 2
+    rows = (len(tiles) + 1) // 2
+    pad = 8
+    sheet = Image.new("RGB", (cols * tw + (cols + 1) * pad, rows * th + (rows + 1) * pad), (18, 20, 26))
+    for idx, tile in enumerate(tiles):
+        r, c = divmod(idx, cols)
+        sheet.paste(tile, (pad + c * (tw + pad), pad + r * (th + pad)))
+    sheet.save(dest, quality=88)
+    return dest
+
+
+def _build_caption_preview(clip: Path, words: list[dict], length: float, dest: Path) -> Path | None:
+    if words:
+        mid_word = words[len(words) // 2]
+        ts = max(0.08, min(max(0.1, length - 0.1), float(mid_word.get("s", length * 0.5)) + 0.08))
+    else:
+        ts = max(0.1, length * 0.5)
+    tmp = dest.with_name("_cap_raw.jpg")
+    got = _grab_frame(clip, ts, tmp, scale_w=540)
+    if not got:
+        return None
+    with Image.open(got) as im:
+        rgb = im.convert("RGB")
+        # Crop lower 55% where burned-in captions reside, preserving context
+        crop_y = int(rgb.height * 0.42)
+        cropped = rgb.crop((0, crop_y, rgb.width, rgb.height))
+        cropped.save(dest, quality=90)
+    tmp.unlink(missing_ok=True)
+    return dest
+
+
+def _build_framing_preview(clip: Path, length: float, look: str, seam_hint: int | None, dest: Path) -> Path | None:
+    tmp = dest.with_name("_frame_raw.jpg")
+    got = _grab_frame(clip, max(0.1, length * 0.5), tmp, scale_w=540)
+    if not got:
+        return None
+    with Image.open(got) as im:
+        rgb = im.convert("RGB")
+        draw = ImageDraw.Draw(rgb)
+        W, H = rgb.width, rgb.height
+        # Subtle rule-of-thirds and safe-zone inspection box (review preview only)
+        for frac in (0.333, 0.666):
+            draw.line([(int(W * frac), 0), (int(W * frac), H)], fill=(90, 220, 255), width=1)
+            draw.line([(0, int(H * frac)), (W, int(H * frac))], fill=(90, 220, 255), width=1)
+        draw.rectangle((int(W * 0.04), int(H * 0.04), int(W * 0.96), int(H * 0.87)), outline=(255, 212, 0), width=2)
+        if seam_hint:
+            draw.line([(0, H // 2), (W, H // 2)], fill=(255, 110, 90), width=1)
+        draw.rectangle((10, 10, 200, 34), fill=(15, 18, 26))
+        draw.text((16, 15), f"LAYOUT: {look}", fill=(255, 255, 255))
+        rgb.save(dest, quality=90)
+    tmp.unlink(missing_ok=True)
+    return dest
+
+
+def _build_watermark_preview(clip: Path, length: float, dest: Path) -> Path | None:
+    ts = max(0.2, min(max(0.25, length - 0.35), min(1.5, length * 0.35)))
+    got = _grab_frame(clip, ts, dest, scale_w=540)
+    return got
+
+
+def diagnose_review_packet(packet: dict[str, Any]) -> list[str]:
+    """Deterministic & heuristic visual/audio QA fallback recommending bounded fixes."""
+    fixes: list[str] = []
+    qa_data = packet.get("qa") or {}
+    metrics = qa_data.get("metrics") or {}
+    edl = packet.get("edl") or {}
+    meta = packet.get("clip_meta") or {}
+
+    lufs = metrics.get("integrated_lufs")
+    peak = metrics.get("peak_dbfs")
+    if (peak is not None and float(peak) >= -0.2) or (lufs is not None and float(lufs) > -10.5):
+        fixes.append("bgm_db_adjust")
+
+    if int(metrics.get("caption_overlaps") or 0) > 0 or int(metrics.get("ass_overlaps") or 0) > 0:
+        fixes.append("move_captions_up")
+
+    decisions = edl.get("decisions") or []
+    zoom_count = sum(
+        len((d.get("params") or {}).get("timestamps") or [])
+        for d in decisions
+        if d.get("action") == "punch_zoom"
+    )
+    if zoom_count > 4:
+        fixes.append("reduce_zooms")
+
+    if str(meta.get("look") or "") == "crop" and str(meta.get("type") or "") in ("gaming", "gameplay", "action"):
+        fixes.append("preserve_hud")
+
+    # Preserve deterministic order, deduplicated
+    seen: list[str] = []
+    for f in fixes:
+        if f not in seen:
+            seen.append(f)
+    return seen
+
+
+def generate_clip_review(
+    project_dir: Path,
+    clip_meta: dict[str, Any],
+    cfg: dict[str, Any] | None = None,
+    qa_report: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Generate visual preview sheets, transcript, EDL, and diagnostic summary for a clip."""
+    cid = str(clip_meta.get("id") or Path(str(clip_meta.get("file") or "")).stem)
+    mp4 = project_dir / str(clip_meta.get("file") or f"{cid}.mp4")
+    if not mp4.is_file():
+        raise Problem(f"rendered clip missing for review: {mp4}")
+
+    rev_dir = project_dir / "review" / cid
+    rev_dir.mkdir(parents=True, exist_ok=True)
+
+    studio_dir = project_dir / ".studio" / cid
+    cap_data = read_json(studio_dir / "captions.json", {}) or {}
+    words = cap_data.get("words") or []
+    cap_meta = cap_data.get("meta") or {}
+    edl = read_json(studio_dir / "edl.json") or (
+        read_json(project_dir / str(clip_meta.get("edl") or "")) if clip_meta.get("edl") else {}
+    )
+    lc_rev = read_json(studio_dir / "low_confidence_review.json", {}) or {}
+    rev_state = read_json(studio_dir / "review_state.json", {"attempts": 0, "history": []}) or {"attempts": 0, "history": []}
+
+    info = probe(mp4)
+    length = float(info.get("duration") or clip_meta.get("seconds") or 1.0)
+    look = str(clip_meta.get("look") or cap_meta.get("look") or "unknown")
+
+    qrep = qa_report or qa.verify_clip(mp4, clip_meta=clip_meta, project_dir=project_dir, cfg=cfg, check_signals=True)
+
+    grid_p = _build_frames_grid(mp4, length, rev_dir / "frames_grid.jpg")
+    cap_p = _build_caption_preview(mp4, words, length, rev_dir / "caption_preview.jpg")
+    frame_p = _build_framing_preview(mp4, length, look, None, rev_dir / "framing_preview.jpg")
+    wm_p = _build_watermark_preview(mp4, length, rev_dir / "watermark_preview.jpg")
+
+    transcript_text = " ".join(str(w.get("w", "")) for w in words).strip()
+    packet: dict[str, Any] = {
+        "clip_id": cid,
+        "file": mp4.name,
+        "look": look,
+        "duration": round(length, 2),
+        "resolution": f"{info.get('width', 0)}x{info.get('height', 0)}",
+        "source_timestamps": {"start": clip_meta.get("start"), "end": clip_meta.get("end")},
+        "transcript": transcript_text,
+        "word_count": len(words),
+        "low_confidence_words": lc_rev.get("low_confidence_count", 0),
+        "audio_summary": {
+            "has_audio": info.get("has_audio", False),
+            "integrated_lufs": (qrep.get("metrics") or {}).get("integrated_lufs"),
+            "peak_dbfs": (qrep.get("metrics") or {}).get("peak_dbfs"),
+            "long_silences": (qrep.get("metrics") or {}).get("long_silences"),
+        },
+        "clip_meta": clip_meta,
+        "edl": edl,
+        "qa": qrep,
+        "attempts": int(rev_state.get("attempts", 0)),
+        "max_attempts": 2,
+        "preview_images": {
+            "frames_grid": f"review/{cid}/{grid_p.name}" if grid_p else None,
+            "caption_preview": f"review/{cid}/{cap_p.name}" if cap_p else None,
+            "framing_preview": f"review/{cid}/{frame_p.name}" if frame_p else None,
+            "watermark_preview": f"review/{cid}/{wm_p.name}" if wm_p else None,
+        },
+    }
+    packet["recommended_fixes"] = diagnose_review_packet(packet)
+    write_json(rev_dir / "review.json", packet)
+    return packet
+
+
+def apply_review_adjustments(
+    project_dir: Path,
+    clip_id: str,
+    adjustments: list[str],
+    base_cfg: dict[str, Any],
+    max_attempts: int = 2,
+) -> dict[str, Any]:
+    """Apply targeted bounded review fixes cleanly without risking infinite re-render loops."""
+    if not adjustments:
+        return {"ok": True, "clip_id": clip_id, "applied": [], "skipped": "no adjustments requested"}
+
+    bad = [a for a in adjustments if a not in REVIEW_FIXES]
+    if bad:
+        raise Problem(f"unknown review fix(es): {', '.join(bad)}. Supported: {', '.join(REVIEW_FIXES)}")
+
+    studio_dir = project_dir / ".studio" / clip_id
+    if not studio_dir.is_dir():
+        raise Problem(f"clip '{clip_id}' has no cached .studio state in {project_dir}")
+
+    state_file = studio_dir / "review_state.json"
+    state = read_json(state_file, {"attempts": 0, "history": []}) or {"attempts": 0, "history": []}
+    attempts = int(state.get("attempts", 0))
+    if attempts >= max_attempts:
+        return {
+            "ok": False,
+            "limit_reached": True,
+            "clip_id": clip_id,
+            "attempts": attempts,
+            "max_attempts": max_attempts,
+            "message": f"Stopped auto-correction on '{clip_id}' after {attempts}/{max_attempts} bounded attempt(s).",
+        }
+
+    cap_data = read_json(studio_dir / "captions.json", {}) or {}
+    meta = dict(cap_data.get("meta") or {})
+    overrides: dict[str, Any] = {}
+
+    for fix in adjustments:
+        if fix == "move_captions_up":
+            cur_y = float(meta.get("cap_y") or base_cfg.get("cap_y") or 0.70)
+            overrides["cap_y"] = round(max(0.45, cur_y - 0.08), 2)
+        elif fix == "shrink_watermark":
+            cur_s = float(meta.get("watermark_scale") or base_cfg.get("watermark_scale") or 1.0)
+            overrides["watermark_scale"] = round(max(0.55, cur_s * 0.78), 2)
+        elif fix == "preserve_hud":
+            overrides["layout"] = "pip"
+            overrides["preserve_hud"] = True
+        elif fix == "reduce_zooms":
+            overrides["punch_zoom"] = False
+            overrides["max_zooms"] = 1
+        elif fix == "extend_end":
+            cur_len = float(meta.get("length") or 0.0)
+            if cur_len > 0:
+                overrides["length"] = round(cur_len + 3.0, 2)
+        elif fix == "bgm_db_adjust":
+            cur_db = float(meta.get("bgm_db") or base_cfg.get("bgm_db") or -24.0)
+            overrides["bgm_db"] = max(-36.0, cur_db - 4.0)
+            overrides["loudness"] = -14.0
+
+    rerender_res = produce.rerender_clip(project_dir, clip_id, overrides, base_cfg)
+
+    attempts += 1
+    history = list(state.get("history") or [])
+    history.append({"attempt": attempts, "adjustments": list(adjustments), "overrides": overrides})
+    write_json(state_file, {"attempts": attempts, "history": history})
+
+    clips_data = read_json(project_dir / "clips.json", {}) or {}
+    clip_meta = next((c for c in clips_data.get("clips") or [] if c.get("id") == clip_id), None) or {
+        "id": clip_id,
+        "file": rerender_res["file"],
+        "look": rerender_res["look"],
+    }
+    qrep = qa.verify_clip(
+        project_dir / rerender_res["file"],
+        clip_meta=clip_meta,
+        project_dir=project_dir,
+        cfg=base_cfg,
+        check_signals=True,
+    )
+    clip_meta["technical_qa_score"] = qrep["score"]
+    clip_meta["qa"] = {"passed": qrep["passed"], "score": qrep["score"]}
+    if isinstance(clips_data, dict):
+        write_json(project_dir / "clips.json", clips_data)
+
+    packet = generate_clip_review(project_dir, clip_meta, cfg=base_cfg, qa_report=qrep)
+    populate_publish_folder(project_dir, clips_data.get("clips") or [clip_meta], qa_report=None)
+    qa.verify_project(project_dir, cfg=base_cfg, check_signals=True)
+    return {
+        "ok": True,
+        "limit_reached": False,
+        "clip_id": clip_id,
+        "attempt": attempts,
+        "max_attempts": max_attempts,
+        "applied": list(adjustments),
+        "overrides": overrides,
+        "qa": qrep,
+        "review_json": f"review/{clip_id}/review.json",
+        "review": packet,
+    }
+
+
+def _pub_folder_name(rec: dict[str, Any]) -> str:
+    cid = str(rec.get("id") or Path(str(rec.get("file") or "")).stem or "clip")
+    short = cid[:28].rstrip("-_")
+    return short or "clip"
+
+
+def _safe_copy(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt" and len(str(dst.resolve())) >= 240:
+        s_abs = "\\\\?\\" + str(src.resolve())
+        d_abs = "\\\\?\\" + str(dst.resolve())
+        with open(s_abs, "rb") as rf, open(d_abs, "wb") as wf:
+            shutil.copyfileobj(rf, wf)
+        return
+    shutil.copy2(src, dst)
+
+
+def populate_publish_folder(
+    project_dir: Path,
+    clips_meta: list[dict[str, Any]],
+    qa_report: dict[str, Any] | None = None,
+) -> Path:
+    """Create a clean user-facing `publish/<clip_id>/` tree holding deliverables without cache clutter."""
+    pub_root = project_dir / "publish"
+    pub_root.mkdir(parents=True, exist_ok=True)
+    qa_by_id = {c["id"]: c for c in (qa_report or {}).get("clips", []) if "id" in c}
+
+    for rec in clips_meta:
+        cid = str(rec.get("id") or Path(str(rec.get("file") or "")).stem)
+        pub_name = _pub_folder_name(rec)
+        cdir = pub_root / pub_name
+        cdir.mkdir(parents=True, exist_ok=True)
+
+        mp4 = project_dir / str(rec.get("file") or f"{cid}.mp4")
+        if mp4.is_file():
+            _safe_copy(mp4, cdir / "final.mp4")
+
+        if rec.get("clean_file"):
+            clean_p = project_dir / str(rec["clean_file"])
+            if clean_p.is_file():
+                _safe_copy(clean_p, cdir / "clean.mp4")
+
+        if rec.get("thumbnail"):
+            thumb_p = project_dir / str(rec["thumbnail"])
+            if thumb_p.is_file():
+                _safe_copy(thumb_p, cdir / "thumbnail.jpg")
+
+        for ext in (".srt", ".vtt"):
+            sub_p = mp4.with_suffix(ext)
+            if sub_p.is_file():
+                _safe_copy(sub_p, cdir / f"captions{ext}")
+
+        pkg_p = project_dir / str(rec.get("package") or f"packages/{cid}.json")
+        pkg_data = read_json(pkg_p, {}) if pkg_p.is_file() else {}
+        if not isinstance(pkg_data, dict):
+            pkg_data = {}
+        clip_qa = qa_by_id.get(cid) or rec.get("qa") or {}
+        pkg_out = {
+            **pkg_data,
+            "clip_id": cid,
+            "title": rec.get("title") or pkg_data.get("title") or cid,
+            "description": pkg_data.get("description") or rec.get("caption") or "",
+            "hashtags": rec.get("hashtags") or pkg_data.get("hashtags") or [],
+            "source_timestamps": {"start": rec.get("start"), "end": rec.get("end")},
+            "editorial_score": rec.get("editorial_score") or rec.get("score"),
+            "technical_qa": clip_qa,
+        }
+        write_json(cdir / "metadata.json", pkg_out)
+
+        caption_lines = [
+            str(pkg_out.get("title") or ""),
+            "",
+            str(rec.get("caption") or pkg_out.get("description") or ""),
+            "",
+            " ".join(str(t) for t in (pkg_out.get("hashtags") or [])),
+        ]
+        (cdir / "caption.txt").write_text("\n".join(caption_lines).strip() + "\n", encoding="utf-8")
+
+    return pub_root
+
+
+def write_project_summary(
+    project_dir: Path,
+    video: dict[str, Any],
+    clips_meta: list[dict[str, Any]],
+    qa_report: dict[str, Any] | None = None,
+    cfg: dict[str, Any] | None = None,
+    timing_summary: str = "",
+    shortfall_notice: str | None = None,
+    lo: float = 0.0,
+    hi: float = 0.0,
+) -> Path:
+    """Write `job_resolved.yaml` and a readable `PROJECT_SUMMARY.md` showing Ready vs Needs Review clips."""
+    if cfg:
+        clean_cfg = {
+            k: v
+            for k, v in cfg.items()
+            if not str(k).startswith("_") and not any(s in str(k).lower() for s in _SENSITIVE_CFG_KEYS)
+        }
+        (project_dir / "job_resolved.yaml").write_text(
+            yaml.safe_dump(clean_cfg, sort_keys=False, allow_unicode=True),
+            encoding="utf-8",
+        )
+
+    qa_by_id = {c["id"]: c for c in (qa_report or {}).get("clips", []) if "id" in c}
+    ready_clips: list[str] = []
+    review_clips: list[str] = []
+
+    lines = [
+        f"# myclip Project Summary — {video.get('title') or video.get('name') or project_dir.name}",
+        "",
+        f"- **Output folder:** `{project_dir}`",
+        f"- **Publish-ready folder:** `{project_dir / 'publish'}`",
+        f"- **Source:** `{video.get('url') or ''}` ({clock(lo)} -> {clock(hi)})",
+    ]
+    if timing_summary:
+        lines.append(f"- **Run stats:** {timing_summary}")
+    if shortfall_notice:
+        lines.append(f"- **Selection note:** {shortfall_notice}")
+    lines += [
+        "",
+        "## Clip Status",
+        "",
+        "| Clip | Status | Look | Duration | Editorial | Tech QA | Publish Folder |",
+        "|---|---|---|---:|---:|---:|---|",
+    ]
+
+    for rec in clips_meta:
+        cid = str(rec.get("id") or Path(str(rec.get("file") or "")).stem)
+        pub_name = _pub_folder_name(rec)
+        q = qa_by_id.get(cid) or rec.get("qa") or {}
+        passed = bool(q.get("passed", True))
+        status = "READY" if passed else "NEEDS REVIEW"
+        if passed:
+            ready_clips.append(cid)
+        else:
+            review_clips.append(cid)
+        tqa = q.get("score") if q.get("score") is not None else rec.get("technical_qa_score", "-")
+        lines.append(
+            f"| `{cid}` | **{status}** | `{rec.get('look', '-')}` | {rec.get('seconds', 0):.1f}s | "
+            f"{rec.get('editorial_score') or rec.get('score', '-')} | {tqa} | `publish/{pub_name}/` |"
+        )
+
+    lines += ["", "## Deliverables per Clip", ""]
+    for rec in clips_meta:
+        cid = str(rec.get("id") or Path(str(rec.get("file") or "")).stem)
+        pub_name = _pub_folder_name(rec)
+        lines += [
+            f"### {cid} — {rec.get('title') or cid}",
+            f"- Final video: `publish/{pub_name}/final.mp4`",
+            f"- Metadata & hashtags: `publish/{pub_name}/metadata.json` (`publish/{pub_name}/caption.txt`)",
+            f"- Visual review sheet: `review/{cid}/frames_grid.jpg` (`review/{cid}/review.json`)",
+        ]
+        if rec.get("thumbnail"):
+            lines.append(f"- Thumbnail: `publish/{pub_name}/thumbnail.jpg`")
+        if rec.get("clean_file"):
+            lines.append(f"- Clean video (no overlays): `publish/{pub_name}/clean.mp4`")
+        lines.append("")
+
+    if review_clips:
+        lines += [
+            "## Review Needed",
+            "",
+            f"Run `myclip review \"{project_dir}\" --auto-fix` or specify `--fix move_captions_up,shrink_watermark` for: {', '.join(review_clips)}.",
+            "",
+        ]
+    else:
+        lines += [
+            "## Summary",
+            "",
+            f"All {len(ready_clips)} clip(s) passed automated QA checks and are ready in `publish/`.",
+            "",
+        ]
+
+    summary_path = project_dir / "PROJECT_SUMMARY.md"
+    summary_path.write_text("\n".join(lines), encoding="utf-8")
+    return summary_path

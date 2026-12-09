@@ -6,7 +6,7 @@ import datetime
 import hashlib
 from pathlib import Path
 
-from . import common, creator, highlights, media, produce, profiles, qa, store, transcribe, vision
+from . import common, creator, highlights, media, produce, profiles, qa, review, store, transcribe, vision
 from .common import (
     CACHE_DIR,
     DATA_DIR,
@@ -255,6 +255,13 @@ def process(source: str, opts, cfg: dict) -> dict:
             + ")"
         )
         qa_report = None
+        summary_md = None
+        shortfall = None
+        if len(picks) < int(cfg.get("clips", 3)) or len(made) < int(cfg.get("clips", 3)):
+            shortfall = (
+                f"Generated {len(made)} of {cfg['clips']} requested clip(s) "
+                f"(quality_mode={cfg.get('quality_mode', 'quality_first')}, min_score={cfg.get('min_score', 40)})."
+            )
         if made:
             posting_sheet(outdir, video, made, summary, lo, hi)
             dd = Path(cfg["_data_dir"]) if cfg.get("_data_dir") else None
@@ -263,6 +270,24 @@ def process(source: str, opts, cfg: dict) -> dict:
             except OSError:
                 pass
             qa_report = qa.verify_project(outdir, cfg=cfg, check_signals=True)
+            qa_by_id = {c.get("id"): c for c in qa_report.get("clips", [])}
+            for rec in made:
+                try:
+                    review.generate_clip_review(outdir, rec, cfg=cfg, qa_report=qa_by_id.get(rec["id"]))
+                except Problem:
+                    pass
+            review.populate_publish_folder(outdir, made, qa_report=qa_report)
+            summary_md = review.write_project_summary(
+                outdir,
+                video,
+                made,
+                qa_report=qa_report,
+                cfg=cfg,
+                timing_summary=summary,
+                shortfall_notice=shortfall,
+                lo=lo,
+                hi=hi,
+            )
             db.save_checkpoint(job_id, "validated", {"passed": qa_report["passed"], "average_score": qa_report["average_score"]})
             write_json(work / "progress.json", {"done_until": hi, "at": datetime.datetime.now().isoformat()})
             if not getattr(opts, "keep_audio", False) and not live and not meta.get("is_local"):
@@ -270,17 +295,13 @@ def process(source: str, opts, cfg: dict) -> dict:
         db.update_status(job_id, "completed", stage="done", project_dir=outdir)
         say(summary, "good")
         tag("")
-        shortfall = None
-        if len(made) < int(cfg.get("clips", 3)):
-            shortfall = (
-                f"Generated {len(made)} of {cfg['clips']} requested clip(s) "
-                f"(quality_mode={cfg.get('quality_mode', 'quality_first')}, min_score={cfg.get('min_score', 40)})."
-            )
         return {
             "job_id": job_id,
             "name": meta["name"],
             "title": meta["title"],
             "outdir": outdir,
+            "publish_dir": (outdir / "publish") if made else None,
+            "project_summary": summary_md,
             "requested_clips": int(cfg.get("clips", 3)),
             "clips": made,
             "shortfall_notice": shortfall,
