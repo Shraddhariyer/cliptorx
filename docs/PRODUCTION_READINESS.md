@@ -3,7 +3,7 @@
 **Audit Date:** 2026-12-09  
 **Branch:** `feature/agent-first-myclip` (`v0.2.0` baseline at `c3a0f3a`)  
 **Audited Host Environment:** Windows 11 (`10.0.26300`), Python `3.14.4`, FFmpeg `9.1`, 8 CPU cores, `12.6 GB` RAM, CPU-only (`cuda_devices: 0`), encoders `h264_qsv`, `h264_mf`, `libx264`.  
-**Offline Cached Assets Found:** Whisper `tiny` (`<user-home>\.myclip\models\whisper`), Windows SAPI TTS (`Microsoft David Desktop`, `Microsoft Zira Desktop`). No pre-existing long real streams or GPU hardware present locally.
+**Offline Cached Assets Found:** Whisper `tiny` (`%USERPROFILE%\.myclip\models\whisper`), Windows SAPI TTS (`Microsoft David Desktop`, `Microsoft Zira Desktop`). No pre-existing long real streams or GPU hardware present locally.
 
 ---
 

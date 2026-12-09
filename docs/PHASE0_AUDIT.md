@@ -9,7 +9,7 @@
 ## 1. Dependency & Python 3.14 Compatibility Audit
 
 ### Observed Results
-- An isolated virtual environment (`<workspace>\.venv`) was created with **Python 3.14.4**.
+- An isolated virtual environment (`./.venv`) was created with **Python 3.14.4**.
 - Installed `pip install -e ".[all]" pyyaml ruff` cleanly with **zero wheel build failures**:
   - `faster-whisper==1.2.1`
   - `ctranslate2==4.9.2` (`cp314-win_amd64`)

@@ -3,22 +3,28 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>myclip — Agent-First, Local-First AI Video Clipping Toolkit</title>
-  <meta name="description" content="100% free, local-first open-source video clipping toolkit for IDE coding agents and creators. Faster-Whisper captions, smart framing, Hinglish support, creator brand kits, and local Web Studio." />
+  <title>myclip v0.3.0 — Agent-First, Local-First AI Video Clipping Toolkit</title>
+  <meta name="description" content="Free, open-source, local-first video clipping toolkit for IDE coding agents and content creators. Faster-Whisper Hinglish/multilingual captions, HUD-aware framing, creator watermarks, and automated QA." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="notice-banner">
+    Static informational site only &mdash; <strong>no video uploads happen here</strong>. Download the ZIP, extract locally, and instruct your IDE agent on your own machine.
+  </div>
+
   <header class="topbar">
     <div class="container nav-inner">
       <a href="#top" class="brand">
         <span class="brand-badge">MC</span>
-        <span>myclip</span>
+        <span>myclip <small style="font-weight:500;color:var(--muted);font-size:0.78rem;">v0.3.0</small></span>
       </a>
       <nav class="nav-links">
-        <a href="#agents">Agent-First</a>
+        <a href="#quickstart">3-Step Start</a>
+        <a href="#layouts">Before &amp; After</a>
         <a href="#captions">Captions</a>
-        <a href="#features">Features</a>
-        <a href="#install">Install</a>
+        <a href="#prompts">Prompts</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#agents">Agents</a>
         <a href="#faq">FAQ</a>
       </nav>
     </div>
@@ -26,52 +32,107 @@
 
   <main id="top">
     <section class="hero container">
-      <div class="pill-badge">100% Open Source • Local-First • Zero Subscriptions</div>
-      <h1>Turn 3-hour streams &amp; videos into vertical shorts using <span>natural language</span>.</h1>
+      <div class="pill-badge">MIT Open Source &bull; 100% Local Execution &bull; Zero Subscriptions</div>
+      <h1>Turn long streams &amp; videos into vertical shorts using <span>natural language</span>.</h1>
       <p class="hero-sub">
-        Run locally on CPU or GPU via Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode, CLI, or Web Studio.
-        No cloud accounts, no mandatory API keys, no clip limits, no forced watermarks.
+        Download the toolkit, extract it, open the folder in your compatible IDE agent (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode), and describe your edits. No cloud accounts, mandatory API keys, clip caps, or forced branding.
       </p>
       <div class="hero-actions">
-        <a href="#install" class="btn primary">Quick Install</a>
-        <a href="#captions" class="btn ghost">Preview Caption Styles</a>
+        <a href="#quickstart" class="btn primary">Download &amp; Install v0.3.0</a>
+        <a href="#prompts" class="btn ghost">Copy Agent Prompts</a>
       </div>
 
       <div class="terminal-card">
         <div class="terminal-bar">
-          <span>Natural Language Prompt &rarr; JobSpec &rarr; Verified Clips</span>
-          <button class="copy-btn" data-copy="myclip clip stream.mp4 --prompt &quot;Find the 10 funniest moments, 30-60s vertical shorts, Hinglish animated captions, stack facecam and gameplay, remove silence, watermark @YourYT @YourIG&quot; --json">Copy Command</button>
+          <span>Natural Language Prompt &rarr; Validated JobSpec &rarr; Publish Folder + QA</span>
+          <button class="copy-btn" data-copy='Take my gaming video, find the best moments, create vertical YouTube Shorts and Instagram Reels, add professional Hinglish captions, remove unnecessary silence, keep my gameplay and facecam visible, apply suitable zooms and editing effects, and add my YouTube and Instagram channel names as watermarks. Give me the final publish-ready videos with titles, descriptions and hashtags.'>Copy Agent Prompt</button>
         </div>
-        <pre><code>$ myclip clip stream.mp4 --prompt "Find the 10 funniest moments, 30-60s vertical shorts, Hinglish animated captions, stack facecam and gameplay, remove silence, watermark @YourYT @YourIG" --json</code></pre>
+        <pre><code>"Take my gaming video, find the best moments, create vertical YouTube Shorts and Instagram Reels, add professional Hinglish captions, remove unnecessary silence, keep my gameplay and facecam visible, apply suitable zooms and editing effects, and add my YouTube and Instagram channel names as watermarks. Give me the final publish-ready videos with titles, descriptions and hashtags."</code></pre>
       </div>
     </section>
 
-    <section id="agents" class="section container">
-      <h2>Built for Compatible Coding Agents</h2>
-      <p class="section-sub">Open the extracted repository in your IDE agent and describe the edit you want. Canonical specs compile directly into validated YAML/JSON pipelines.</p>
-      <div class="grid-4">
+    <section id="quickstart" class="section container">
+      <h2>How It Works (3 Local Steps)</h2>
+      <p class="section-sub">Your media stays on your machine from start to finish. Build a clean release archive locally with <code>python scripts/package_release.py</code> or grab a tagged release ZIP.</p>
+      <div class="grid-3">
         <article class="card">
-          <h3>IDE &amp; CLI Integrations</h3>
-          <p>Includes native entry points in <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursor/rules/</code>, <code>.github/copilot-instructions.md</code>, and <code>.agents/skills/myclip/SKILL.md</code>.</p>
+          <div class="step-num">1</div>
+          <h3>Extract Release ZIP</h3>
+          <p>Unzip <code>myclip-v0.3.0.zip</code> anywhere (including spaced or non-ASCII folders) and open it in Antigravity, VS Code, Cursor, Claude Code, or terminal.</p>
         </article>
         <article class="card">
-          <h3>Structured JobSpec v1.0</h3>
-          <p>Pydantic-validated YAML/JSON specs lock exact clip count, length, captions, framing, branding, and export formats before FFmpeg runs.</p>
+          <div class="step-num">2</div>
+          <h3>One-Command Local Setup</h3>
+          <p>Run <code>.\install.ps1</code> (Windows) or <code>bash ./install.sh</code> (Linux/macOS) to create <code>.venv</code>, detect FFmpeg/GPU encoders, and verify smoke renders.</p>
         </article>
         <article class="card">
-          <h3>Machine-Readable Output</h3>
-          <p><code>--json</code> results, <code>--jsonl-events</code> progress streams, and automated post-render checks via <code>myclip validate</code> and <code>quality-report.json</code>.</p>
+          <div class="step-num">3</div>
+          <h3>Instruct Agent &amp; Publish</h3>
+          <p>Paste your request or run <code>myclip clip ... --json</code>. Inspect <code>review/&lt;clip&gt;/frames_grid.jpg</code> and upload directly from <code>publish/&lt;clip&gt;/</code>.</p>
         </article>
-        <article class="card">
-          <h3>Strict Local Safety</h3>
-          <p>SSRF guards, path-traversal prevention, untrusted transcript sandboxing, and read-only treatment of your original source videos.</p>
-        </article>
+      </div>
+      <div class="grid-2" style="margin-top:16px;">
+        <div class="terminal-card">
+          <div class="terminal-bar">
+            <span>Windows PowerShell (Verified Python 3.14 &bull; CPU / QSV / NVENC)</span>
+            <button class="copy-btn" data-copy="powershell -ExecutionPolicy Bypass -File .\install.ps1">Copy</button>
+          </div>
+          <pre><code>powershell -ExecutionPolicy Bypass -File .\install.ps1
+.\.venv\Scripts\myclip.exe doctor --json
+.\.venv\Scripts\myclip.exe onboard --name "MyChannel" --youtube "@myyt" --instagram "@myig"</code></pre>
+        </div>
+        <div class="terminal-card">
+          <div class="terminal-bar">
+            <span>Linux / macOS (Bash &bull; Python 3.10&ndash;3.14)</span>
+            <button class="copy-btn" data-copy="bash ./install.sh">Copy</button>
+          </div>
+          <pre><code>bash ./install.sh
+./.venv/bin/myclip doctor --json
+./.venv/bin/myclip onboard --name "MyChannel" --youtube "@myyt" --instagram "@myig"</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="layouts" class="section container">
+      <h2>Before &amp; After Framing + Gaming HUD Intelligence</h2>
+      <p class="section-sub">Switch framing presets interactively. <code>stack</code>, <code>stack_bottom</code>, full-width <code>pip</code> (minimap-safe for BGMI/Valorant/GTA), and podcast <code>duo</code> preserve critical visual context while avoiding caption &amp; watermark collisions.</p>
+      <div class="layout-showcase">
+        <div class="preset-buttons">
+          <button class="layout-btn active" data-layout="stack">Gaming Stack (Top Cam)</button>
+          <button class="layout-btn" data-layout="stack_bottom">Gaming Stack Bottom</button>
+          <button class="layout-btn" data-layout="pip">Full-Width PiP (HUD Safe)</button>
+          <button class="layout-btn" data-layout="duo">Podcast Duo Split</button>
+        </div>
+        <div class="before-after">
+          <div>
+            <div style="font-size:0.75rem;color:var(--muted);margin-bottom:6px;text-align:center;">BEFORE (16:9 Source)</div>
+            <div class="source-16x9">
+              <div style="display:flex;justify-content:space-between;">
+                <span class="hud-tag">MINIMAP</span>
+                <span class="hud-tag">KILL FEED</span>
+              </div>
+              <div style="text-align:center;font-size:0.78rem;color:var(--muted);">16:9 Stream / Podcast Feed</div>
+              <div class="cam-inset">CAM</div>
+            </div>
+          </div>
+          <div class="arrow-sep">&rarr;</div>
+          <div class="phone-preview">
+            <div style="font-size:0.75rem;color:var(--muted);">AFTER (9:16 Output)</div>
+            <div class="phone-screen">
+              <div class="phone-title">CLUTCH WIN 1v4</div>
+              <div class="phone-wm"><span class="wm-dot wm-yt"></span>@YT <span class="wm-dot wm-ig"></span>@IG</div>
+              <div class="layout-pane" id="layoutPreviewPane"></div>
+              <div class="phone-progress"><div class="phone-progress-fill"></div></div>
+            </div>
+          </div>
+          <p class="preset-desc" id="layoutDesc" style="width:100%;">Gaming Stack (top facecam 40% + gameplay bottom 60%): automatically separates facecam from live HUD center.</p>
+        </div>
       </div>
     </section>
 
     <section id="captions" class="section container">
-      <h2>Accurate Multilingual &amp; Hinglish Captions</h2>
-      <p class="section-sub">Hardware-aware Faster-Whisper with hallucination filtering, word-level timing lock, domain glossaries, speaker colors, and zero overlapping ASS cues.</p>
+      <h2>Accurate Hinglish &amp; Multilingual Captions</h2>
+      <p class="section-sub">Faster-Whisper inference with domain gaming glossaries (BGMI, Valorant, CS2), Hinglish Romanization, hallucination/repetition guards, speaker diarization colors, and automated caption collision checks.</p>
       <div class="caption-showcase">
         <div class="preset-buttons" id="presetButtons">
           <button class="preset-btn active" data-preset="hormozi">Hormozi Pop</button>
@@ -83,89 +144,160 @@
         </div>
         <div class="phone-preview">
           <div class="phone-screen">
-            <div class="phone-title" id="previewTitle">INSANE CLUTCH MOMENT</div>
-            <div class="phone-wm">YT: @Creator &bull; IG: @creator.ig</div>
+            <div class="phone-title">INSANE CLUTCH MOMENT</div>
+            <div class="phone-wm"><span class="wm-dot wm-yt"></span>@Creator <span class="wm-dot wm-ig"></span>@creator.ig</div>
             <div class="phone-caption style-hormozi" id="previewCaption">
               <span>BHAI</span> <span class="active">KYA</span> <span>CLUTCH</span> <span>THAA!</span>
             </div>
             <div class="phone-progress"><div class="phone-progress-fill"></div></div>
           </div>
-          <p class="preset-desc" id="presetDesc">Punchy uppercase word-by-word accent bounce designed for vertical retention.</p>
+          <p class="preset-desc" id="presetDesc">Punchy uppercase active-word emphasis designed for fast vertical hooks.</p>
         </div>
       </div>
     </section>
 
-    <section id="features" class="section container">
-      <h2>Everything Creators Actually Need</h2>
-      <div class="grid-3">
-        <article class="card">
-          <h3>Multimodal Moment Picking</h3>
-          <p>Combines audio dB excitement spikes, OpenCV visual motion + scene cuts + HUD activity, speech cadence hooks, semantic topic search, and optional chat velocity.</p>
-        </article>
-        <article class="card">
-          <h3>11+ Content Profiles</h3>
-          <p>Auto-tunes scoring weights and pacing for Gaming, Podcast, Interview, Educational, Tutorial, Vlog, Cinematic, Sports, Reaction, Livestream, and General video.</p>
-        </article>
-        <article class="card">
-          <h3>Smart Framing &amp; Layouts</h3>
-          <p>Facecam + gameplay <code>stack</code> with duplicate-cam shift, YuNet mouth-motion active-speaker <code>crop</code>, <code>duo</code> split-screen, and <code>blur</code> fallback.</p>
-        </article>
-        <article class="card">
-          <h3>Audio Mastering &amp; Effects</h3>
-          <p>Sidechain BGM ducking under speech, optional denoiser/compressor, profanity mute &amp; caption masking, jump cuts, color grades, progress bars, and intro/outro stitching.</p>
-        </article>
-        <article class="card">
-          <h3>Creator Brand Kits &amp; Exports</h3>
-          <p>Reusable multi-handle badges (YouTube, Instagram, TikTok, Twitch, Kick), custom logos, CTA pills, <code>clean.mp4</code> (no overlays), thumbnails, and social metadata JSON.</p>
-        </article>
-        <article class="card">
-          <h3>QA, SQLite Resume &amp; Studio</h3>
-          <p>Resumable checkpointed jobs, post-render <code>quality-report.json</code> (LUFS loudness, A/V sync, black frames, subtitle safety), local Web Studio editor, and optional <code>myclip live</code> OBS/ring watcher.</p>
-        </article>
-      </div>
-    </section>
-
-    <section id="install" class="section container">
-      <h2>Install in One Command</h2>
-      <p class="section-sub">Supports Python 3.10&ndash;3.14 on Windows, Linux, and macOS. Extract the release ZIP or clone the repo, then run:</p>
+    <section id="prompts" class="section container">
+      <h2>Copyable Agent Prompt Library</h2>
+      <p class="section-sub">Give any compatible IDE agent natural-language edits. Saved creator preferences persist locally without re-asking.</p>
       <div class="grid-2">
         <div class="terminal-card">
           <div class="terminal-bar">
-            <span>Windows (PowerShell)</span>
-            <button class="copy-btn" data-copy="powershell -ExecutionPolicy Bypass -File .\install.ps1">Copy</button>
+            <span>Viral Gaming + Hinglish + Animated Watermark</span>
+            <button class="copy-btn" data-copy="Take stream.mp4, clip the 5 best gaming moments (25-55s), use viral_gaming style with PiP HUD layout for BGMI, Hinglish captions, silence removal, and animated YouTube @YourYT &amp; Instagram @YourIG watermarks.">Copy Prompt</button>
           </div>
-          <pre><code>powershell -ExecutionPolicy Bypass -File .\install.ps1
-.\.venv\Scripts\myclip.exe doctor --json</code></pre>
+          <pre><code>Take stream.mp4, clip the 5 best gaming moments (25-55s), use viral_gaming style with PiP HUD layout for BGMI, Hinglish captions, silence removal, and animated YouTube @YourYT &amp; Instagram @YourIG watermarks.</code></pre>
         </div>
         <div class="terminal-card">
           <div class="terminal-bar">
-            <span>Linux / macOS (Bash)</span>
-            <button class="copy-btn" data-copy="bash ./install.sh">Copy</button>
+            <span>Creator Profile Overrides + Visual Review</span>
+            <button class="copy-btn" data-copy="Use my usual gaming style, keep YouTube branding but remove Instagram from this clip, and run bounded visual review if captions sit near the HUD.">Copy Prompt</button>
           </div>
-          <pre><code>bash ./install.sh
-./.venv/bin/myclip doctor --json</code></pre>
+          <pre><code>Use my usual gaming style, keep YouTube branding but remove Instagram from this clip, and run bounded visual review if captions sit near the HUD.</code></pre>
         </div>
+      </div>
+    </section>
+
+    <section id="benchmarks" class="section container">
+      <h2>Hardware Requirements &amp; Observed Benchmarks</h2>
+      <p class="section-sub">Honest offline measurements captured locally on Windows 11 (8 CPU cores, 12.6 GB RAM, Python 3.14.4, Faster-Whisper tiny/base, libx264; no CUDA GPU present):</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Workload</th>
+              <th>Source Duration</th>
+              <th>Elapsed</th>
+              <th>Peak RAM</th>
+              <th>QA Result</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>2-Speaker Podcast (TTS + SAPI Speech + Whisper + FFmpeg)</td>
+              <td>18.0s</td>
+              <td>11.43s</td>
+              <td>283.1 MB</td>
+              <td>1 / 1 Pass</td>
+              <td>Full offline transcribe + speaker diarization + 9:16 render</td>
+            </tr>
+            <tr>
+              <td>OBS Multi-Track / Noisy Low-Volume Clip</td>
+              <td>12.0s</td>
+              <td>6.60s &ndash; 7.18s</td>
+              <td>&lt; 300 MB</td>
+              <td>1 / 1 Pass</td>
+              <td>Explicit audio-track selection &amp; speech enhancement</td>
+            </tr>
+            <tr>
+              <td>Silent Gameplay (Visual-Only Fallback)</td>
+              <td>10.0s</td>
+              <td>6.67s</td>
+              <td>&lt; 280 MB</td>
+              <td>1 / 1 Pass</td>
+              <td>Highlights picked from OpenCV frame deltas cleanly</td>
+            </tr>
+            <tr>
+              <td>Long Stream Visual + Env Scan</td>
+              <td>35m (2100s)</td>
+              <td>0.65s vision / 0.20s env</td>
+              <td>599.2 MB</td>
+              <td>10.6 MB cache</td>
+              <td>Constant-memory windowing without whole-file bloat</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="agents" class="section container">
+      <h2>IDE Agent Compatibility &amp; Honest Status</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Environment / Agent</th>
+              <th>Config File in Repo</th>
+              <th>Integration Status</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>CLI / PowerShell &amp; Bash</td>
+              <td><code>myclip</code> entrypoint</td>
+              <td class="tag-verified">Verified on Windows</td>
+              <td>Tested end-to-end incl. clean-room venv install &amp; Whisper inference</td>
+            </tr>
+            <tr>
+              <td>Google Antigravity</td>
+              <td><code>GEMINI.md</code> + <code>.agents/skills/myclip/SKILL.md</code></td>
+              <td class="tag-verified">Verified Workflow</td>
+              <td>Uses <code>--brain agent</code>, <code>--brain gemini</code>, or <code>--brain heuristic</code></td>
+            </tr>
+            <tr>
+              <td>Claude Code / OpenAI Codex / Cursor</td>
+              <td><code>CLAUDE.md</code>, <code>AGENTS.md</code>, <code>.cursor/rules/</code></td>
+              <td>Compatible Formats Included</td>
+              <td>Documented entry points shipped; IDE accounts follow provider policies</td>
+            </tr>
+            <tr>
+              <td>Gemini CLI / Copilot / OpenCode</td>
+              <td><code>GEMINI.md</code>, <code>.github/copilot-instructions.md</code></td>
+              <td>Compatible Formats Included</td>
+              <td>Uses machine-readable <code>--json</code> / <code>--jsonl-events</code> CLI contracts</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
 
     <section id="faq" class="section container">
-      <h2>Privacy, Ownership &amp; FAQ</h2>
+      <h2>Privacy, Ownership, Troubleshooting &amp; FAQ</h2>
       <div class="grid-2">
         <article class="card">
-          <h3>Does myclip require any API keys or subscriptions?</h3>
-          <p>No. FFmpeg processing, Faster-Whisper speech recognition, OpenCV framing, and multimodal heuristic picking run 100% locally offline. Ollama, OpenAI-compatible APIs, and IDE CLI agents are strictly opt-in.</p>
+          <h3>Does myclip upload my videos to any website or cloud backend?</h3>
+          <p>No. This static page never uploads or processes media. FFmpeg, Faster-Whisper, OpenCV framing, creator profiles, QA checks, and Web Studio (<code>127.0.0.1</code>) all run offline locally.</p>
         </article>
         <article class="card">
-          <h3>Who owns my videos and generated clips?</h3>
-          <p>You do. Source files are never overwritten or uploaded anywhere outside your machine unless you explicitly select an external LLM provider for text-based highlight selection.</p>
+          <h3>How are fonts, icons, and third-party licenses handled?</h3>
+          <p><code>myclip</code> is MIT-licensed. Platform badges are drawn procedurally via Pillow geometry, and captions resolve system fonts at runtime&mdash;zero external font or brand icon files are bundled. See <code>docs/THIRD_PARTY_NOTICES.md</code>.</p>
+        </article>
+        <article class="card">
+          <h3>What if Faster-Whisper or yt-dlp isn&apos;t working on Windows?</h3>
+          <p>Run <code>myclip doctor --json</code> to inspect FFmpeg, Python 3.10&ndash;3.14 compatibility, hardware encoders, and Deno runtime availability, or check <code>docs/TROUBLESHOOTING.md</code>.</p>
+        </article>
+        <article class="card">
+          <h3>Can I edit timestamps or move captions manually?</h3>
+          <p>Yes: use natural-language review (<code>myclip review &lt;dir&gt; --fix move_captions_up</code>) or run <code>myclip studio --open</code> for local timeline, facecam, and subtitle editing.</p>
         </article>
       </div>
     </section>
   </main>
 
   <footer class="footer container">
-    <span>myclip &bull; MIT License &bull; Local-First Open Source</span>
-    <span>See README.md &amp; docs/AGENT_GUIDE.md in repository</span>
+    <span>myclip v0.3.0 &bull; MIT License &bull; Local-First Open Source</span>
+    <span><a href="../CHANGELOG.md" style="color:var(--cyan);text-decoration:none;">CHANGELOG</a> &bull; <a href="../docs/AGENT_GUIDE.md" style="color:var(--cyan);text-decoration:none;">AGENT_GUIDE</a> &bull; <a href="../docs/TROUBLESHOOTING.md" style="color:var(--cyan);text-decoration:none;">TROUBLESHOOTING</a></span>
   </footer>
 
   <script src="app.js"></script>

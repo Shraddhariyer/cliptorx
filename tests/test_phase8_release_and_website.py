@@ -42,6 +42,7 @@ def test_website_and_oss_governance_files_present_and_clean():
     html = (ROOT / "website/index.html").read_text(encoding="utf-8")
     assert "styles.css" in html and "app.js" in html
     assert "Zero Subscriptions" in html
+    assert "no video uploads happen here" in html.lower()
     assert "stripe.com" not in html.lower()
 
 
@@ -62,5 +63,17 @@ def test_reproducible_release_zip_and_sha256(tmp_path: Path):
     assert any(n.endswith("/install.ps1") for n in names)
     assert any(n.endswith("/website/index.html") for n in names)
     assert any(n.endswith("/src/myclip/cli.py") for n in names)
-    # Exclude local environments, caches, and generated video artifacts
-    assert not any("/.venv/" in n or "/.git/" in n or "/StreamClips/" in n or n.endswith(".mp4") for n in names)
+    assert any(n.endswith("/src/myclip/creator.py") for n in names)
+    assert any(n.endswith("/src/myclip/editing.py") for n in names)
+    assert any(n.endswith("/src/myclip/review.py") for n in names)
+    # Exclude local environments, caches, profiles, brand-kits, settings, and generated video artifacts
+    assert not any(
+        "/.venv/" in n
+        or "/.git/" in n
+        or "/StreamClips/" in n
+        or "/profiles/" in n
+        or "/brand-kits/" in n
+        or n.endswith("/settings.json")
+        or n.endswith(".mp4")
+        for n in names
+    )
