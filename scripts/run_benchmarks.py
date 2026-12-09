@@ -169,10 +169,11 @@ def run_all() -> dict:
                 "peak_ram_mb": _peak_ram_mb(),
             })
 
-        # 3. Silent / No-Audio gameplay + Multi-track + Portrait->Landscape + Low-res edge cases
+        # 3. Silent / No-Audio gameplay (real motion burst in 5-13s so visual detector picks genuine action)
         no_aud = root / "silent_gameplay.mp4"
         _ff([
-            "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=24:duration=18",
+            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=18",
+            "-vf", "hue=h='if(between(t,5,13),120*sin(4*t),0)',drawbox=x='100+400*abs(sin(t*2))':y=240:w=160:h=160:color=yellow@0.9:t=fill",
             "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(no_aud),
         ])
         t0 = time.time()

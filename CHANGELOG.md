@@ -2,6 +2,28 @@
 
 All notable changes to `myclip` are documented in this file.
 
+## [0.3.0] - 2026-12-09 — Production Refinement, HUD Intelligence & Visual QA Loop
+
+### Added
+- **Creator Onboarding & Reusable Multi-Profiles (`creator.py`, `myclip onboard`, `myclip profile`):**
+  - Save creator names, social handles, channel logo, default platforms, content mode, caption language, editing style, clip durations, and watermark placement locally under `DATA_DIR/profiles/` (excluded from Git and release ZIPs).
+  - Supports natural-language profile delta prompts (`"Use my usual gaming style"`, `"Use my YouTube branding but remove Instagram from this clip"`, `"Make these clips more cinematic than usual"`, `"Keep the same caption style as my previous project"`).
+- **Coherent Editing Styles & Editing Decision Lists (`editing.py`, `effects.py`):**
+  - Added 10 structured editing styles (`viral_gaming`, `clean_gaming`, `cinematic`, `podcast`, `educational`, `storytelling`, `funny_moments`, `minimal`, `high_energy`, `custom`), lower-thirds, freeze-moment hold helper, restrained zoom spacing, and per-clip `edl.json` audit logs.
+- **Gaming HUD Intelligence & Animated Watermarks (`frame.py`, `branding.py`):**
+  - Added static/edge HUD corner detection (`detect_hud_zones`), game presets (`valorant`, `cs2`, `bgmi`, `gta`, `minecraft`), bottom facecam `stack_bottom`, full-width minimap-safe `pip` overlay, face/HUD-aware watermark relocation (`avoid_rects`), and fade-animated/timed watermarks (`watermark_mode=persistent|animated|timed`).
+- **Quality-First Highlight Selection (`highlights.py`):**
+  - Enforced strict `min_score` gating with `quality_mode=quality_first|quantity_first`, transparent `shortfall_notice`, question/setup boundary preservation, lexical Jaccard deduplication, and distinct `editorial_score` vs `technical_qa_score`.
+- **Transcription, Hinglish & Caption Collision Polish (`transcribe.py`, `subs.py`):**
+  - Expanded Hinglish irregular lexicon & gaming/Indic vocabularies (BGMI, Free Fire, Tanglish, Marathi, Bengali), conservative punctuation/casing restoration, `low_confidence_review.json`, `resolve_safe_cap_y`, and `checks/*_captions.jpg` contact sheets.
+- **Visual QA Review Loop & Publish Outputs (`review.py`, `myclip review`):**
+  - Generates per-clip `review/<clip_id>/` contact sheets (`frames_grid.jpg`, `caption_preview.jpg`, `framing_preview.jpg`, `watermark_preview.jpg`), deterministic/heuristic diagnosis fallback, and bounded fix re-renders (`max_attempts=2`).
+  - Bundles publish-ready outputs cleanly in `publish/<clip>/` (`final.mp4`, optional `clean.mp4`, `thumbnail.jpg`, `captions.srt`, `metadata.json`, `caption.txt`), plus `PROJECT_SUMMARY.md` and redacted `job_resolved.yaml`.
+
+### Fixed & Audited
+- Fixed portrait-to-landscape crop aspect distortion in `frame.crop_graph` & `blur_graph`, `peak_dbfs is None` comparison crash in QA retries, VFR framerate clamp + `-fps_mode cfr`, subtitle metadata preservation across jump cuts, `write_srt`/`write_vtt` parent dir creation, Windows `MAX_PATH` publish copies, and removed developer-local paths from Web Studio HTML & docs.
+- Enriched static `website/` with interactive layout/caption before-and-after demos, honest observed benchmarks, 3-step install guide, and zero-server-upload disclosure.
+
 ## [0.2.0] - 2026-12-08 — Agent-First & Production Toolkit Overhaul
 
 ### Added

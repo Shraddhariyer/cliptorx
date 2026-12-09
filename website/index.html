@@ -194,35 +194,35 @@
           </thead>
           <tbody>
             <tr>
-              <td>2-Speaker Podcast (TTS + SAPI Speech + Whisper + FFmpeg)</td>
+              <td>2-Speaker Podcast (SAPI Speech + Whisper + FFmpeg)</td>
               <td>18.0s</td>
-              <td>11.43s</td>
-              <td>283.1 MB</td>
+              <td>13.14s</td>
+              <td>332.6 MB</td>
               <td>1 / 1 Pass</td>
-              <td>Full offline transcribe + speaker diarization + 9:16 render</td>
+              <td>Full offline transcribe + 2-speaker diarization + 9:16 render</td>
             </tr>
             <tr>
               <td>OBS Multi-Track / Noisy Low-Volume Clip</td>
-              <td>12.0s</td>
-              <td>6.60s &ndash; 7.18s</td>
-              <td>&lt; 300 MB</td>
+              <td>18.0s</td>
+              <td>7.14s &ndash; 8.07s</td>
+              <td>332.6 MB</td>
               <td>1 / 1 Pass</td>
               <td>Explicit audio-track selection &amp; speech enhancement</td>
             </tr>
             <tr>
               <td>Silent Gameplay (Visual-Only Fallback)</td>
-              <td>10.0s</td>
-              <td>6.67s</td>
-              <td>&lt; 280 MB</td>
+              <td>18.0s</td>
+              <td>9.93s</td>
+              <td>&mdash;</td>
               <td>1 / 1 Pass</td>
-              <td>Highlights picked from OpenCV frame deltas cleanly</td>
+              <td>Highlights picked cleanly from OpenCV visual/HUD deltas</td>
             </tr>
             <tr>
-              <td>Long Stream Visual + Env Scan</td>
-              <td>35m (2100s)</td>
-              <td>0.65s vision / 0.20s env</td>
-              <td>599.2 MB</td>
-              <td>10.6 MB cache</td>
+              <td>Long Stream Visual + Decode Scan</td>
+              <td>35m (2100.0s)</td>
+              <td>0.94s vision / 0.23s chunk</td>
+              <td>607.0 MB</td>
+              <td>57.76 MB bench disk</td>
               <td>Constant-memory windowing without whole-file bloat</td>
             </tr>
           </tbody>

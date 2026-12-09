@@ -50,11 +50,11 @@
 
 | Scenario | Source Dur | Total Time | Key Timings | Clips / QA Pass | Peak RAM | Notes |
 |---|---|---|---|---|---|---|
-| `two_speaker_english_tts_podcast` (`David`+`Zira`) | `18.0s` | `11.43s` | `tx 3.38s`, `render 7.18s` | `1 / 1` | `283.1 MB` | Real SAPI male+female speech; jump cuts preserved `spk` |
-| `noisy_low_volume_speech` (pink noise + low voice) | `18.0s` | `7.18s` | `tx 1.55s`, `render 4.73s` | `1 / 1` | `295.9 MB` | Transcribed target words under `speech_enhance=True` |
-| `multitrack_obs_track1_speech` (track 0 tone / track 1 voice) | `18.0s` | `6.60s` | `tx 1.41s`, `render 4.48s` | `1 / 1` | `296.3 MB` | Track 1 voice extracted cleanly |
-| `no_audio_gameplay_visual_only` | `18.0s` | `6.67s` | silent fallback | `1 / 1` | - | Fixed `peak_dbfs=None` QA auto-retry crash |
-| `long_35min_benchmark_stream` (`2100.0s`) | `2100.0s` | - | `vision 0.65s`, `decode_180s 0.20s` | - | `600.1 MB` (`10.6 MB` disk) | Synthetic 35-min stream scaling test |
+| `two_speaker_english_tts_podcast` (`David`+`Zira`) | `18.0s` | `13.14s` | `tx 3.49s`, `render 8.06s` | `1 / 1` | `332.6 MB` | Real SAPI male+female speech; detected `["Speaker 1", "Speaker 2"]` |
+| `noisy_low_volume_speech` (pink noise + low voice) | `18.0s` | `7.14s` | `tx 1.31s`, `render 4.39s` | `1 / 1` | `332.6 MB` | Transcribed target words under `speech_enhance=True` |
+| `multitrack_obs_track1_speech` (track 0 tone / track 1 voice) | `18.0s` | `8.07s` | `tx 1.47s`, `render 5.02s` | `1 / 1` | `332.6 MB` | Track 1 voice extracted cleanly |
+| `no_audio_gameplay_visual_only` | `18.0s` | `9.93s` | silent visual fallback | `1 / 1` | - | Active-motion calibration + `peak_dbfs=None` QA guard |
+| `long_35min_benchmark_stream` (`2100.0s`) | `2100.0s` | - | `vision 0.94s`, `decode_180s 0.23s` | - | `607.0 MB` (`57.76 MB` total bench disk) | Synthetic 35-min stream scaling test |
 | `test_v030_media_edge_cases` (`portrait->16:9`, `VFR`, spaced non-ASCII dir) | `4.0s` | `4.38s` | FFmpeg real burn-in | `2 / 2` | - | Fixed portrait crop vertical stretch & `.srt` mkdir |
 
 *Honest limitation:* No native Hindi/Tamil SAPI TTS voices or GPU (`CUDA 0`) hardware exist in this local Windows image; local multi-hour real streamer VODs were also absent locally, so long-duration tests used a synthesized `2100s` FFmpeg stream and two-speaker English SAPI audio.
@@ -64,5 +64,5 @@
 - [x] **Step 6:** Creator Onboarding & reusable multi-profile system (`creator.py`, `myclip onboard`, `myclip profile`, NL profile overrides incl. `"more cinematic"` / `"remove instagram"` / `"same caption style"`, last-project style memory, excluded from git & release archives; verified `20 passed` + `ruff` clean)
 - [x] **Step 7:** Animated watermarks (`persistent`/`animated`/`timed` fade entrance/exit), dynamic face/HUD-aware repositioning (`resolve_safe_watermark_xy(..., avoid_rects)`), gaming HUD detection & presets (`valorant`, `cs2`, `bgmi`, `gta`, `minecraft`), and layouts (`stack_bottom`, `pip`; verified `9 passed` real FFmpeg + HUD tests)
 - [x] **Step 8:** Agent-powered visual QA review bundle (`review.py`: `frames_grid.jpg`, `caption_preview.jpg`, `framing_preview.jpg`, `watermark_preview.jpg`, `review.json`), targeted bounded fix re-renders (`myclip review`, `max_attempts=2` guard + deterministic fallback), `publish/<clip>/` cleanly bundled, `PROJECT_SUMMARY.md`, and `job_resolved.yaml` (with secret redaction & Windows long-path guard; verified `5 passed`)
-- [ ] **Step 9:** Clean-room ZIP install via fresh venv (`install.ps1`), spaces & non-ASCII path verification, security/license audit (`fonts`, `icons`, `FFmpeg`, `StreamClips` exclusion), and static website refinement (`website/`)
-- [ ] **Step 10:** Full `v0.3.0` lint, real tests, benchmarks, clean ZIP build + SHA256 checksums + clean acceptance test execution
+- [x] **Step 9:** Clean-room ZIP install via fresh isolated venv (`install.ps1`, spaces + non-ASCII path `extracted space café\myclip-v0.3.0`), security/license audit (zero `shell=True`, zero bundled proprietary fonts/icons, `StreamClips`/user data exclusion, removed hardcoded developer paths), and static website refinement (`website/`)
+- [x] **Step 10:** Full `v0.3.0` lint, pytest + live Whisper tests, real SAPI/FFmpeg benchmarks, clean `dist/myclip-v0.3.0.zip` + SHA256 checksums, and full natural-language clean-room acceptance execution (`validate_score: 100.0`, `look: stack`, `publish/` + `review/` + `PROJECT_SUMMARY.md`)

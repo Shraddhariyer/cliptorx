@@ -895,7 +895,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(json.dumps(spec.model_dump(mode="json"), indent=2))
                 return 0
 
-        base_cfg = spec.to_cfg() if spec else config.load()
+        base_cfg = spec.to_cfg(data_dir=_data_dir()) if spec else {}
         platforms_raw = getattr(opts, "platforms", None)
         platforms_list = [p.strip() for p in platforms_raw.split(",") if p.strip()] if platforms_raw else None
         cli_overrides = {
@@ -946,8 +946,14 @@ def main(argv: list[str] | None = None) -> int:
             }.items()
             if v is not None
         }
-        opts.explicit_keys = list(cli_overrides.keys())
-        cfg = config.load({**base_cfg, **cli_overrides}, data_dir=_data_dir())
+        spec_explicit = {
+            k: base_cfg[k]
+            for k in (base_cfg.get("_explicit") or [])
+            if k in base_cfg and not str(k).startswith("_")
+        } if spec else {}
+        merged_input = {**spec_explicit, **cli_overrides}
+        opts.explicit_keys = sorted(merged_input.keys())
+        cfg = config.load(merged_input, data_dir=_data_dir())
         if getattr(opts, "profile", None):
             cfg = creator.resolve_profile_defaults(cfg, data_dir=_data_dir())
         words = keywords_for(opts.topic, opts.keywords)

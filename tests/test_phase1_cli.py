@@ -84,3 +84,28 @@ def test_brand_kit_cli_lifecycle(tmp_path, monkeypatch, capsys):
     assert cli.main(["brand", "show", "gamingkit"]) == 0
     shown = json.loads(capsys.readouterr().out)
     assert shown["creator_name"] == "Gamer"
+
+
+def test_clip_prompt_real_cfg_merge_without_unknown_explicit(tmp_path, monkeypatch, capsys):
+    src = tmp_path / "dummy.mp4"
+    src.write_bytes(b"")
+    seen_cfg = {}
+
+    def _fake_process(source, opts, cfg):
+        seen_cfg.update(cfg)
+        return {"name": "Clip", "title": "Game", "outdir": tmp_path, "clips": [], "summary": "ok"}
+
+    monkeypatch.setattr(common, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(cli.pipeline, "process", _fake_process)
+    rc = cli.main([
+        "clip", str(src),
+        "--prompt", "Make 4 vertical shorts of 20-50s in Hinglish with YouTube @TestYT",
+        "--clips", "2", "--json",
+    ])
+    assert rc == 0
+    assert seen_cfg["clips"] == 2
+    assert seen_cfg["language"] == "hinglish"
+    assert seen_cfg["romanize"] is True
+    assert seen_cfg["social_handles"] == {"youtube": "@TestYT"}
+

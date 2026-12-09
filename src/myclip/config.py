@@ -199,6 +199,8 @@ def load(cli: dict[str, Any] | None = None, data_dir: Path | None = None) -> dic
         cfg.update(data)
         explicit.update(data.keys())
     for key, value in (cli or {}).items():
+        if str(key).startswith("_"):
+            continue
         if value is not None:
             if key not in DEFAULTS:
                 raise Problem(f"unknown setting '{key}'")

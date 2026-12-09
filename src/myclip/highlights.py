@@ -503,7 +503,7 @@ def heuristic_pick(
             va, vb = min(int(t), len(motion_arr) - 1), max(1, min(int(np.ceil(w_end)), len(motion_arr)))
             m_peak = float(np.max(motion_arr[va:vb]))
             c_cnt = float(np.sum(cuts_arr[va:vb])) if cuts_arr is not None and len(cuts_arr) else 0.0
-            vis_sig = min(1.0, m_peak * 0.75 + min(1.0, c_cnt / 5.0) * 0.25)
+            vis_sig = min(1.0, m_peak * 2.2 + min(1.0, c_cnt / 3.0) * 0.35)
 
         hud_sig = 0.0
         if hud_arr is not None and len(hud_arr):
@@ -523,13 +523,16 @@ def heuristic_pick(
         speech_sig = min(1.0, (exclaim * 0.12 + hype * 0.12 + min(1.0, wpm / 160.0) * 0.5))
         sem_bonus = max((v for k, v in semantic_boost.items() if abs(k - t) <= span * 0.6), default=0.0)
 
-        weighted = (
-            weights.get("audio", 0.3) * audio_sig
-            + weights.get("visual", 0.25) * vis_sig
-            + weights.get("gaming", 0.1) * hud_sig
-            + weights.get("speech", 0.25) * speech_sig
-            + weights.get("chat", 0.1) * chat_sig
-        )
+        if silent_mode:
+            weighted = max(vis_sig, 0.72 * vis_sig + 0.28 * hud_sig)
+        else:
+            weighted = (
+                weights.get("audio", 0.3) * audio_sig
+                + weights.get("visual", 0.25) * vis_sig
+                + weights.get("gaming", 0.1) * hud_sig
+                + weights.get("speech", 0.25) * speech_sig
+                + weights.get("chat", 0.1) * chat_sig
+            )
         raw_score = 26.0 + weighted * 64.0 + min(15.0, sem_bonus * 6.0)
         score = int(round(min(95.0, max(20.0, raw_score))))
 
