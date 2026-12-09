@@ -302,8 +302,10 @@ def parser() -> argparse.ArgumentParser:
     lv.add_argument("--iterations", type=int, default=None, help="optional max poll cycles before stopping")
     _output_flags(lv)
 
-    su = sub.add_parser("setup", help="install dependencies and download speech/face models")
+    su = sub.add_parser("setup", help="install dependencies and optional speech/face models")
     su.add_argument("--current-env", action="store_true", help="install into current Python environment")
+    su.add_argument("--profile", choices=["core", "studio", "advanced", "agent", "full"], default="core")
+    su.add_argument("--download-models", action="store_true", help="pre-download Whisper base and YuNet face models")
     su.add_argument("--verify-smoke", action="store_true", help="run quick synthetic FFmpeg render test")
 
     sk = sub.add_parser("skill", help="install, inspect, remove, or export portable IDE agent skills")
@@ -476,9 +478,11 @@ def main(argv: list[str] | None = None) -> int:
         if opts.command == "doctor":
             return doctor(json_out=json_out)
         if opts.command == "setup":
-            args = []
+            args = ["--profile", getattr(opts, "profile", "core")]
             if opts.current_env:
                 args.append("--current-env")
+            if getattr(opts, "download_models", False):
+                args.append("--download-models")
             if opts.verify_smoke:
                 args.append("--verify-smoke")
             return setup_env.main(args)

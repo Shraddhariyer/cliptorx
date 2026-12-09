@@ -108,25 +108,36 @@ def make_venv() -> None:
     good("private Python env created")
 
 
-def install_packages(py_exe: str) -> None:
-    print("Installing Python packages...")
+PROFILE_EXTRAS: dict[str, str] = {
+    "core": "",
+    "studio": "[studio]",
+    "advanced": "[advanced]",
+    "agent": "[agent]",
+    "full": "[full]",
+}
+
+
+def install_packages(py_exe: str, profile: str = "core") -> None:
+    prof = profile if profile in PROFILE_EXTRAS else "core"
+    extras = PROFILE_EXTRAS[prof]
+    print(f"Installing Python packages (profile={prof})...")
     repo_root = Path(__file__).resolve().parents[2]
     uv = shutil.which("uv")
     if (repo_root / "pyproject.toml").exists():
-        target = f"{repo_root}[all]"
+        target = f"{repo_root}{extras}"
         if uv:
             cmd = [uv, "pip", "install", "-q", "--python", py_exe, "-e", target]
         else:
             subprocess.run([py_exe, "-m", "pip", "install", "-q", "-U", "pip"], check=True)
-            cmd = [py_exe, "-m", "pip", "install", "-q", "-e", target]
+            cmd = [py_exe, "-m", "pip", "install", "--retries", "8", "--timeout", "60", "-q", "-e", target]
     else:
         cmd = (
             [uv, "pip", "install", "-q", "--python", py_exe, "-U", *PACKAGES]
             if uv
-            else [py_exe, "-m", "pip", "install", "-q", "-U", *PACKAGES]
+            else [py_exe, "-m", "pip", "install", "--retries", "8", "--timeout", "60", "-q", "-U", *PACKAGES]
         )
     subprocess.run(cmd, check=True)
-    good("Python packages")
+    good(f"Python packages ({prof})")
 
 
 def download_models(py_exe: str, model_names: tuple[str, ...] = ("base",)) -> None:
@@ -200,7 +211,17 @@ def main(args: list[str] | None = None) -> int:
     if "--verify-smoke" in argv:
         return 0 if verify_smoke() else 1
 
-    print("myclip setup\n")
+    profile = "core"
+    for i, a in enumerate(argv):
+        if a == "--profile" and i + 1 < len(argv) and argv[i + 1] in PROFILE_EXTRAS:
+            profile = argv[i + 1]
+        elif a.startswith("--profile="):
+            cand = a.split("=", 1)[1]
+            if cand in PROFILE_EXTRAS:
+                profile = cand
+
+    want_models = "--download-models" in argv
+    print(f"myclip setup (profile={profile})\n")
     if not check_tools():
         print("\nInstall the MISSING items above, open a new terminal, and run setup again.")
         return 1
@@ -210,8 +231,11 @@ def main(args: list[str] | None = None) -> int:
     else:
         make_venv()
         py_exe = str(VENV_PY)
-    install_packages(py_exe)
-    download_models(py_exe)
+    install_packages(py_exe, profile=profile)
+    if want_models:
+        download_models(py_exe)
+    else:
+        print("  [skip]    model pre-download skipped (pass --download-models to pre-cache Whisper/YuNet)")
     make_data_dir()
     verify_smoke()
     print("\nREADY. Run `myclip doctor --json` or `myclip studio --open`.")
