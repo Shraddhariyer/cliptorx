@@ -14,7 +14,9 @@ from types import SimpleNamespace
 from . import (
     brains,
     branding,
+    common,
     config,
+    creator,
     discover,
     hardware,
     highlights,
@@ -43,6 +45,11 @@ from .common import (
 )
 
 AGENT_EXIT = 3
+_INITIAL_DATA_DIR = DATA_DIR
+
+
+def _data_dir() -> Path:
+    return DATA_DIR if DATA_DIR != _INITIAL_DATA_DIR else common.DATA_DIR
 
 
 def _output_flags(p: argparse.ArgumentParser) -> None:
@@ -138,6 +145,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--fade", dest="fade_io", action="store_true", default=None, help="subtle video/audio fade in/out")
     c.add_argument("--progress-bar", action="store_true", default=None, help="animated progress bar along bottom edge")
     c.add_argument("--speed", dest="speed_factor", type=float, default=None, help="playback speed multiplier (e.g. 1.1)")
+    c.add_argument("--profile", help="apply saved creator onboarding profile slug")
     c.add_argument("--brand-kit", help="apply saved creator brand kit by name")
     c.add_argument("--watermark", help='overlay channel handle watermark, e.g. "@MyChannel"')
     c.add_argument("--logo", dest="logo_path", help="path to creator PNG/JPG logo badge")
@@ -209,6 +217,53 @@ def parser() -> argparse.ArgumentParser:
     br_show = br_sub.add_parser("show", help="show a saved brand kit")
     br_show.add_argument("name")
     _output_flags(br_show)
+
+    def _profile_flags(pr_p: argparse.ArgumentParser) -> None:
+        pr_p.add_argument("--name", dest="creator_name", help="creator display name")
+        pr_p.add_argument("--slug", help="profile slug name (default derived from creator name)")
+        pr_p.add_argument("--youtube", help="YouTube handle e.g. @mychannel")
+        pr_p.add_argument("--instagram", help="Instagram handle")
+        pr_p.add_argument("--tiktok", help="TikTok handle")
+        pr_p.add_argument("--twitch", help="Twitch handle")
+        pr_p.add_argument("--kick", help="Kick handle")
+        pr_p.add_argument("--logo", help="path to creator logo PNG/JPG")
+        pr_p.add_argument("--mode", choices=list(schema.CONTENT_MODES), default="gaming")
+        pr_p.add_argument("--language", default="hinglish", help="preferred caption language")
+        pr_p.add_argument("--style", dest="editing_style", choices=[
+            "custom", "viral_gaming", "clean_gaming", "cinematic", "podcast",
+            "educational", "storytelling", "funny_moments", "minimal", "high_energy",
+        ], default="viral_gaming")
+        pr_p.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS), default="hormozi")
+        pr_p.add_argument("--min", dest="min_len", type=int, default=20)
+        pr_p.add_argument("--max", dest="max_len", type=int, default=59)
+        pr_p.add_argument("--platforms", default="youtube_shorts", help="comma-separated default export platforms")
+        pr_p.add_argument("--position", default="top-right", choices=["top-left", "top-right", "bottom-left", "bottom-right"])
+        pr_p.add_argument("--opacity", type=float, default=0.75)
+        pr_p.add_argument("--cta", help="optional default CTA text")
+        pr_p.add_argument("--set-default", action="store_true", help="set as default profile in settings.json")
+
+    ob = sub.add_parser("onboard", help="run creator onboarding and save reusable preferences")
+    _profile_flags(ob)
+    ob.add_argument("--non-interactive", action="store_true", help="skip interactive prompts for omitted values")
+    _output_flags(ob)
+
+    pr = sub.add_parser("profile", help="manage saved creator profiles")
+    pr_sub = pr.add_subparsers(dest="profile_action", required=True)
+    pr_list = pr_sub.add_parser("list", help="list saved creator profiles")
+    _output_flags(pr_list)
+    pr_create = pr_sub.add_parser("create", help="create or update a creator profile")
+    pr_create.add_argument("profile_slug", help="profile slug identifier")
+    _profile_flags(pr_create)
+    _output_flags(pr_create)
+    pr_use = pr_sub.add_parser("use", help="switch active creator profile")
+    pr_use.add_argument("profile_slug")
+    _output_flags(pr_use)
+    pr_show = pr_sub.add_parser("show", help="show active or named creator profile")
+    pr_show.add_argument("profile_slug", nargs="?")
+    _output_flags(pr_show)
+    pr_miss = pr_sub.add_parser("missing", help="check missing creator onboarding preferences")
+    pr_miss.add_argument("profile_slug", nargs="?")
+    _output_flags(pr_miss)
 
     rsm = sub.add_parser("resume", help="resume a previously saved or interrupted job by job ID")
     rsm.add_argument("job_id", help="job ID from `myclip status --json`")
@@ -489,7 +544,8 @@ def main(argv: list[str] | None = None) -> int:
                 say(f"live session ended: {len(clips_made)} clip(s) saved in {outdir}", "good")
             return 0
         if opts.command == "brand":
-            bdir = branding.brand_kits_dir(data_dir=DATA_DIR)
+            dd = _data_dir()
+            bdir = branding.brand_kits_dir(data_dir=dd)
             if opts.brand_action == "list":
                 kits = [p.stem for p in sorted(bdir.glob("*.json"))]
                 if json_out:
@@ -522,18 +578,94 @@ def main(argv: list[str] | None = None) -> int:
                     ),
                     watermark=schema.WatermarkConfig(enabled=True, position=opts.position, opacity=opts.opacity),
                 )
-                dest = branding.save_brand_kit(opts.name, kit.model_dump(mode="json"), data_dir=DATA_DIR)
+                dest = branding.save_brand_kit(opts.name, kit.model_dump(mode="json"), data_dir=dd)
                 if json_out:
                     _emit_json({"saved": str(dest), "brand": kit.model_dump(mode="json")}, True)
                 else:
                     print(f"Saved brand kit '{opts.name}' -> {dest}")
                 return 0
             if opts.brand_action == "show":
-                data = branding.load_brand_kit(opts.name, data_dir=DATA_DIR)
+                data = branding.load_brand_kit(opts.name, data_dir=_data_dir())
                 if not data:
                     raise Problem(f"brand kit '{opts.name}' not found")
                 print(json.dumps(data, indent=2))
                 return 0
+
+        if opts.command in ("onboard", "profile"):
+            dd = _data_dir()
+            if opts.command == "profile":
+                if opts.profile_action == "list":
+                    items = creator.list_profiles(data_dir=dd)
+                    active = creator.get_active_profile_name(data_dir=dd)
+                    if json_out:
+                        _emit_json({"active": active, "profiles": items, "dir": str(creator.profiles_dir(dd))}, True)
+                    else:
+                        print("Creator profiles:", ", ".join(p["slug"] for p in items) if items else "(none)")
+                    return 0
+                if opts.profile_action == "use":
+                    prof = creator.set_active_profile(opts.profile_slug, data_dir=dd)
+                    if json_out:
+                        _emit_json({"active": prof.slug, "profile": prof.model_dump(mode="json")}, True)
+                    else:
+                        say(f"active creator profile -> {prof.slug}", "good")
+                    return 0
+                if opts.profile_action == "show":
+                    prof = creator.load_profile(opts.profile_slug, data_dir=dd)
+                    if not prof:
+                        raise Problem(f"creator profile '{opts.profile_slug or 'active'}' not found")
+                    if json_out:
+                        _emit_json({"profile": prof.model_dump(mode="json")}, True)
+                    else:
+                        print(json.dumps(prof.model_dump(mode="json"), indent=2))
+                    return 0
+                if opts.profile_action == "missing":
+                    prof = creator.load_profile(opts.profile_slug, data_dir=dd)
+                    miss = creator.missing_onboarding_fields(prof)
+                    if json_out:
+                        _emit_json({"profile": prof.slug if prof else None, "missing": miss}, True)
+                    else:
+                        print("Missing fields:", ", ".join(miss) if miss else "(complete)")
+                    return 0
+
+            # onboard OR profile create
+            existing = creator.load_profile(getattr(opts, "profile_slug", None) or getattr(opts, "slug", None), data_dir=dd)
+            cname = getattr(opts, "creator_name", None)
+            if opts.command == "onboard" and not cname and not getattr(opts, "non_interactive", False) and sys.stdin.isatty():
+                if not existing or not existing.creator_name:
+                    cname = input("Creator / channel name: ").strip()
+            cname = cname or (existing.creator_name if existing else "") or "Creator"
+            handles = dict(existing.social_handles) if existing else {}
+            for plat in ("youtube", "instagram", "tiktok", "twitch", "kick"):
+                val = getattr(opts, plat, None)
+                if val:
+                    handles[plat] = val
+            slug_val = getattr(opts, "profile_slug", None) or getattr(opts, "slug", None) or (existing.slug if existing else cname)
+            plats = [p.strip() for p in str(opts.platforms or "").split(",") if p.strip()]
+            prof = creator.CreatorProfile(
+                slug=slug_val,
+                creator_name=cname,
+                social_handles=handles,
+                logo_path=opts.logo or (existing.logo_path if existing else None),
+                preferred_mode=opts.mode,
+                preferred_caption_language=opts.language,
+                preferred_editing_style=opts.editing_style,
+                cap_preset=opts.cap_preset,
+                default_min_len=opts.min_len,
+                default_max_len=opts.max_len,
+                default_platforms=plats or ["youtube_shorts"],
+                watermark_pos=opts.position,
+                watermark_opacity=opts.opacity,
+                cta_text=opts.cta or (existing.cta_text if existing else None),
+            )
+            dest = creator.save_profile(prof, set_active=True, data_dir=dd)
+            if getattr(opts, "set_default", False):
+                config.save_user_settings({"profile": prof.slug}, data_dir=dd)
+            miss = creator.missing_onboarding_fields(prof)
+            if json_out:
+                _emit_json({"ok": True, "saved": str(dest), "profile": prof.model_dump(mode="json"), "missing": miss}, True)
+            else:
+                say(f"saved creator profile '{prof.slug}' -> {dest}", "good")
+            return 0
 
         if opts.command == "validate":
             target = Path(opts.target).expanduser()
@@ -681,7 +813,12 @@ def main(argv: list[str] | None = None) -> int:
         # `find` or `clip`
         spec = None
         if getattr(opts, "prompt", None):
-            spec = schema.job_spec_from_prompt(opts.prompt, sources=list(getattr(opts, "urls", [])))
+            spec = schema.job_spec_from_prompt(
+                opts.prompt,
+                sources=list(getattr(opts, "urls", [])),
+                profile=getattr(opts, "profile", None),
+                data_dir=_data_dir(),
+            )
             if getattr(opts, "mode", None):
                 spec.clipping.mode = opts.mode
             if getattr(opts, "topic", None):
@@ -738,6 +875,7 @@ def main(argv: list[str] | None = None) -> int:
                 "fade_io": getattr(opts, "fade_io", None),
                 "progress_bar": getattr(opts, "progress_bar", None),
                 "speed_factor": getattr(opts, "speed_factor", None),
+                "profile": getattr(opts, "profile", None),
                 "brand_kit": getattr(opts, "brand_kit", None),
                 "watermark": getattr(opts, "watermark", None),
                 "logo_path": getattr(opts, "logo_path", None),
@@ -755,7 +893,9 @@ def main(argv: list[str] | None = None) -> int:
             if v is not None
         }
         opts.explicit_keys = list(cli_overrides.keys())
-        cfg = config.load({**base_cfg, **cli_overrides})
+        cfg = config.load({**base_cfg, **cli_overrides}, data_dir=_data_dir())
+        if getattr(opts, "profile", None):
+            cfg = creator.resolve_profile_defaults(cfg, data_dir=_data_dir())
         words = keywords_for(opts.topic, opts.keywords)
 
         if opts.command == "find":

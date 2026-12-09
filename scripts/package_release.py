@@ -25,6 +25,16 @@ EXCLUDE_DIRS = {
     "output",
     "dist",
     "build",
+    "profiles",
+    "brand-kits",
+    "creator-profiles",
+}
+
+EXCLUDE_FILENAMES = {
+    "settings.json",
+    "active_profile.txt",
+    "_active.txt",
+    "_last_style.json",
 }
 
 EXCLUDE_SUFFIXES = {
@@ -53,6 +63,8 @@ def should_include(rel_path: Path) -> bool:
     for part in rel_path.parts:
         if part in EXCLUDE_DIRS or part.endswith(".egg-info"):
             return False
+    if rel_path.name in EXCLUDE_FILENAMES:
+        return False
     if rel_path.suffix.lower() in EXCLUDE_SUFFIXES:
         return False
     return True

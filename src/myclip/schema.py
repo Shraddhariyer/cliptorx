@@ -10,7 +10,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import config
+from . import config, creator
 from .common import Problem
 
 CONTENT_MODES = (
@@ -157,6 +157,7 @@ class JobSpec(BaseModel):
     schema_version: Literal["1.0"] = "1.0"
     project_name: str | None = None
     output_dir: str | None = None
+    profile: str | None = None
     inputs: list[SourceInput] = Field(default_factory=list)
     clipping: ClippingConfig = Field(default_factory=ClippingConfig)
     transcription: TranscriptionConfig = Field(default_factory=TranscriptionConfig)
@@ -225,6 +226,8 @@ class JobSpec(BaseModel):
             "export_thumbnail": self.export.include_thumbnail,
             "export_platforms": list(self.export.platforms),
         }
+        if self.profile:
+            overrides["profile"] = self.profile
         if self.editing.width and self.editing.height:
             overrides["width"] = self.editing.width
             overrides["height"] = self.editing.height
@@ -300,10 +303,13 @@ def job_spec_from_prompt(
     sources: list[str] | None = None,
     youtube_handle: str | None = None,
     instagram_handle: str | None = None,
+    profile: str | None = None,
+    data_dir: Path | None = None,
 ) -> JobSpec:
     """Deterministically compile natural-language instructions into a validated JobSpec."""
     text = str(prompt or "").strip()
     low = text.lower()
+    explicit: set[str] = set()
 
     # Mode detection
     mode = "auto"
@@ -313,6 +319,7 @@ def job_spec_from_prompt(
     ):
         if candidate in low or (candidate == "gaming" and ("stream" in low or "gameplay" in low)):
             mode = candidate
+            explicit.add("mode")
             break
 
     # Clip count detection: e.g. "10 vertical shorts", "ten clips", "5 clips"
@@ -333,8 +340,10 @@ def job_spec_from_prompt(
         a, b = int(m_dur.group(1)), int(m_dur.group(2))
         if 3 <= a < b <= 600:
             min_len, max_len = a, b
+            explicit.update(("min_len", "max_len"))
     elif re.search(r"\bone[- ]minute\b|\b60[- ]?s(?:econds)?\b", low):
         min_len, max_len = 45, 60
+        explicit.update(("min_len", "max_len"))
 
     # Aspect ratio & platform
     aspect = "9:16"
@@ -360,23 +369,31 @@ def job_spec_from_prompt(
     ):
         if lang_name in low:
             language = code
+            explicit.add("language")
             if code == "hinglish":
                 romanize = True
+                explicit.add("romanize")
             break
 
     cap_preset = "hormozi"
     if "without caption" in low or "no caption" in low or "no subtitle" in low:
         cap_preset = "none"
+        explicit.add("cap_preset")
     elif "cinematic" in low:
         cap_preset = "cinematic"
+        explicit.add("cap_preset")
     elif "minimal" in low:
         cap_preset = "minimal"
+        explicit.add("cap_preset")
     elif "pill" in low:
         cap_preset = "pill"
+        explicit.add("cap_preset")
     elif "mrbeast" in low:
         cap_preset = "mrbeast"
+        explicit.add("cap_preset")
     elif "karaoke" in low:
         cap_preset = "karaoke"
+        explicit.add("cap_preset")
 
     editing_style = "custom"
     for phrase, st_key in (
@@ -392,6 +409,7 @@ def job_spec_from_prompt(
     ):
         if phrase in low:
             editing_style = st_key
+            explicit.add("editing_style")
             break
 
     # Framing
@@ -416,35 +434,77 @@ def job_spec_from_prompt(
         m_h = re.search(rf"{plat}[^@\n]{{0,24}}(@[A-Za-z0-9_.-]+)", text, re.I)
         if m_h:
             handles[plat] = m_h.group(1)
+    if handles:
+        explicit.add("social_handles")
 
-    branding_enabled = bool(handles) or "watermark" in low
+    seed_cfg: dict[str, Any] = {
+        "mode": mode,
+        "min_len": min_len,
+        "max_len": max_len,
+        "language": language,
+        "romanize": romanize,
+        "cap_preset": cap_preset,
+        "editing_style": editing_style,
+        "social_handles": handles,
+        "watermark": None,
+        "watermark_pos": "top-right",
+        "watermark_opacity": 0.75,
+        "profile": profile,
+        "export_platforms": [platform],
+    }
+    loaded_prof = creator.load_profile(profile, data_dir=data_dir) if profile else None
+    merged_cfg, _ = creator.apply_creator_profile_nl(
+        text,
+        seed_cfg,
+        profile=loaded_prof,
+        explicit_keys=explicit,
+        data_dir=data_dir,
+    )
+    resolved_handles = dict(merged_cfg.get("social_handles") or {})
+    resolved_wm_pos = str(merged_cfg.get("watermark_pos") or "top-right").replace("-", "_")
+    branding_enabled = bool(resolved_handles) or bool(merged_cfg.get("watermark")) or "watermark" in low or "branding" in low
+
     return JobSpec(
+        profile=merged_cfg.get("profile") or profile,
         inputs=[{"source": s} for s in (sources or [])],
         clipping=ClippingConfig(
-            mode=mode,
-            topic=mode if mode != "auto" else "clips",
+            mode=merged_cfg.get("mode", mode),
+            topic=merged_cfg.get("mode", mode) if merged_cfg.get("mode", mode) != "auto" else "clips",
             focus=text,
             prompt=text,
             target_platform=platform,
             clips=clips,
-            min_len=min_len,
-            max_len=max_len,
+            min_len=int(merged_cfg.get("min_len", min_len)),
+            max_len=int(merged_cfg.get("max_len", max_len)),
         ),
         transcription=TranscriptionConfig(
-            language=language,
-            romanize=romanize,
+            language=str(merged_cfg.get("language", language)),
+            romanize=bool(merged_cfg.get("romanize", romanize)),
         ),
         editing=EditingConfig(
             aspect=aspect,
             layout=layout,
-            cap_preset=cap_preset,
-            editing_style=editing_style,
+            cap_preset=str(merged_cfg.get("cap_preset", cap_preset)),
+            editing_style=str(merged_cfg.get("editing_style", editing_style)),
             jump_cuts=jump_cuts,
             punch_zoom=punch_zoom,
         ),
         branding=BrandingConfig(
             enabled=branding_enabled,
-            social_handles=handles,
-            watermark=WatermarkConfig(enabled=branding_enabled),
+            social_handles=resolved_handles,
+            logo_path=merged_cfg.get("logo_path"),
+            call_to_action=CallToActionConfig(
+                enabled=bool(merged_cfg.get("cta_text")),
+                text=str(merged_cfg.get("cta_text") or "Follow for more"),
+            ),
+            watermark=WatermarkConfig(
+                enabled=branding_enabled,
+                text=merged_cfg.get("watermark"),
+                position=resolved_wm_pos if resolved_wm_pos in ("top_left", "top_right", "bottom_left", "bottom_right") else "top_right",
+                opacity=float(merged_cfg.get("watermark_opacity", 0.75)),
+            ),
+        ),
+        export=ExportConfig(
+            platforms=list(merged_cfg.get("export_platforms") or [platform]),
         ),
     )

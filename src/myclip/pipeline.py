@@ -6,7 +6,7 @@ import datetime
 import hashlib
 from pathlib import Path
 
-from . import common, highlights, media, produce, profiles, qa, store, transcribe, vision
+from . import common, creator, highlights, media, produce, profiles, qa, store, transcribe, vision
 from .common import (
     CACHE_DIR,
     DATA_DIR,
@@ -257,6 +257,11 @@ def process(source: str, opts, cfg: dict) -> dict:
         qa_report = None
         if made:
             posting_sheet(outdir, video, made, summary, lo, hi)
+            dd = Path(cfg["_data_dir"]) if cfg.get("_data_dir") else None
+            try:
+                creator.record_last_project_style(cfg, data_dir=dd)
+            except OSError:
+                pass
             qa_report = qa.verify_project(outdir, cfg=cfg, check_signals=True)
             db.save_checkpoint(job_id, "validated", {"passed": qa_report["passed"], "average_score": qa_report["average_score"]})
             write_json(work / "progress.json", {"done_until": hi, "at": datetime.datetime.now().isoformat()})

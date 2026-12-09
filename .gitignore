@@ -16,6 +16,10 @@ venv/
 /workspace/
 /output/
 /.myclip/
+/profiles/
+/brand-kits/
+settings.json
+active_profile.txt
 *.mp4
 *.mkv
 *.webm

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import branding, editing, effects, exports, frame, media, subs, titlecard, transcribe
+from . import branding, creator, editing, effects, exports, frame, media, subs, titlecard, transcribe
 from .common import Problem, decode, probe, read_json, run, say, slug, write_json
 
 PAD = 5.0
@@ -212,15 +212,16 @@ def _apply_jump_cuts(
 
 
 def _resolve_brand_cfg(cfg: dict) -> dict:
-    """Merge saved creator brand kit settings into `cfg` without clobbering explicit overrides."""
-    kit_name = cfg.get("brand_kit")
+    """Merge saved creator profile and brand kit settings into `cfg` without clobbering explicit overrides."""
+    merged = creator.resolve_profile_defaults(cfg)
+    kit_name = merged.get("brand_kit")
     if not kit_name:
-        return cfg
-    dd = Path(cfg["_data_dir"]) if cfg.get("_data_dir") else None
+        return merged
+    dd = Path(merged["_data_dir"]) if merged.get("_data_dir") else None
     kit = branding.load_brand_kit(str(kit_name), data_dir=dd)
     if not isinstance(kit, dict):
-        return cfg
-    merged = dict(cfg)
+        return merged
+    merged = dict(merged)
     if not merged.get("social_handles") and isinstance(kit.get("social_handles"), dict):
         merged["social_handles"] = dict(kit["social_handles"])
     wm = kit.get("watermark") or {}

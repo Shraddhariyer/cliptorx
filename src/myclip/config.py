@@ -95,6 +95,7 @@ DEFAULTS: dict[str, Any] = {
     "watermark": None,               # e.g. "@mychannel"
     "watermark_opacity": 0.65,
     "watermark_pos": "bottom-right",
+    "profile": None,                 # optional creator onboarding profile slug under DATA_DIR/profiles/
     "brand_kit": None,               # saved brand kit name under DATA_DIR/brand-kits/
     "social_handles": {},            # e.g. {"youtube": "@ch", "instagram": "@ig"}
     "logo_path": None,               # optional PNG/JPG logo badge for watermark
