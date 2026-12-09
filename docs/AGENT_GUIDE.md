@@ -19,11 +19,14 @@ This is the single canonical instruction reference for all AI coding agents oper
    ```bash
    myclip doctor --json
    ```
-2. If not installed yet:
-   - Windows: `powershell -ExecutionPolicy Bypass -File .\install.ps1`
-   - Linux/macOS: `bash ./install.sh`
-   - Or Python-only: `python -m myclip setup`
+2. If not installed yet (defaults to lightweight **core** profile, ~482 MB venv):
+   - Windows: `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile core`
+   - Linux/macOS: `bash ./install.sh --profile core`
+   - Or Python-only: `python -m myclip setup --profile core`
+   - Optional add-ons: `--profile studio` (Web UI), `--profile agent` (local stdio MCP server), `--profile full`
+   - See `docs/INSTALLATION.md` and `docs/MCP_INTEGRATION.md`.
 3. Prefer `.venv/Scripts/myclip` (Windows) or `.venv/bin/myclip` (Unix) when `.venv` exists.
+4. For portable cross-workspace invocation, check `myclip skill status --json` or install via `myclip skill install --agent <target> --scope user`.
 
 ---
 
@@ -56,7 +59,8 @@ When a user describes what clips they want in natural language:
    ```bash
    myclip validate <output_project_dir> --json
    ```
-   Report exact clip paths, `POSTING.md`, `.srt`/`.vtt`, and `checks/*.jpg` locations.
+   Report exact paths in `publish/<clip>/final.mp4`, `publish/<clip>/clean.mp4`, `PROJECT_SUMMARY.md`, `review/<clip>/frames_grid.jpg`, and `packages/<clip>.edl.json`.
+   If using visual inspection, run `myclip review <output_project_dir> --json` (and apply up to `--max-attempts 2` bounded `--fix` / `--auto-fix` adjustments if needed) before final confirmation.
 
 ---
 
@@ -64,13 +68,18 @@ When a user describes what clips they want in natural language:
 
 | Command | Purpose |
 |---|---|
-| `myclip doctor --json` | Hardware (CPU/RAM/GPU/VRAM/encoders), tools, models, backends |
-| `myclip setup --verify-smoke` | Create isolated env, install deps, download models, run FFmpeg smoke render |
+| `myclip doctor --json` | Hardware (CPU/RAM/GPU/VRAM/encoders), tools, models, optional `mcp`, backends |
+| `myclip setup --profile core --verify-smoke` | Create isolated env, install tiered deps (`core`/`studio`/`agent`/`full`), smoke test |
+| `myclip skill status \| install \| remove \| export-bundle` | Install or manage the portable agent skill across 7 IDEs + `.mcp` registrations |
+| `myclip mcp --workspace <dir>` | Start optional local stdio MCP server (requires `.[agent]`, strict workspace confinement) |
+| `myclip onboard ... --json` | Save creator handles, mode, style, language, and watermark defaults locally once |
+| `myclip profile list \| show \| missing \| use` | Inspect or switch saved creator profiles (never ask repeatedly for saved settings) |
 | `myclip find --topic "GTA 6" --json` | Find trending streams on YouTube + `watchlist.txt` |
 | `myclip analyze <source> --json` | Extract metadata, transcribe, detect spikes/highlights (no render) |
 | `myclip clip <source> [flags] --json` | Full pipeline from CLI flags or `--prompt "..."` (`--brand-kit`, `--clean`, `--platforms`) |
 | `myclip run job.yaml --json` | Execute validated YAML/JSON `JobSpec` |
 | `myclip validate <file_or_dir> --json` | Validate a `JobSpec` or run full post-render QA (`quality-report.json`) |
+| `myclip review <dir> [--auto-fix \| --fix ...] --json` | Generate contact sheets (`frames_grid.jpg`, `caption_preview.jpg`) & bounded fixes |
 | `myclip render <dir>` | Batch re-render clips in an existing project directory |
 | `myclip rerender <dir> <clip_id>` | Re-render a single clip from cached `.studio/<clip_id>/src.mp4` |
 | `myclip brand list \| create \| show` | Manage creator brand kits with YouTube/Instagram/TikTok/Twitch/Kick badges |
@@ -78,7 +87,7 @@ When a user describes what clips they want in natural language:
 | `myclip resume <job_id> --json` | Resume interrupted job skipping already-completed clips |
 | `myclip cancel <job_id> --json` | Request cancellation of an active/queued job |
 | `myclip live --watch-dir ... \| --source ...` | Optional rolling-buffer / OBS folder clipper |
-| `myclip studio --open` | Launch optional local Web Studio (`127.0.0.1:8765`) |
+| `myclip studio --open` | Launch optional local Web Studio (`127.0.0.1:8765`, requires `.[studio]`) |
 
 ---
 

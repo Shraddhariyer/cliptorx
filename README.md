@@ -74,24 +74,62 @@ Use whichever backend you prefer — no lock-in:
   - Windows: `winget install DenoLand.Deno`
   - macOS: `brew install deno`
 
-### Install from Source
+### Install from Source (Tiered Profiles)
+
+Start with the lightweight **core** clipping profile (`481.6 MB` measured venv footprint, 42 packages) or add optional groups only when needed (`studio`, `agent`, `advanced`, `full`):
 
 ```bash
-git clone https://github.com/your-username/myclip.git
-cd myclip
-pip install -e ".[all]"
+# Windows (non-admin PowerShell)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile core
+
+# Linux / macOS
+bash ./install.sh --profile core
+
+# Or via pip directly:
+pip install -e .             # Core (clipping, Faster-Whisper, captions, branding, QA)
+pip install -e ".[studio]"   # + FastAPI Web Studio
+pip install -e ".[agent]"    # + Optional Local Stdio MCP Server (mcp>=1.2,<3)
+pip install -e ".[full]"     # All features + dev/test tools
 ```
+
+See [docs/INSTALLATION.md](docs/INSTALLATION.md) for measured footprint tables, model sizes, and offline recovery instructions.
 
 Verify your environment:
 
 ```bash
-myclip doctor
+myclip doctor --json
 ```
 
-Or run the one-command setup helper (creates `~/.myclip` venv, installs dependencies, and pre-downloads Whisper + YuNet models):
+Or run the Python installer (`-DownloadModels` / `--download-models` to pre-cache Whisper `tiny`):
 
 ```bash
-myclip setup
+myclip setup --profile core --verify-smoke
+```
+
+### Portable IDE Agent Skill & Optional Local MCP
+
+Install the documented cross-agent skill bundle once so IDE agents (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode) can operate `myclip` across workspaces without reading internal source code:
+
+```bash
+myclip skill status --json
+myclip skill install --agent antigravity,claude,codex,cursor,gemini,copilot,opencode --scope user
+```
+
+Optionally expose `myclip` tools over local **stdio MCP** (no cloud backend, strictly workspace-confined; see [docs/MCP_INTEGRATION.md](docs/MCP_INTEGRATION.md)):
+
+```bash
+pip install -e ".[agent]"
+myclip mcp --workspace /path/to/videos
+```
+
+### Creator Onboarding & Visual QA Review
+
+Save handles and editing style preferences once, then review generated clips via visual contact sheets (`frames_grid.jpg`, `caption_preview.jpg`, `watermark_preview.jpg`):
+
+```bash
+myclip onboard --name "MyChannel" --youtube "@myyt" --instagram "@myig" --mode gaming --style viral_gaming
+myclip clip ./recording.mp4 --prompt "Use my usual creator profile but make the editing more cinematic." --json
+myclip review ./MyClip/2026-12-09/gaming/recording --json
 ```
 
 ---
@@ -153,18 +191,23 @@ Set `MYCLIP_HOME` to customize where outputs and `.cache/` are stored (default: 
 ├── install.ps1 / install.sh
 ├── scripts/package_release.py
 ├── website/                 # Static showcase site (website/index.html)
-├── docs/                    # AGENT_GUIDE.md, ARCHITECTURE.md, TROUBLESHOOTING.md, THIRD_PARTY_NOTICES.md
+│   ├── docs/                    # AGENT_GUIDE.md, ARCHITECTURE.md, INSTALLATION.md, MCP_INTEGRATION.md, BETA_VALIDATION.md, PRODUCTION_READINESS.md, TROUBLESHOOTING.md, THIRD_PARTY_NOTICES.md
 ├── src/myclip/
-│   ├── cli.py               # CLI (find, analyze, clip, run, validate, render, studio, rerender, brand, live, status, resume, cancel, doctor, setup)
+│   ├── cli.py               # CLI (find, analyze, clip, run, validate, render, review, onboard, profile, skill, mcp, studio, rerender, brand, live, status, resume, cancel, doctor, setup)
+│   ├── skills.py            # Portable cross-agent skill installer & bundle exporter (7 IDE targets)
+│   ├── mcp_server.py        # Optional local stdio MCP server (mcp>=1.2,<3) with workspace & SSRF guards
+│   ├── creator.py           # Persistent creator profiles & natural-language preference overrides
+│   ├── editing.py           # 10 coherent editing styles & transparent EDL logger (edl.json)
+│   ├── review.py            # Visual review contact sheets, bounded auto-fixes & PROJECT_SUMMARY.md
 │   ├── schema.py            # Versioned Pydantic JobSpec (YAML/JSON) & natural-language compiler
 │   ├── hardware.py          # CPU/RAM/GPU/VRAM & hardware H.264 encoder detection
 │   ├── security.py          # SSRF guards, upload/filename sanitization, prompt isolation
-│   ├── common.py            # Accurate audio decoding, probing, JSONL events, logging
+│   ├── common.py            # Accurate audio decoding, probing, Windows long paths, JSONL events
 │   ├── media.py             # Local video, directory batching, fingerprinting, OBS multi-track & yt-dlp
 │   ├── discover.py          # YouTube search + creator watchlist
 │   ├── transcribe.py        # Faster-Whisper GPU/CPU, Hinglish, diarization, dual-language translation
 │   ├── subs.py              # Zero-overlap ASS presets, speaker colors, auto-wrapping, SRT/VTT
-│   ├── frame.py             # Stack, active-speaker crop, duo split, blur, punch zoom
+│   ├── frame.py             # Stack, PiP, active-speaker crop, duo split, blur, punch zoom
 │   ├── vision.py            # Optical motion, scene cuts, gaming/sports HUD visual signals
 │   ├── profiles.py          # 11+ content clipping profiles & auto-detection
 │   ├── effects.py           # Color grade, fades, progress bar, speed ramps, ducking, profanity mute, intro/outro
@@ -175,11 +218,11 @@ Set `MYCLIP_HOME` to customize where outputs and `.cache/` are stored (default: 
 │   ├── live.py              # Optional rolling live buffer & OBS directory watcher
 │   ├── titlecard.py         # Title bars & watermarks
 │   ├── brains.py            # Ollama, OpenAI-compatible, CLI agents, heuristic
-│   ├── highlights.py        # Multimodal highlight scoring & semantic search
+│   ├── highlights.py        # Multimodal highlight scoring, quality_first gating & semantic search
 │   ├── produce.py           # Sync, jump cuts, mastering, Studio fast re-render
 │   ├── pipeline.py          # Checkpointed end-to-end orchestration & QA auto-retry
-│   └── web/                 # FastAPI Web Studio backend & UI (trimming, undo/redo, brand kits, QA)
-└── tests/                   # Pytest unit, FFmpeg render & FastAPI route test suites
+│   └── web/                 # Optional FastAPI Web Studio backend & UI (install ".[studio]")
+└── tests/                   # Pytest unit, FFmpeg, MCP, skill, Whisper, & FastAPI route suites
 ```
 
 ---
@@ -187,7 +230,8 @@ Set `MYCLIP_HOME` to customize where outputs and `.cache/` are stored (default: 
 ## Development & Tests
 
 ```bash
-pip install -e ".[all]"
+pip install -e ".[full]"
+ruff check src tests scripts
 pytest -v
 ```
 
