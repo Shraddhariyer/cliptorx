@@ -117,6 +117,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--section", help='only clip a slice, e.g. "1:00:00-2:30:00"')
     c.add_argument("--new-only", action="store_true", help="only the part after the previous run")
     c.add_argument("--layout", choices=list(config.LAYOUT_MODES))
+    c.add_argument("--game-preset", dest="game_preset", choices=list(config.GAME_PRESETS), help="gaming HUD preservation preset")
+    c.add_argument("--watermark-mode", dest="watermark_mode", choices=list(config.WATERMARK_MODES), help="watermark entrance/timing animation")
     c.add_argument("--aspect", choices=list(config.ASPECT_DIMENSIONS), help="output aspect ratio")
     c.add_argument("--cam", help="facecam box as fractions x,y,w,h (e.g. 0.72,0.0,0.28,0.3)")
     c.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS), help="caption preset")
@@ -853,6 +855,8 @@ def main(argv: list[str] | None = None) -> int:
                 "mode": getattr(opts, "mode", None),
                 "clips": getattr(opts, "clips", None),
                 "layout": getattr(opts, "layout", None),
+                "game_preset": getattr(opts, "game_preset", None),
+                "watermark_mode": getattr(opts, "watermark_mode", None),
                 "aspect": getattr(opts, "aspect", None),
                 "cap_preset": getattr(opts, "cap_preset", None),
                 "editing_style": getattr(opts, "editing_style", None),

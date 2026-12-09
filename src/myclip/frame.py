@@ -12,6 +12,49 @@ SAMPLE_W = 640
 SAMPLE_FPS = 2
 MAX_SAMPLES = 90
 
+GAME_LAYOUT_PRESETS: dict[str, dict[str, object]] = {
+    "valorant": {
+        "default_layout": "stack",
+        "hud_rects": [
+            ("minimap", 0.01, 0.02, 0.19, 0.28),
+            ("scoreboard", 0.30, 0.01, 0.40, 0.09),
+            ("killfeed", 0.78, 0.04, 0.21, 0.22),
+            ("health", 0.28, 0.85, 0.44, 0.14),
+        ],
+    },
+    "cs2": {
+        "default_layout": "stack",
+        "hud_rects": [
+            ("minimap", 0.01, 0.02, 0.21, 0.29),
+            ("scoreboard", 0.35, 0.01, 0.30, 0.09),
+            ("killfeed", 0.76, 0.03, 0.23, 0.24),
+            ("health", 0.02, 0.86, 0.22, 0.12),
+        ],
+    },
+    "bgmi": {
+        "default_layout": "pip",
+        "hud_rects": [
+            ("minimap", 0.77, 0.02, 0.22, 0.27),
+            ("killfeed", 0.02, 0.08, 0.24, 0.20),
+            ("health", 0.32, 0.87, 0.36, 0.11),
+        ],
+    },
+    "gta": {
+        "default_layout": "pip",
+        "hud_rects": [
+            ("minimap", 0.01, 0.72, 0.20, 0.26),
+            ("status", 0.78, 0.04, 0.20, 0.18),
+        ],
+    },
+    "minecraft": {
+        "default_layout": "stack",
+        "hud_rects": [
+            ("hotbar", 0.24, 0.87, 0.52, 0.12),
+            ("scoreboard", 0.82, 0.30, 0.17, 0.35),
+        ],
+    },
+}
+
 
 def sample(path, start: float, length: float, info: dict) -> tuple[np.ndarray, float]:
     """Extract low-res BGR frames from [start, start+length), returning (frames, scale_to_source)."""
@@ -204,7 +247,86 @@ def blur_graph(cfg: dict, info: dict) -> str:
     )
 
 
-def stack_graph(cfg: dict, info: dict, cam: tuple[float, float, float, float]) -> tuple[str, int]:
+def detect_hud_zones(frames: np.ndarray, game_preset: str | None = None) -> dict:
+    """Detect low-motion, high-contrast HUD corners (minimap/scoreboard/killfeed) across sampled frames."""
+    preset_key = str(game_preset or "").strip().lower()
+    preset = GAME_LAYOUT_PRESETS.get(preset_key)
+    hud_rects: list[tuple[str, float, float, float, float]] = list(preset["hud_rects"]) if preset else []  # type: ignore[index]
+    minimap_corner: str | None = None
+    for name, rx, ry, _rw, _rh in hud_rects:
+        if name == "minimap":
+            minimap_corner = f"{'top' if ry < 0.5 else 'bottom'}-{'left' if rx < 0.5 else 'right'}"
+            break
+
+    if len(frames) >= 2:
+        f32 = frames.astype(np.float32)
+        gray = f32.mean(axis=3)  # (N, H, W)
+        t_std = gray.std(axis=0)  # static overlays have low temporal std
+        mean_g = gray.mean(axis=0)
+        grad = np.abs(np.diff(mean_g, axis=1, prepend=mean_g[:, :1])) + np.abs(np.diff(mean_g, axis=0, prepend=mean_g[:1, :]))
+        h, w = mean_g.shape
+        zones = {
+            "top-left": (0.01, 0.02, 0.24, 0.28),
+            "top-right": (0.75, 0.02, 0.24, 0.28),
+            "bottom-left": (0.01, 0.72, 0.24, 0.26),
+            "bottom-right": (0.75, 0.72, 0.24, 0.26),
+            "top-center": (0.30, 0.01, 0.40, 0.12),
+        }
+        existing_names = {r[0] for r in hud_rects}
+        for z_name, (rx, ry, rw, rh) in zones.items():
+            x0, x1 = int(rx * w), min(w, int((rx + rw) * w))
+            y0, y1 = int(ry * h), min(h, int((ry + rh) * h))
+            if x1 <= x0 + 4 or y1 <= y0 + 4:
+                continue
+            z_grad = float(grad[y0:y1, x0:x1].mean())
+            z_motion = float(t_std[y0:y1, x0:x1].mean())
+            # Static UI badges/minimaps show sharper text/line edges than temporal blur/motion
+            if z_grad > 4.5 and z_motion < 12.0 and z_name not in existing_names:
+                hud_rects.append((z_name, rx, ry, rw, rh))
+                if minimap_corner is None and z_name != "top-center":
+                    minimap_corner = z_name
+
+    return {
+        "preset": preset_key or None,
+        "minimap_corner": minimap_corner,
+        "hud_rects": hud_rects,
+    }
+
+
+def _hud_shift_gameplay_x(
+    gx: float,
+    gw: float,
+    sw: int,
+    cam: tuple[float, float, float, float],
+    hud_rects: list[tuple[str, float, float, float, float]] | None,
+) -> float:
+    """Nudge gameplay crop horizontally so centered HUD/action stays inside crop while avoiding cam box."""
+    x, _y, w, _h = cam
+    out_x = gx
+    if out_x < x + w and out_x + gw > x:
+        if x + w / 2 < sw / 2:
+            out_x = min(sw - gw, out_x + min(x + w - out_x, 0.5 * (sw - gw - out_x)))
+        else:
+            out_x = max(0.0, out_x - min(out_x + gw - x, 0.5 * out_x))
+    # Prefer centering around non-cam HUD priority zone (e.g. scoreboard at top-center) when crop allows
+    if hud_rects:
+        for name, rx, _ry, rw, _rh in hud_rects:
+            if name in ("scoreboard", "top-center", "hotbar"):
+                hx_mid = (rx + rw / 2) * sw
+                if hx_mid < out_x:
+                    out_x = max(0.0, hx_mid - gw * 0.25)
+                elif hx_mid > out_x + gw:
+                    out_x = min(sw - gw, hx_mid - gw * 0.75)
+                break
+    return max(0.0, min(float(sw - gw), out_x))
+
+
+def stack_graph(
+    cfg: dict,
+    info: dict,
+    cam: tuple[float, float, float, float],
+    hud_info: dict | None = None,
+) -> tuple[str, int]:
     """Facecam panel on top, gameplay panel below."""
     W, H = int(cfg["width"]), int(cfg["height"])
     top = even(H * cfg["cam_share"])
@@ -216,12 +338,13 @@ def stack_graph(cfg: dict, info: dict, cam: tuple[float, float, float, float]) -
     cx = min(max(x + (w - cw) / 2, 0), sw - cw)
     cy = min(max(y + (h - ch) / 2, 0), sh - ch)
     gw = min(sw, sh * W / low)
-    gx = (sw - gw) / 2
-    if gx < x + w and gx + gw > x:
-        if x + w / 2 < sw / 2:
-            gx = min(sw - gw, gx + min(x + w - gx, 0.5 * (sw - gw - gx)))
-        else:
-            gx = max(0.0, gx - min(gx + gw - x, 0.5 * gx))
+    gx = _hud_shift_gameplay_x(
+        (sw - gw) / 2,
+        gw,
+        sw,
+        cam,
+        (hud_info or {}).get("hud_rects") if cfg.get("preserve_hud", True) else None,
+    )
     return (
         f"[0:v]split=2[c0][g0];"
         f"[c0]crop={even(cw)}:{even(ch)}:{even(cx)}:{even(cy)},"
@@ -230,6 +353,79 @@ def stack_graph(cfg: dict, info: dict, cam: tuple[float, float, float, float]) -
         f"scale={W}:{low}:flags=lanczos,setsar=1[g1];"
         f"[c1][g1]vstack=inputs=2,format=yuv420p[framed]"
     ), top
+
+
+def stack_bottom_graph(
+    cfg: dict,
+    info: dict,
+    cam: tuple[float, float, float, float],
+    hud_info: dict | None = None,
+) -> tuple[str, int]:
+    """Gameplay panel on top, facecam panel cleanly stacked at the bottom."""
+    W, H = int(cfg["width"]), int(cfg["height"])
+    cam_h = even(H * cfg["cam_share"])
+    game_h = H - cam_h
+    sw, sh = info["width"], info["height"]
+    x, y, w, h = cam
+    aim = W / cam_h
+    cw, ch = (h * aim, h) if w / h > aim else (w, w / aim)
+    cx = min(max(x + (w - cw) / 2, 0), sw - cw)
+    cy = min(max(y + (h - ch) / 2, 0), sh - ch)
+    gw = min(sw, sh * W / game_h)
+    gx = _hud_shift_gameplay_x(
+        (sw - gw) / 2,
+        gw,
+        sw,
+        cam,
+        (hud_info or {}).get("hud_rects") if cfg.get("preserve_hud", True) else None,
+    )
+    return (
+        f"[0:v]split=2[g0][c0];"
+        f"[g0]crop={even(gw)}:{even(sh)}:{even(gx)}:0,"
+        f"scale={W}:{game_h}:flags=lanczos,setsar=1[g1];"
+        f"[c0]crop={even(cw)}:{even(ch)}:{even(cx)}:{even(cy)},"
+        f"scale={W}:{cam_h}:flags=lanczos,setsar=1[c1];"
+        f"[g1][c1]vstack=inputs=2,format=yuv420p[framed]"
+    ), game_h
+
+
+def pip_graph(
+    cfg: dict,
+    info: dict,
+    cam: tuple[float, float, float, float],
+    hud_info: dict | None = None,
+) -> tuple[str, int | None, tuple[int, int, int, int]]:
+    """Full-width gameplay preserved on blurred backdrop with crisp PiP facecam in an open HUD corner."""
+    W, H = int(cfg["width"]), int(cfg["height"])
+    sw, sh = info["width"], info["height"]
+    x, y, w, h = cam
+    pip_w = even(min(W * 0.36, max(160, W * 0.34)))
+    cam_ratio = max(0.55, min(1.8, h / max(1.0, w)))
+    pip_h = even(pip_w * cam_ratio)
+    cw, ch = even(min(sw, w)), even(min(sh, h))
+    cx = even(min(max(0.0, x), max(0.0, sw - cw)))
+    cy = even(min(max(0.0, y), max(0.0, sh - ch)))
+
+    mx = int(W * 0.04)
+    my = int(H * 0.05)
+    corner = (hud_info or {}).get("minimap_corner")
+    # Place PiP opposite top-corner HUD / minimap when known
+    if corner == "top-right":
+        pip_x, pip_y = mx, my
+    else:
+        pip_x, pip_y = max(mx, W - pip_w - mx), my
+
+    graph = (
+        f"[0:v]split=3[bg0][fg0][cam0];"
+        f"[bg0]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+        f"boxblur=24:2,eq=brightness=-0.12[bg1];"
+        f"[fg0]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1[fg1];"
+        f"[bg1][fg1]overlay=(W-w)/2:(H-h)/2[base];"
+        f"[cam0]crop={cw}:{ch}:{cx}:{cy},scale={pip_w}:{pip_h}:flags=lanczos,setsar=1,"
+        f"pad={pip_w + 4}:{pip_h + 4}:2:2:color=white@0.85[pip_cam];"
+        f"[base][pip_cam]overlay={pip_x}:{pip_y},format=yuv420p[framed]"
+    )
+    return graph, None, (pip_x, pip_y, pip_w + 4, pip_h + 4)
 
 
 def duo_graph(cfg: dict, info: dict, t1: dict, t2: dict, scale: float) -> tuple[str, int]:
@@ -371,8 +567,14 @@ def plan(
 ) -> tuple[str, str, int | None]:
     """Select framing layout for one clip -> (filtergraph [0:v]->[framed], look_name, seam_y)."""
     want = str(cfg.get("layout") or "auto")
+    preset_key = str(cfg.get("game_preset") or "").strip().lower()
+    if want == "auto" and preset_key in GAME_LAYOUT_PRESETS and cfg.get("preserve_hud", True):
+        # Honor explicit game layout defaults when auto-selecting framing
+        want = str(GAME_LAYOUT_PRESETS[preset_key].get("default_layout") or "auto")
+
     sw, sh = info["width"], info["height"]
     W, H = int(cfg["width"]), int(cfg["height"])
+    memory["_last_avoid_rects"] = []
 
     # Landscape 16:9 output passes through scaled cleanly
     if W > H and want == "auto":
@@ -384,10 +586,21 @@ def plan(
     if forced_cam:
         x, y, w, h = forced_cam
         cam = (x * sw, y * sh, w * sw, h * sh) if max(forced_cam) <= 1.0 else forced_cam
+        if want == "pip":
+            g, seam, pip_box = pip_graph(cfg, info, cam)
+            memory["_last_avoid_rects"] = [pip_box]
+            return g, "pip", seam
+        if want == "stack_bottom":
+            g, seam = stack_bottom_graph(cfg, info, cam)
+            memory["_last_avoid_rects"] = [(0, seam, W, H - seam)]
+            return g, "stack_bottom", seam
         g, seam = stack_graph(cfg, info, cam)
+        memory["_last_avoid_rects"] = [(0, 0, W, seam)]
         return g, "stack", seam
 
     frames, scale = sample(part, start, length, info)
+    hud_info = detect_hud_zones(frames, game_preset=preset_key or None) if cfg.get("preserve_hud", True) else {}
+    memory["_last_hud"] = hud_info
     found = tracks(faces(frames), frames)
     live = [t for t in found if t["alive"] and t["presence"] >= 0.3]
     big = [t for t in live if t["size"] >= cfg["big_face"]]
@@ -395,12 +608,14 @@ def plan(
     if want == "duo" and len(live) >= 2:
         say("  look: duo (split-screen speakers)")
         g, seam = duo_graph(cfg, info, live[0], live[1], scale)
+        memory["_last_avoid_rects"] = [(int(W * 0.2), int(H * 0.1), int(W * 0.6), int(H * 0.25))]
         return g, "duo", seam
 
     if want == "auto" and len(big) >= 2:
         if abs(big[0]["cx"] - big[1]["cx"]) >= 0.25 and big[0]["presence"] >= 0.45 and big[1]["presence"] >= 0.45:
             say("  look: duo (two steady speakers side-by-side)")
             g, seam = duo_graph(cfg, info, big[0], big[1], scale)
+            memory["_last_avoid_rects"] = [(int(W * 0.2), int(H * 0.1), int(W * 0.6), int(H * 0.25))]
             return g, "duo", seam
         if cfg.get("speaker_switch", True) and big[0]["presence"] >= 0.4:
             say("  look: crop (active-speaker tracking)")
@@ -411,10 +626,11 @@ def plan(
     if want in ("auto", "crop") and big:
         if big[0]["presence"] >= 0.5:
             say("  look: crop (follows the face)")
+            memory["_last_avoid_rects"] = [(int(W * 0.25), int(H * 0.15), int(W * 0.5), int(H * 0.35))]
             return crop_graph(cfg, info, big, len(frames), scale), "crop", None
 
     small = [t for t in live if t["size"] < cfg["big_face"]]
-    if small and want in ("auto", "stack"):
+    if small and want in ("auto", "stack", "stack_bottom", "pip"):
         t = small[0]
         if len([s for s in small if s["presence"] >= 0.5]) > 2 and want == "auto":
             say("  look: blur (several small faces, likely thumbnails)")
@@ -426,16 +642,35 @@ def plan(
             cam, how = tuple(mem), "stream cam memory"
         elif how == "overlay edges":
             memory["cam"] = list(cam)
+        if want == "pip":
+            say(f"  look: pip, facecam {int(cam[2])}x{int(cam[3])} over full-width gameplay ({how})")
+            g, seam, pip_box = pip_graph(cfg, info, cam, hud_info=hud_info)
+            memory["_last_avoid_rects"] = [pip_box]
+            return g, "pip", seam
+        if want == "stack_bottom":
+            say(f"  look: stack_bottom, facecam {int(cam[2])}x{int(cam[3])} below gameplay ({how})")
+            g, seam = stack_bottom_graph(cfg, info, cam, hud_info=hud_info)
+            memory["_last_avoid_rects"] = [(0, seam, W, H - seam)]
+            return g, "stack_bottom", seam
         say(
             f"  look: stack, facecam {int(cam[2])}x{int(cam[3])} at {int(cam[0])},{int(cam[1])} ({how})"
         )
-        g, seam = stack_graph(cfg, info, cam)
+        g, seam = stack_graph(cfg, info, cam, hud_info=hud_info)
+        memory["_last_avoid_rects"] = [(0, 0, W, seam)]
         return g, "stack", seam
+
+    if want == "pip":
+        # Full-width gameplay with top-right webcam inset fallback if no small face detected
+        cam = (sw * 0.72, 0.0, sw * 0.28, sh * 0.28)
+        g, seam, pip_box = pip_graph(cfg, info, cam, hud_info=hud_info)
+        memory["_last_avoid_rects"] = [pip_box]
+        return g, "pip", seam
 
     mem = memory.get("cam")
     if mem and want == "auto" and any(_inside(t["box"], mem, scale) for t in found):
         say("  look: stack (using remembered facecam spot)")
-        g, seam = stack_graph(cfg, info, tuple(mem))
+        g, seam = stack_graph(cfg, info, tuple(mem), hud_info=hud_info)
+        memory["_last_avoid_rects"] = [(0, 0, W, seam)]
         return g, "stack", seam
 
     say("  look: blur (no facecam detected)")

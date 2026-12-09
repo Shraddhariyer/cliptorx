@@ -241,8 +241,19 @@ def _resolve_brand_cfg(cfg: dict) -> dict:
     return merged
 
 
-def _watermark_xy(pos: str, W: int, H: int, ww: int, wh: int, cap_y: float = 0.70, seam_y: int | None = None) -> tuple[int, int]:
-    return branding.resolve_safe_watermark_xy(pos, W, H, ww, wh, cap_y=cap_y, seam_y=seam_y)
+def _watermark_xy(
+    pos: str,
+    W: int,
+    H: int,
+    ww: int,
+    wh: int,
+    cap_y: float = 0.70,
+    seam_y: int | None = None,
+    avoid_rects: list[tuple[int, int, int, int]] | None = None,
+) -> tuple[int, int]:
+    return branding.resolve_safe_watermark_xy(
+        pos, W, H, ww, wh, cap_y=cap_y, seam_y=seam_y, avoid_rects=avoid_rects
+    )
 
 
 def _render_from_source(
@@ -367,6 +378,7 @@ def _render_from_source(
                 wm = branding.render_brand_watermark(cfg, clips_dir / f"{stem}.wm.png", social_handles=wm_handles, logo_path=logo_p)
                 if wm:
                     wm_png, ww, wh = wm
+                    avoid_rects = list(memory.get("_last_avoid_rects") or [])
                     wx, wy = _watermark_xy(
                         str(cfg.get("watermark_pos", "bottom-right")),
                         W,
@@ -375,9 +387,20 @@ def _render_from_source(
                         wh,
                         cap_y=float(cfg.get("_safe_cap_y", cfg.get("cap_y", 0.70))),
                         seam_y=seam,
+                        avoid_rects=avoid_rects,
                     )
                     inputs += ["-i", str(wm_png)]
-                    chain += f";[{v_label}][{next_in}:v]overlay={max(0, wx)}:{max(0, wy)}[wmarked]"
+                    chain += ";" + branding.watermark_overlay_filter(
+                        v_label,
+                        next_in,
+                        "wmarked",
+                        wx,
+                        wy,
+                        eff_length,
+                        mode=str(cfg.get("watermark_mode") or "persistent"),
+                        fade_sec=float(cfg.get("watermark_fade_sec", 0.45) or 0.45),
+                        timed_sec=cfg.get("watermark_duration"),
+                    )
                     v_label = "wmarked"
                     next_in += 1
             except (OSError, ValueError) as exc:

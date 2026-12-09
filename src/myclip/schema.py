@@ -75,7 +75,9 @@ class EditingConfig(BaseModel):
     aspect: Literal["9:16", "4:5", "1:1", "16:9"] = "9:16"
     width: int | None = Field(default=None, ge=128, le=4096)
     height: int | None = Field(default=None, ge=128, le=4096)
-    layout: Literal["auto", "stack", "crop", "duo", "blur"] = "auto"
+    layout: Literal["auto", "stack", "stack_bottom", "pip", "crop", "duo", "blur"] = "auto"
+    game_preset: str | None = None
+    preserve_hud: bool = True
     cam: tuple[float, float, float, float] | None = None
     cap_preset: Literal["hormozi", "karaoke", "pill", "minimal", "mrbeast", "cinematic", "none"] = "hormozi"
     cap_y: float = Field(default=0.70, ge=0.10, le=0.90)
@@ -102,6 +104,9 @@ class WatermarkConfig(BaseModel):
     enabled: bool = False
     position: Literal["top_left", "top_right", "bottom_left", "bottom_right"] = "top_right"
     opacity: float = Field(default=0.75, ge=0.1, le=1.0)
+    mode: Literal["persistent", "animated", "timed"] = "persistent"
+    fade_sec: float = Field(default=0.45, ge=0.0, le=3.0)
+    duration: float | None = Field(default=None, ge=1.0, le=300.0)
     show_platform_icons: bool = True
     text: str | None = None
     image_path: str | None = None
@@ -202,6 +207,8 @@ class JobSpec(BaseModel):
             "quality_mode": self.clipping.quality_mode,
             "aspect": self.editing.aspect,
             "layout": self.editing.layout,
+            "game_preset": self.editing.game_preset,
+            "preserve_hud": self.editing.preserve_hud,
             "editing_style": self.editing.editing_style,
             "punch_zoom": self.editing.punch_zoom,
             "jump_cuts": self.editing.jump_cuts,
@@ -255,6 +262,9 @@ class JobSpec(BaseModel):
                     overrides["watermark"] = self.branding.creator_name
                 overrides["watermark_opacity"] = self.branding.watermark.opacity
                 overrides["watermark_pos"] = self.branding.watermark.position.replace("_", "-")
+                overrides["watermark_mode"] = self.branding.watermark.mode
+                overrides["watermark_fade_sec"] = self.branding.watermark.fade_sec
+                overrides["watermark_duration"] = self.branding.watermark.duration
 
         return config.load(overrides, data_dir=data_dir)
 
@@ -412,14 +422,30 @@ def job_spec_from_prompt(
             explicit.add("editing_style")
             break
 
-    # Framing
+    # Framing & gaming HUD layout preferences
     layout = "auto"
-    if "gameplay" in low and ("facecam" in low or "webcam" in low or "face cam" in low):
+    if "bottom facecam" in low or "facecam on bottom" in low or "facecam below" in low:
+        layout = "stack_bottom"
+    elif "picture in picture" in low or "picture-in-picture" in low or re.search(r"\bpip\b", low):
+        layout = "pip"
+    elif "gameplay" in low and ("facecam" in low or "webcam" in low or "face cam" in low):
         layout = "stack"
     elif "side by side" in low or "split" in low or "two speaker" in low:
         layout = "duo"
     elif "blur" in low:
         layout = "blur"
+
+    game_preset = None
+    for gp in ("valorant", "cs2", "bgmi", "gta", "minecraft"):
+        if re.search(rf"\b{gp}\b", low):
+            game_preset = gp
+            break
+
+    wm_mode = "persistent"
+    if "animated watermark" in low or "fade watermark" in low:
+        wm_mode = "animated"
+    elif "timed watermark" in low:
+        wm_mode = "timed"
 
     jump_cuts = any(k in low for k in ("silence", "dead air", "jump cut", "jump-cut", "pause"))
     punch_zoom = any(k in low for k in ("punch zoom", "zoom", "energetic", "hype"))
@@ -484,6 +510,7 @@ def job_spec_from_prompt(
         editing=EditingConfig(
             aspect=aspect,
             layout=layout,
+            game_preset=game_preset,
             cap_preset=str(merged_cfg.get("cap_preset", cap_preset)),
             editing_style=str(merged_cfg.get("editing_style", editing_style)),
             jump_cuts=jump_cuts,
@@ -502,6 +529,7 @@ def job_spec_from_prompt(
                 text=merged_cfg.get("watermark"),
                 position=resolved_wm_pos if resolved_wm_pos in ("top_left", "top_right", "bottom_left", "bottom_right") else "top_right",
                 opacity=float(merged_cfg.get("watermark_opacity", 0.75)),
+                mode=wm_mode,
             ),
         ),
         export=ExportConfig(

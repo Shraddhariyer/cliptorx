@@ -16,8 +16,10 @@ ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
 
 CAPTION_PRESETS = ("hormozi", "karaoke", "pill", "minimal", "mrbeast", "cinematic", "none")
 TITLE_STYLES = ("pill", "dark", "accent", "none")
-LAYOUT_MODES = ("auto", "stack", "crop", "duo", "blur")
+LAYOUT_MODES = ("auto", "stack", "stack_bottom", "pip", "crop", "duo", "blur")
 WATERMARK_POSITIONS = ("bottom-right", "bottom-left", "top-right", "top-left")
+WATERMARK_MODES = ("persistent", "animated", "timed")
+GAME_PRESETS = ("valorant", "cs2", "bgmi", "gta", "minecraft")
 
 DEFAULTS: dict[str, Any] = {
     # Stream discovery
@@ -66,7 +68,9 @@ DEFAULTS: dict[str, Any] = {
     "aspect": "9:16",                # 9:16 | 4:5 | 1:1 | 16:9
     "width": 1080,
     "height": 1920,
-    "layout": "auto",                # auto | stack | crop | duo | blur
+    "layout": "auto",                # auto | stack | stack_bottom | pip | crop | duo | blur
+    "game_preset": None,             # None | valorant | cs2 | bgmi | gta | minecraft
+    "preserve_hud": True,            # prefer keeping gaming minimap/scoreboard HUD unobstructed
     "cam_share": 0.40,               # stack layout: top fraction allocated to facecam
     "big_face": 0.13,                # face width fraction classifying talking-head vs small cam
     "speaker_switch": True,          # switch between active speakers in multi-face crop mode
@@ -95,6 +99,9 @@ DEFAULTS: dict[str, Any] = {
     "watermark": None,               # e.g. "@mychannel"
     "watermark_opacity": 0.65,
     "watermark_pos": "bottom-right",
+    "watermark_mode": "persistent",  # persistent | animated | timed
+    "watermark_fade_sec": 0.45,
+    "watermark_duration": None,      # seconds visible when watermark_mode='timed'
     "profile": None,                 # optional creator onboarding profile slug under DATA_DIR/profiles/
     "brand_kit": None,               # saved brand kit name under DATA_DIR/brand-kits/
     "social_handles": {},            # e.g. {"youtube": "@ch", "instagram": "@ig"}
@@ -165,6 +172,11 @@ def _apply_derived(cfg: dict[str, Any], explicit: set[str]) -> dict[str, Any]:
         raise Problem(
             f"invalid watermark_pos '{cfg.get('watermark_pos')}'. "
             f"Choose from {', '.join(WATERMARK_POSITIONS)}"
+        )
+    if cfg.get("watermark_mode", "persistent") not in WATERMARK_MODES:
+        raise Problem(
+            f"invalid watermark_mode '{cfg.get('watermark_mode')}'. "
+            f"Choose from {', '.join(WATERMARK_MODES)}"
         )
     if cfg["min_len"] >= cfg["max_len"]:
         raise Problem(f"min_len ({cfg['min_len']}) must be less than max_len ({cfg['max_len']})")

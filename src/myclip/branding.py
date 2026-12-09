@@ -138,6 +138,14 @@ def render_brand_watermark(
     return path, img.width, img.height
 
 
+def _rect_intersection(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> int:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    ix = max(0, min(ax + aw, bx + bw) - max(ax, bx))
+    iy = max(0, min(ay + ah, by + bh) - max(ay, by))
+    return ix * iy
+
+
 def resolve_safe_watermark_xy(
     pos: str,
     W: int,
@@ -146,32 +154,91 @@ def resolve_safe_watermark_xy(
     wh: int,
     cap_y: float = 0.70,
     seam_y: int | None = None,
+    avoid_rects: list[tuple[int, int, int, int]] | None = None,
 ) -> tuple[int, int]:
-    """Place watermark inside safe margins while avoiding overlap with captions or facecam seam."""
+    """Place watermark inside safe margins while avoiding captions, stack seams, faces, and HUD zones."""
     mx = int(W * 0.04)
     my_top = int(H * 0.035)
     my_bot = int(H * 0.13)
 
-    if pos == "top-left":
-        x, y = mx, my_top
-    elif pos == "top-right":
-        x, y = max(mx, W - ww - mx), my_top
-    elif pos == "bottom-left":
-        x, y = mx, max(my_top, H - wh - my_bot)
-    else:
-        x, y = max(mx, W - ww - mx), max(my_top, H - wh - my_bot)
+    corners = {
+        "top-left": (mx, my_top),
+        "top-right": (max(mx, W - ww - mx), my_top),
+        "bottom-left": (mx, max(my_top, H - wh - my_bot)),
+        "bottom-right": (max(mx, W - ww - mx), max(my_top, H - wh - my_bot)),
+    }
+    x, y = corners.get(pos, corners["bottom-right"])
 
     # Collision check with caption band (cap_y*H +/- 90px)
     cap_center = int(H * cap_y)
     if abs((y + wh / 2) - cap_center) < (wh / 2 + 85):
-        # Shift cleanly above caption band or into safe top corner
         if pos.startswith("bottom"):
             y = max(my_top, cap_center - 130 - wh)
     # Collision check with stack seam title area
     if seam_y is not None and abs((y + wh / 2) - seam_y) < (wh / 2 + 45):
         y = max(my_top, my_top if y <= seam_y else seam_y + 60)
 
+    if avoid_rects:
+        def _penalty(cx: int, cy: int) -> int:
+            cand = (cx, cy, ww, wh)
+            pen = sum(_rect_intersection(cand, r) for r in avoid_rects)
+            if abs((cy + wh / 2) - cap_center) < (wh / 2 + 75):
+                pen += ww * wh
+            if seam_y is not None and abs((cy + wh / 2) - seam_y) < (wh / 2 + 40):
+                pen += ww * wh // 2
+            return pen
+
+        best = (x, y)
+        best_pen = _penalty(x, y)
+        if best_pen > 0:
+            order = [pos] + [p for p in ("top-right", "top-left", "bottom-right", "bottom-left") if p != pos]
+            for alt_pos in order:
+                ax, ay = corners[alt_pos]
+                p_val = _penalty(ax, ay)
+                if p_val < best_pen:
+                    best, best_pen = (ax, ay), p_val
+                if best_pen == 0:
+                    break
+        x, y = best
+
     return max(0, min(W - ww, x)), max(0, min(H - wh, y))
+
+
+def watermark_overlay_filter(
+    v_label: str,
+    in_idx: int,
+    out_label: str,
+    x: int,
+    y: int,
+    length: float,
+    mode: str = "persistent",
+    fade_sec: float = 0.45,
+    timed_sec: float | None = None,
+) -> str:
+    """Build FFmpeg overlay filter for persistent, fade-animated, or timed watermarks."""
+    mode_norm = str(mode or "persistent").lower()
+    fade = min(2.5, max(0.0, float(fade_sec or 0.45)))
+    if mode_norm == "timed":
+        vis = min(max(2.0, float(timed_sec or min(6.0, length * 0.45))), max(2.2, length - 0.35))
+        start_t = 0.30
+        out_t = max(start_t + 0.5, start_t + vis - fade)
+        end_t = start_t + vis
+        return (
+            f"[{in_idx}:v]format=rgba,"
+            f"fade=t=in:st={start_t:.2f}:d={fade:.2f}:alpha=1,"
+            f"fade=t=out:st={out_t:.2f}:d={fade:.2f}:alpha=1[wm_{in_idx}];"
+            f"[{v_label}][wm_{in_idx}]overlay={max(0, x)}:{max(0, y)}:enable='between(t,{start_t:.2f},{end_t:.2f})'[{out_label}]"
+        )
+    if mode_norm == "animated" and length > 1.2:
+        start_t = 0.25
+        out_t = max(start_t + 0.4, length - fade - 0.15)
+        return (
+            f"[{in_idx}:v]format=rgba,"
+            f"fade=t=in:st={start_t:.2f}:d={fade:.2f}:alpha=1,"
+            f"fade=t=out:st={out_t:.2f}:d={fade:.2f}:alpha=1[wm_{in_idx}];"
+            f"[{v_label}][wm_{in_idx}]overlay={max(0, x)}:{max(0, y)}[{out_label}]"
+        )
+    return f"[{v_label}][{in_idx}:v]overlay={max(0, x)}:{max(0, y)}[{out_label}]"
 
 
 def render_cta_banner(text: str, cfg: dict[str, Any], path: Path) -> tuple[Path, int, int] | None:
