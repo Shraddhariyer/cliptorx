@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>myclip v0.3.0b2 — Universal Agent-First, Local-First Video Clipping Engine</title>
+  <title>myclip v0.3.0b3 — Universal Agent-First, Local-First Video Clipping Engine</title>
   <meta name="description" content="Free, open-source, local-first AI video clipping and automated editing engine for podcasts, interviews, lectures, fitness, travel vlogs, product reviews, comedy, gaming, and general creators. Driven by your IDE coding agent." />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -16,7 +16,7 @@
     <div class="container nav-inner">
       <a href="#top" class="brand">
         <span class="brand-badge">MC</span>
-        <span>myclip <small style="font-weight:500;color:var(--muted);font-size:0.78rem;">v0.3.0b2</small></span>
+        <span>myclip <small style="font-weight:500;color:var(--muted);font-size:0.78rem;">v0.3.0b3</small></span>
       </a>
       <nav class="nav-links">
         <a href="#categories">Use Cases</a>
@@ -40,7 +40,7 @@
         Free, open-source, local-first editing across podcasts, interviews, educational lectures, fitness, travel vlogs, product reviews, comedy, gaming, and general footage. Extract locally, open your IDE agent, and describe your edit in plain language&mdash;no subscriptions, mandatory API keys, or cloud uploads.
       </p>
       <div class="hero-actions">
-        <a href="#download-myclip" class="btn primary">Download myclip (v0.3.0b2)</a>
+        <a href="#download-myclip" class="btn primary">Download myclip (v0.3.0b3)</a>
         <a href="#download-skill" class="btn ghost">Download Portable Agent Skill</a>
         <a href="#prompts" class="btn ghost">Copy Agent Prompts</a>
       </div>
@@ -93,7 +93,7 @@
         <article class="card">
           <div class="step-num">1</div>
           <h3>Download myclip</h3>
-          <p>Download <code>myclip-v0.3.0b2.zip</code> (or package locally via <code>python scripts/package_release.py</code>) and verify its SHA256 digest in <code>SHA256SUMS.txt</code>.</p>
+          <p>Download <code>myclip-v0.3.0b3.zip</code> (or package locally via <code>python scripts/package_release.py</code>) and verify its SHA256 digest in <code>SHA256SUMS.txt</code>.</p>
         </article>
         <article class="card">
           <div class="step-num">2</div>
@@ -123,12 +123,12 @@
       </div>
       <div class="grid-2" style="margin-top:16px;">
         <article class="card" id="download-myclip">
-          <h3>Option A &mdash; Download myclip (<code>myclip-v0.3.0b2.zip</code>)</h3>
+          <h3>Option A &mdash; Download myclip (<code>myclip-v0.3.0b3.zip</code>)</h3>
           <p>Full local Python engine, Faster-Whisper + FFmpeg clipping pipeline, unified overlay collision avoidance, QA checks, installer scripts, and docs.</p>
-          <p style="margin-top:8px;font-size:0.85rem;color:var(--muted);">Generate / verify locally in repo <code>dist/myclip-v0.3.0b2.zip</code> with <code>python scripts/package_release.py</code> (or download the tagged release ZIP once published).</p>
+          <p style="margin-top:8px;font-size:0.85rem;color:var(--muted);">Generate / verify locally in repo <code>dist/myclip-v0.3.0b3.zip</code> with <code>python scripts/package_release.py</code> (or download the tagged release ZIP once published).</p>
         </article>
         <article class="card" id="download-skill">
-          <h3>Option B &mdash; Download Portable Agent Skill (<code>myclip-skill-v0.3.0b2.zip</code>)</h3>
+          <h3>Option B &mdash; Download Portable Agent Skill (<code>myclip-skill-v0.3.0b3.zip</code>)</h3>
           <p>Standalone portable skill bundle (<code>SKILL.md</code>, <code>manifest.json</code>, workflow &amp; MCP references) to invoke <code>myclip</code> from any video workspace.</p>
           <p style="margin-top:8px;font-size:0.85rem;color:var(--muted);"><strong>Requirement:</strong> The portable agent skill requires an installed <code>myclip</code> engine (Option A) to execute clipping, rendering, and QA tools.</p>
         </article>
@@ -157,7 +157,7 @@
 
     <section id="skill-mcp" class="section container">
       <h2>Portable Cross-Agent Skill &amp; Optional Local MCP</h2>
-      <p class="section-sub">Install the standalone skill once (via <code>myclip-skill-v0.3.0b2.zip</code> or CLI; requires an installed <code>myclip</code> engine) so IDE agents can drive myclip from other video workspaces without inspecting internal code. Optionally enable stdio MCP tools locally.</p>
+      <p class="section-sub">Install the standalone skill once (via <code>myclip-skill-v0.3.0b3.zip</code> or CLI; requires an installed <code>myclip</code> engine) so IDE agents can drive myclip from other video workspaces without inspecting internal code. Optionally enable stdio MCP tools locally.</p>
       <div class="grid-2">
         <div class="terminal-card">
           <div class="terminal-bar">
@@ -360,7 +360,7 @@ myclip mcp --allow-dir "C:\YourVideosWorkspace"
         <table>
           <thead>
             <tr>
-              <th>Controlled Verification Workload (CPU)</th>
+              <th>Real-World &amp; Controlled Workloads (CPU)</th>
               <th>Source Duration</th>
               <th>Elapsed</th>
               <th>Memory / Size</th>
@@ -370,36 +370,36 @@ myclip mcp --allow-dir "C:\YourVideosWorkspace"
           </thead>
           <tbody>
             <tr>
-              <td>GTA HUD + 2-Voice SAPI Speech + Clean &amp; Captioned Render + Review</td>
-              <td>30.0s</td>
-              <td>202.94s</td>
-              <td>6.47 MB / 2.12 MB</td>
-              <td>2 / 2 Pass (avg 96.0)</td>
-              <td>Synthetic FFmpeg HUD + SAPI Voices (David &amp; Zira) + live Whisper <code>tiny</code></td>
+              <td>39.2m University Lecture (1080p Slides + Speaker Inset)</td>
+              <td>2354.1s (39.2m)</td>
+              <td>270.57s</td>
+              <td>1283.9 MB RAM / 50.12 MB</td>
+              <td>2 / 2 Pass (100)</td>
+              <td>Real CC-BY Stanford lecture; slides &amp; webcam preserved uncropped via <code>blur</code></td>
             </tr>
             <tr>
-              <td>2-Speaker Podcast (SAPI Speech + Whisper + Diarization)</td>
-              <td>18.0s</td>
-              <td>13.14s</td>
-              <td>332.6 MB RAM</td>
-              <td>1 / 1 Pass</td>
-              <td>Controlled SAPI fixture; real podcast acoustics not yet tested locally</td>
+              <td>12.6m Audio/Video Podcast + Resume Checkpointing</td>
+              <td>754.8s (12.6m)</td>
+              <td>151.82s (71.17s resume)</td>
+              <td>811.5 MB RAM</td>
+              <td>2 / 2 Pass (100)</td>
+              <td>Real Public-Domain FBI podcast; <code>myclip resume</code> reused cached transcript (0.05s)</td>
             </tr>
             <tr>
-              <td>Silent Gameplay (Visual-Only Fallback)</td>
-              <td>18.0s</td>
-              <td>9.93s</td>
-              <td>1080x1920 MP4</td>
-              <td>1 / 1 Pass</td>
-              <td>Zero-audio stream selected via OpenCV HUD deltas</td>
+              <td>720p &amp; 8K (<code>7680x4320</code>) Silent Gameplay + 1080p Product Demo</td>
+              <td>19.6s &ndash; 104.3s</td>
+              <td>62.93s &ndash; 70.84s</td>
+              <td>535 &ndash; 1155.7 MB RAM</td>
+              <td>3 / 3 Pass (100)</td>
+              <td>Real CC/PD footage; OpenCV visual highlight fallback without OOM on 8K source</td>
             </tr>
             <tr>
-              <td>Long Stream Visual + Decode Scan</td>
-              <td>35m (2100.0s)</td>
-              <td>0.94s vision / 0.23s chunk</td>
-              <td>607.0 MB RAM</td>
-              <td>57.76 MB bench disk</td>
-              <td>Constant-memory windowing without whole-file bloat</td>
+              <td>Multilingual Portrait (<code>720x1280</code>) &amp; Multi-File Vlog Directory</td>
+              <td>39.2s &ndash; 115.3s</td>
+              <td>101.87s &ndash; 221.93s</td>
+              <td>922 &ndash; 1217.0 MB RAM</td>
+              <td>3 / 3 Pass (100)</td>
+              <td>Real CC-BY / NASA vlogs; Whisper <code>small</code> code-switch recovery &amp; batch directory run</td>
             </tr>
           </tbody>
         </table>
@@ -481,7 +481,7 @@ myclip mcp --allow-dir "C:\YourVideosWorkspace"
         </article>
         <article class="card">
           <h3>What are the known beta limitations right now?</h3>
-          <p><strong>1)</strong> Controlled verification used synthetic HUD &amp; SAPI/English fixtures &mdash; real creator recordings across podcasts, interviews, lectures, fitness, vlogs, and gaming have not been supplied or executed locally yet. <strong>2)</strong> CPU transcription + libx264 encoding takes multiple minutes on longer streams without CUDA/NVENC hardware acceleration. <strong>3)</strong> <code>install.sh</code> on Linux/macOS and non-Antigravity vendor IDE binaries have format verification only, not live OS runs in this Windows workspace. See <code>docs/CONTENT_CATEGORIES.md</code> and <code>docs/BETA_VALIDATION.md</code>.</p>
+          <p><strong>1)</strong> Real-world customer-journey validation is complete across 10 CC/Public-Domain recordings (12.6m podcast, 39.2m lecture, Estonian interview, portrait multilingual speech, 720p &amp; 8K gameplay, product demo, multi-file vlogs, 15m low-res video), while pure conversational Hindi/Tamil speech, live multi-cam studio podcasts, and live full-body workout pose footage still merit testing with your own recordings (<code>--model small</code> or larger recommended for non-English speech). <strong>2)</strong> CPU transcription + libx264 encoding takes ~1&ndash;4.5 minutes per video without CUDA/NVENC hardware acceleration. <strong>3)</strong> <code>install.sh</code> on Linux/macOS and non-Antigravity vendor IDE binaries have format verification only, not live OS runs in this Windows workspace. See <code>docs/REAL_WORLD_ACCEPTANCE.md</code> and <code>docs/CONTENT_CATEGORIES.md</code>.</p>
         </article>
         <article class="card">
           <h3>How are fonts, icons, and third-party licenses handled?</h3>
@@ -496,8 +496,8 @@ myclip mcp --allow-dir "C:\YourVideosWorkspace"
   </main>
 
   <footer class="footer container">
-    <span>myclip v0.3.0b2 &bull; MIT License &bull; Local-First Open Source</span>
-    <span><a href="../CHANGELOG.md" style="color:var(--cyan);text-decoration:none;">CHANGELOG</a> &bull; <a href="../docs/AGENT_GUIDE.md" style="color:var(--cyan);text-decoration:none;">AGENT_GUIDE</a> &bull; <a href="../docs/MCP_INTEGRATION.md" style="color:var(--cyan);text-decoration:none;">MCP</a> &bull; <a href="../docs/BETA_VALIDATION.md" style="color:var(--cyan);text-decoration:none;">BETA_VALIDATION</a></span>
+    <span>myclip v0.3.0b3 &bull; MIT License &bull; Local-First Open Source</span>
+    <span><a href="../CHANGELOG.md" style="color:var(--cyan);text-decoration:none;">CHANGELOG</a> &bull; <a href="../docs/AGENT_GUIDE.md" style="color:var(--cyan);text-decoration:none;">AGENT_GUIDE</a> &bull; <a href="../docs/MCP_INTEGRATION.md" style="color:var(--cyan);text-decoration:none;">MCP</a> &bull; <a href="../docs/REAL_WORLD_ACCEPTANCE.md" style="color:var(--cyan);text-decoration:none;">REAL_WORLD_ACCEPTANCE</a></span>
   </footer>
 
   <script src="app.js"></script>

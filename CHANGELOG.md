@@ -2,6 +2,18 @@
 
 All notable changes to `myclip` are documented in this file.
 
+## [0.3.0b3] - 2026-12-10 — Real-World Customer Acceptance Validation & Refinement Fixes
+
+### Fixed
+- **Post-render natural-language refinements (`src/myclip/produce.py`, `src/myclip/review.py`, `src/myclip/cli.py`, `src/myclip/mcp_server.py`)**: Preserved up to 8 seconds of trailing lookahead source headroom in `.studio/<clip>/src.mp4` for genuine clip extensions; persisted `bgm`, `cap_size`, `editing_style`, `preserve_full_frame`, `social_handles`, and `export_clean` in clip studio metadata; added natural-language post-render refinement parsing (`--prompt` on `myclip rerender`, `myclip review`, and MCP `edit_and_rerender_clip`) plus low-score clip pruning (`prune_clips`); merged explicit CLI flags (`--extend`, `--watermark-pos`, etc.) cleanly when combined with `--prompt`; and regenerated per-clip `review/` contact sheets and `publish/` folders automatically after refinement.
+- **Spoken vs. silent highlight weighting (`src/myclip/highlights.py`)**: Prevented visual-only silent credit/fade windows from outscoring real spoken dialogue in interviews, podcasts, lectures, and predominantly spoken videos while preserving visual-only selection for genuinely silent footage.
+- **Hinglish / code-switched Whisper fallback (`src/myclip/transcribe.py`)**: Added automatic `language=None` code-switching retry when forced `hi` returns near-zero words on audible Indian-English/mixed speech, and stripped bare punctuation-only Whisper tokens.
+- **Non-gaming human framing guard (`src/myclip/frame.py`)**: Prevented upper-frame human subjects in medium/wide interviews, podcasts, lectures, and general videos from triggering gaming facecam `stack` split-screen layouts.
+- **Category-accurate visual fallback titles & acronyms (`src/myclip/highlights.py`)**: Restricted `"Action & HUD Sequence"` fallback titles to gaming/action modes, cleaned `_`/`-` separators in topic labels (`Product Review`), and preserved uppercase acronyms (`FBI`, `AI`, `API`, `NASA`, `HUD`).
+
+### Verified
+- Executed end-to-end clean-room customer-journey validation across 10 authorized CC/Public-Domain videos (39.2m Stanford lecture, 12.6m FBI podcast + interrupted `myclip resume`, 1080p Estonian interview, portrait multilingual speech, 720p & 8K `7680x4320` gameplay, 1080p product demo, multi-file NASA vlogs, and 15m `320x240` video) with `10/10` source SHA-256 immutability verified (`docs/REAL_WORLD_ACCEPTANCE.md`).
+
 ## [0.3.0b2] - 2026-12-10 — Visual Collision Fixes, Universal Video Intelligence & Release Polish
 
 ### Added & Changed (Universal Video Repositioning)

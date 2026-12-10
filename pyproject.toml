@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "myclip"
-version = "0.3.0b2"
+version = "0.3.0b3"
 description = "Open-source agent-first local AI stream & video clipper: Whisper transcription, multilingual captions, smart framing, branding, QA, and local Web Studio."
 readme = "README.md"
 license = {text = "MIT"}
