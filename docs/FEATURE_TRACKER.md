@@ -1,5 +1,8 @@
 # myclip Feature & Phase Tracker
 
+> **Historical record (pre-rename):** this document was written when the project was named `myclip` (releases up to `v0.3.0b3`). The project is now **Cliptorx** (`cliptorx` package/CLI, `v0.3.0b4`+). Command names, paths, and environment variables below reflect the `myclip` era; see [CHANGELOG.md](../CHANGELOG.md) for the rename and the non-destructive migration (`cliptorx migrate`).
+
+
 Legend: `[x]` Done & Verified · `[-]` In Progress · `[ ]` Planned
 
 ## Phase 0 — Existing Foundation Audit & Verification Gaps

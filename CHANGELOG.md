@@ -2,6 +2,21 @@
 
 All notable changes to `myclip` are documented in this file.
 
+## [0.3.0b4] - 2026-12-10 — Rebrand to Cliptorx (First Public Beta, tag `v0.3.0-beta.4`)
+
+### Changed
+- **Project renamed from `myclip` to Cliptorx** — *Raw footage. Refined stories.* Python package `cliptorx`, CLI `cliptorx`, MCP server `cliptorx-mcp` (also `cliptorx mcp`), agent skill `cliptorx`, environment variables `CLIPTORX_*` (legacy `MYCLIP_*` still honored), default data directory `~/Cliptorx`, models cache `~/.cliptorx/models` (legacy `~/.myclip/models` still read), job database `cliptorx.db`.
+- New brand identity (SVG logo, icon, favicon, social preview, README banner) and a rebuilt static landing page with GitHub-Pages-ready relative asset paths.
+- CI now runs Ruff + pytest on Ubuntu and Windows; added GitHub Pages deployment and prerelease-aware release workflows.
+
+### Added
+- `cliptorx migrate [--from DIR] [--to DIR] [--dry-run]` and automatic non-destructive migration of legacy `settings.json`, creator profiles, brand kits, watchlist, and `myclip.db` (copied via SQLite backup API; originals are never deleted or overwritten). Tests: `tests/test_cliptorx_migration.py`.
+- `cliptorx --version`.
+
+### Fixed
+- Review contact sheets and publish packages now refresh after natural-language refinement; `--prompt` merges cleanly with explicit flags such as `--extend`; `export_clean` persisted in clip studio metadata.
+- Git history scrubbed of local filesystem paths and personal sample handles before first public push.
+
 ## [0.3.0b3] - 2026-12-10 — Real-World Customer Acceptance Validation & Refinement Fixes
 
 ### Fixed

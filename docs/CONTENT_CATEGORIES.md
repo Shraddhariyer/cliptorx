@@ -1,8 +1,8 @@
-# myclip Content Category Audit & Support Matrix
+# cliptorx Content Category Audit & Support Matrix
 
-`myclip` uses a single unified clipping, multimodal scoring, adaptive framing, subtitle, and branding pipeline parameterized cleanly by `ContentProfile` rules (`src/myclip/profiles.py`) and user instructions (`JobSpec` in `src/myclip/schema.py`). There are **no duplicate per-category processing engines**.
+`cliptorx` uses a single unified clipping, multimodal scoring, adaptive framing, subtitle, and branding pipeline parameterized cleanly by `ContentProfile` rules (`src/cliptorx/profiles.py`) and user instructions (`JobSpec` in `src/cliptorx/schema.py`). There are **no duplicate per-category processing engines**.
 
-When `--mode auto` cannot determine a category with high confidence from title/topic metadata, transcript discourse structure, speaker/face signals, or visual/audio patterns, `myclip` falls back conservatively to `general` rather than assuming gaming or aggressive zoom/caption effects.
+When `--mode auto` cannot determine a category with high confidence from title/topic metadata, transcript discourse structure, speaker/face signals, or visual/audio patterns, `cliptorx` falls back conservatively to `general` rather than assuming gaming or aggressive zoom/caption effects.
 
 ---
 
@@ -10,7 +10,7 @@ When `--mode auto` cannot determine a category with high confidence from title/t
 
 | Category | Profile Entry / Alias | Framing & Editing Strategy | Classification | Evidence & Honest Verification Gap |
 |---|---|---|---|---|
-| **Podcasts** | `podcast` | `crop` / `duo` / `blur` speaker & card framing, `pill` captions, diarization, `jump_cuts=True`, zero zoom spam | **Fully functional (verified on real audio/video)** | Verified end-to-end on real 12.6m `podcasts/fbi_podcast.webm` (`Tech QA 100`, `Editorial 92-93`, `-14.2 LUFS`), interrupted-job `myclip resume`, and live NL rerendering; multi-camera studio podcasts remain optional enhancement territory. |
+| **Podcasts** | `podcast` | `crop` / `duo` / `blur` speaker & card framing, `pill` captions, diarization, `jump_cuts=True`, zero zoom spam | **Fully functional (verified on real audio/video)** | Verified end-to-end on real 12.6m `podcasts/fbi_podcast.webm` (`Tech QA 100`, `Editorial 92-93`, `-14.2 LUFS`), interrupted-job `cliptorx resume`, and live NL rerendering; multi-camera studio podcasts remain optional enhancement territory. |
 | **Interviews** | `interview` | `duo` / `crop` active-speaker framing, `minimal` captions, diarization, `jump_cuts=False` (keeps Q&A intact) | **Partially implemented (verified real single-cam)** | Verified on real 1080p `interviews/linguist_interview.webm` (`Tech QA 100`, clean `crop` subject framing, intro/outro credit avoidance); non-English Estonian speech requires `medium`/`large-v3` Whisper rather than `tiny`, and 2-person split-cam interviews remain unverified on real footage. |
 | **Educational content** | `educational` (alias `education`, `lecture`) | `blur` (`preserve_full_frame=True` preserves slides/diagrams), `pill` captions, `jump_cuts=False`, speech weight `0.74` | **Fully functional (verified on 39.2m lecture)** | Verified end-to-end on real 39.2m 1080p Stanford lecture (`stanford_blockchain_lecture.webm`, `270.57s`, `1.28 GB` RAM, `Tech QA 100`) with 100% uncropped slide diagrams + top-right lecturer inset. |
 | **Tutorials** | `tutorial` | `blur` (`preserve_full_frame=True` preserves code/UI steps), `pill` captions, `jump_cuts=True` | **Partially implemented** | Code/UI preservation & step-keyword highlights verified unit/FFmpeg; shares slide/UI `blur` pipeline verified on 39.2m lecture; dedicated screen-coding tutorial VOD not separately run. |

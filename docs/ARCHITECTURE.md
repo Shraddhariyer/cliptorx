@@ -1,6 +1,6 @@
-# myclip Architecture Overview
+# cliptorx Architecture Overview
 
-`myclip` is organized as a modular local-first Python package under `src/myclip/`:
+`cliptorx` is organized as a modular local-first Python package under `src/cliptorx/`:
 
 ```text
 User / Coding Agent (Natural Language or YAML/JSON JobSpec)
@@ -10,7 +10,7 @@ User / Coding Agent (Natural Language or YAML/JSON JobSpec)
   (JobSpec v1.0, Creator Profiles, --prompt, --json, --jsonl-events)
         │
         ▼
-  store.py (SQLite Checkpoints & Cancel Flags in myclip.db)
+  store.py (SQLite Checkpoints & Cancel Flags in cliptorx.db)
         │
         ├──► media.py + security.py (Local/Dir/OBS/yt-dlp + SSRF & Fingerprint)
         │
@@ -28,6 +28,6 @@ User / Coding Agent (Natural Language or YAML/JSON JobSpec)
 
 ## Core Interfaces
 
-1. **IDE Agents & CLI (`cli.py`):** Structured `--json` / `--jsonl-events` interface with deterministic exit codes (`0` OK, `1` failure, `3` waiting for `--brain agent` response), creator onboarding (`myclip onboard`, `myclip profile`), and visual QA review (`myclip review`).
+1. **IDE Agents & CLI (`cli.py`):** Structured `--json` / `--jsonl-events` interface with deterministic exit codes (`0` OK, `1` failure, `3` waiting for `--brain agent` response), creator onboarding (`cliptorx onboard`, `cliptorx profile`), and visual QA review (`cliptorx review`).
 2. **Local Web Studio (`web/app.py`):** FastAPI dashboard (`127.0.0.1:8765`) for reviewing clips, trimming clip boundaries (`src.orig.mp4`), word-level caption undo/redo, visual facecam dragging, Brand Kits, batch re-rendering, and viewing QA reports.
-3. **Optional Live Watcher (`live.py`):** Isolated rolling FFmpeg ring-buffer and OBS directory monitor triggered by audio spikes or trigger files (`myclip live`).
+3. **Optional Live Watcher (`live.py`):** Isolated rolling FFmpeg ring-buffer and OBS directory monitor triggered by audio spikes or trigger files (`cliptorx live`).

@@ -1,5 +1,8 @@
 # myclip v0.3.0 — Independent Implementation & Production Readiness Audit
 
+> **Historical record (pre-rename):** this document was written when the project was named `myclip` (releases up to `v0.3.0b3`). The project is now **Cliptorx** (`cliptorx` package/CLI, `v0.3.0b4`+). Command names, paths, and environment variables below reflect the `myclip` era; see [CHANGELOG.md](../CHANGELOG.md) for the rename and the non-destructive migration (`cliptorx migrate`).
+
+
 **Audit Date:** 2026-12-09  
 **Branch:** `feature/agent-first-myclip` (`v0.2.0` baseline at `c3a0f3a`)  
 **Audited Host Environment:** Windows 11 (`10.0.26300`), Python `3.14.4`, FFmpeg `9.1`, 8 CPU cores, `12.6 GB` RAM, CPU-only (`cuda_devices: 0`), encoders `h264_qsv`, `h264_mf`, `libx264`.  

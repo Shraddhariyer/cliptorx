@@ -1,9 +1,9 @@
-# myclip — Local MCP Server Integration
+# cliptorx — Local MCP Server Integration
 
-`myclip` provides an optional, local-only Model Context Protocol (MCP) server over **stdio** using the official `mcp` Python SDK.
+`cliptorx` provides an optional, local-only Model Context Protocol (MCP) server over **stdio** using the official `mcp` Python SDK.
 
 - **Zero hosted backend, zero API keys, zero accounts.**
-- Runs only when started explicitly (`myclip mcp`), without affecting normal CLI usage when `mcp` is omitted.
+- Runs only when started explicitly (`cliptorx mcp`), without affecting normal CLI usage when `mcp` is omitted.
 
 ---
 
@@ -20,7 +20,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile agent
 Automatically configure both portable skills and local stdio MCP entries for supported agents:
 
 ```bash
-myclip skill install --agent all --scope user --with-mcp
+cliptorx skill install --agent all --scope user --with-mcp
 ```
 
 ---
@@ -28,10 +28,10 @@ myclip skill install --agent all --scope user --with-mcp
 ## 2. Starting Manually
 
 ```bash
-myclip mcp --allow-dir /path/to/StreamArchive --allow-dir /path/to/Podcasts
+cliptorx mcp --allow-dir /path/to/StreamArchive --allow-dir /path/to/Podcasts
 ```
 
-By default, local file access is confined strictly to the current working directory + `MYCLIP_HOME` (`~/MyClip`). Add extra allowed roots via repeatable `--allow-dir` flags or `MYCLIP_MCP_ALLOWED_DIRS`.
+By default, local file access is confined strictly to the current working directory + `CLIPTORX_HOME` (`~/Cliptorx`). Add extra allowed roots via repeatable `--allow-dir` flags or `CLIPTORX_MCP_ALLOWED_DIRS`.
 
 ---
 
@@ -52,14 +52,14 @@ No arbitrary shell execution or unrestricted filesystem write/delete tool is exp
 
 ## 4. IDE Client Setup Examples
 
-Use the resolved Python interpreter path inside `.venv` when configuring standalone IDEs outside the repo directory (`myclip skill install --with-mcp` writes these automatically):
+Use the resolved Python interpreter path inside `.venv` when configuring standalone IDEs outside the repo directory (`cliptorx skill install --with-mcp` writes these automatically):
 
-- **Google Antigravity** (`~/.gemini/antigravity/mcp_config.json`): `mcpServers.myclip`
-- **Claude Code** (`.mcp.json` or `~/.claude.json`): `mcpServers.myclip` (`"type": "stdio"`)
-- **OpenAI Codex** (`~/.codex/config.toml`): `[mcp_servers.myclip]`
-- **Cursor** (`.cursor/mcp.json` / `~/.cursor/mcp.json`): `mcpServers.myclip`
-- **Gemini CLI** (`~/.gemini/settings.json` / `.gemini/settings.json`): `mcpServers.myclip`
-- **GitHub Copilot / VS Code** (`.vscode/mcp.json`): `servers.myclip`
-- **OpenCode** (`opencode.json` / `~/.config/opencode/opencode.json`): `mcp.servers.myclip`
+- **Google Antigravity** (`~/.gemini/antigravity/mcp_config.json`): `mcpServers.cliptorx`
+- **Claude Code** (`.mcp.json` or `~/.claude.json`): `mcpServers.cliptorx` (`"type": "stdio"`)
+- **OpenAI Codex** (`~/.codex/config.toml`): `[mcp_servers.cliptorx]`
+- **Cursor** (`.cursor/mcp.json` / `~/.cursor/mcp.json`): `mcpServers.cliptorx`
+- **Gemini CLI** (`~/.gemini/settings.json` / `.gemini/settings.json`): `mcpServers.cliptorx`
+- **GitHub Copilot / VS Code** (`.vscode/mcp.json`): `servers.cliptorx`
+- **OpenCode** (`opencode.json` / `~/.config/opencode/opencode.json`): `mcp.servers.cliptorx`
 
-Full JSON/TOML examples live in [`.agents/skills/myclip/references/MCP_SETUP.md`](../.agents/skills/myclip/references/MCP_SETUP.md).
+Full JSON/TOML examples live in [`.agents/skills/cliptorx/references/MCP_SETUP.md`](../.agents/skills/cliptorx/references/MCP_SETUP.md).

@@ -1,5 +1,8 @@
 # myclip v0.3.0-beta — Validation & Editorial Acceptance Report
 
+> **Historical record (pre-rename):** this document was written when the project was named `myclip` (releases up to `v0.3.0b3`). The project is now **Cliptorx** (`cliptorx` package/CLI, `v0.3.0b4`+). Command names, paths, and environment variables below reflect the `myclip` era; see [CHANGELOG.md](../CHANGELOG.md) for the rename and the non-destructive migration (`cliptorx migrate`).
+
+
 This report records actual executed checks, natural-language acceptance validation, controlled real-speech/HUD visual inspection, and honest scope boundaries for the public beta candidate.
 
 ## 1. Real-Creator Footage Blocker (Section 5)

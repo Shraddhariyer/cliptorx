@@ -1,5 +1,8 @@
 # myclip v0.3.0b3 — Final Real-World Product Acceptance Report
 
+> **Historical record (pre-rename):** this document was written when the project was named `myclip` (releases up to `v0.3.0b3`). The project is now **Cliptorx** (`cliptorx` package/CLI, `v0.3.0b4`+). Command names, paths, and environment variables below reflect the `myclip` era; see [CHANGELOG.md](../CHANGELOG.md) for the rename and the non-destructive migration (`cliptorx migrate`).
+
+
 This document records the end-to-end customer-journey validation of `myclip` across 10 authorized Creative Commons / Public Domain videos spanning 8 content folders in git-ignored `local_test_media/`, executed from a freshly extracted release ZIP without editing application source code during runs.
 
 Technical QA scores (deterministic media stream, resolution, duration, loudness, sync, black-frame, and subtitle-collision checks) are reported **strictly separately** from Editorial quality scores and human/agent visual review.

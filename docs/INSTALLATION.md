@@ -1,6 +1,6 @@
-# myclip — Installation Profiles, Footprint & Recovery Guide
+# cliptorx — Installation Profiles, Footprint & Recovery Guide
 
-`myclip` installs locally without mandatory cloud accounts, subscriptions, API keys, or Windows administrator rights.
+`cliptorx` installs locally without mandatory cloud accounts, subscriptions, API keys, or Windows administrator rights.
 
 ---
 
@@ -19,9 +19,9 @@ Pick only the components you need instead of pulling unnecessary optional packag
 *Measurements above come from actual isolated fresh virtual environment installs extracted from the release ZIP (`1.02 MB` source tree) on Windows 11, Python 3.14.4, warm wheel cache.*
 
 ### What Each Profile Includes
-- **`core`:** CLI (`myclip`), FFmpeg rendering/effects, Faster-Whisper + CTranslate2, Hinglish captions, OpenCV vision/framing, multimodal highlights, creator profiles, brand kits, QA verification (`[web]` and `[agent]` omitted).
+- **`core`:** CLI (`cliptorx`), FFmpeg rendering/effects, Faster-Whisper + CTranslate2, Hinglish captions, OpenCV vision/framing, multimodal highlights, creator profiles, brand kits, QA verification (`[web]` and `[agent]` omitted).
 - **`studio`:** `core` + local FastAPI Web Studio (`uvicorn`, `jinja2`, `python-multipart`).
-- **`agent`:** `core` + official `mcp` Python SDK (`mcp>=1.2,<3`, `pywin32`, `cryptography`) for local stdio MCP server integration (`myclip mcp`).
+- **`agent`:** `core` + official `mcp` Python SDK (`mcp>=1.2,<3`, `pywin32`, `cryptography`) for local stdio MCP server integration (`cliptorx mcp`).
 - **`advanced`:** `core` + optional HTTP client support for explicit external AI endpoints.
 - **`full`:** `core` + `studio` + `advanced` + `agent`.
 
@@ -64,5 +64,5 @@ bash ./install.sh
 | Missing `ffmpeg` / `ffprobe` | Windows: `winget install Gyan.FFmpeg` · macOS: `brew install ffmpeg` · Ubuntu: `sudo apt install ffmpeg` |
 | Missing `deno` / `node` (YouTube downloads) | Windows: `winget install DenoLand.Deno` · macOS: `brew install deno` (local `.mp4` files still work without Deno) |
 | Pip wheel timeout / slow mirror | `.\.venv\Scripts\python.exe -m pip install --retries 15 --timeout 120 -e .` |
-| Whisper download blocked or slow | Run on CPU tiny first (`--scan-model tiny --caption-model tiny`), or point `MYCLIP_MODELS_DIR` to an offline cached directory |
-| Read-only home directory or tight `C:` disk | Set `MYCLIP_HOME=D:\MyClipWorkspace` before running `myclip` |
+| Whisper download blocked or slow | Run on CPU tiny first (`--scan-model tiny --caption-model tiny`), or point `CLIPTORX_MODELS_DIR` to an offline cached directory |
+| Read-only home directory or tight `C:` disk | Set `CLIPTORX_HOME=D:\CliptorxWorkspace` before running `cliptorx` |
