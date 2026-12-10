@@ -655,11 +655,15 @@ def plan(
     live = [t for t in found if t["alive"] and t["presence"] >= 0.3]
     big = [t for t in live if t["size"] >= cfg["big_face"]]
 
+    is_cam_overlay_mode = want in ("stack", "stack_bottom", "pip") or mode_tag in ("gaming", "livestream", "reaction")
+
     if want == "duo" and len(live) >= 2:
         say("  look: duo (split-screen speakers)")
         g, seam = duo_graph(cfg, info, live[0], live[1], scale)
         duo_faces = [(int(W * 0.2), int(H * 0.12), int(W * 0.6), int(H * 0.24)), (int(W * 0.2), int(H * 0.62), int(W * 0.6), int(H * 0.24))]
         return _finish(g, "duo", seam, face_rects=duo_faces)
+    if want == "duo":
+        want = "crop" if (live and live[0]["presence"] >= 0.45 and live[0]["size"] >= 0.045) else "blur"
 
     if want == "auto" and len(big) >= 2:
         if abs(big[0]["cx"] - big[1]["cx"]) >= 0.25 and big[0]["presence"] >= 0.45 and big[1]["presence"] >= 0.45:
@@ -678,8 +682,16 @@ def plan(
             say("  look: crop (follows the face)")
             return _finish(crop_graph(cfg, info, big, len(frames), scale), "crop", None, face_rects=[(int(W * 0.24), int(H * 0.16), int(W * 0.52), int(H * 0.34))])
 
+    if want in ("auto", "crop") and live and not is_cam_overlay_mode:
+        steady = [t for t in live if t["presence"] >= 0.45 and t["size"] >= 0.045]
+        if steady:
+            say("  look: crop (follows camera subject)")
+            return _finish(crop_graph(cfg, info, steady, len(frames), scale), "crop", None, face_rects=[(int(W * 0.24), int(H * 0.16), int(W * 0.52), int(H * 0.34))])
+        say("  look: blur (wide framing preserves scene)")
+        return _finish(blur_graph(cfg, info), "blur", None, hud_rects=hud_fit, gameplay_rect=fg_rect)
+
     small = [t for t in live if t["size"] < cfg["big_face"]]
-    if small and want in ("auto", "stack", "stack_bottom", "pip"):
+    if small and (want in ("stack", "stack_bottom", "pip") or (want == "auto" and is_cam_overlay_mode)):
         t = small[0]
         if len([s for s in small if s["presence"] >= 0.5]) > 2 and want == "auto":
             say("  look: blur (several small faces, likely thumbnails)")

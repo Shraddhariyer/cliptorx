@@ -67,6 +67,12 @@ _DISCOURSE_WORDS = {
     "however", "first", "second", "third", "step", "remember", "honestly",
     "truth", "insight", "learn", "explain", "means", "works", "why", "how",
 }
+_CONVERSATIONAL_MODES = {
+    "podcast", "interview", "educational", "tutorial", "webinar",
+    "presentation", "business", "news", "storytelling", "product_review",
+}
+_GAMING_ACTION_MODES = {"gaming", "sports", "livestream", "reaction"}
+_ACRONYMS = {"fbi", "nasa", "ai", "api", "ui", "hud", "cpu", "gpu", "gta", "bgmi", "cs2", "npc", "fps", "usb"}
 _FILLER_WORDS = {"uh", "um", "er", "ah", "anyway", "so", "okay", "like", "well"}
 
 
@@ -480,7 +486,8 @@ def _fmt_mmss(sec: float) -> str:
 
 
 def _clean_topic_label(video: dict, cfg: dict | None = None) -> str:
-    raw = str(video.get("topic") or "").strip()
+    raw = str(video.get("topic") or "").strip().replace("_", " ").replace("-", " ")
+    raw = re.sub(r"\s+", " ", raw).strip()
     gp = str((cfg or {}).get("game_preset") or "").strip()
     if gp and (not raw or raw.lower() in ("this video", "clips", "general", "auto")):
         return gp.upper() if len(gp) <= 4 else gp.title()
@@ -489,6 +496,16 @@ def _clean_topic_label(video: dict, cfg: dict | None = None) -> str:
         words = [w for w in v_title.split() if len(w) > 2 and not w.lower().startswith("tmp")]
         return " ".join(words[:2]).title() if words else "Video"
     return raw.title() if raw.islower() else raw
+
+
+def _preserve_acronyms(phrase: str) -> str:
+    words = []
+    for tok in phrase.split():
+        bare = re.sub(r"^[^\w]+|[^\w]+$", "", tok)
+        if bare.lower() in _ACRONYMS:
+            tok = tok.replace(bare, bare.upper())
+        words.append(tok)
+    return " ".join(words)
 
 
 def generate_clip_title(
@@ -542,8 +559,10 @@ def generate_clip_title(
                 sc += 2.2
             sc += sum(1.4 for w in clean_txt if re.sub(r"[^\w']", "", w.lower()) in _HYPE_WORDS)
             sc += sum(0.8 for w in clean_txt if re.sub(r"[^\w']", "", w.lower()) in _DISCOURSE_WORDS)
-            if 3 <= len(clean_txt) <= 8:
+            if 4 <= len(clean_txt) <= 9:
                 sc += 1.8
+            elif len(clean_txt) <= 4 and re.sub(r"[^\w']", "", clean_txt[0].lower()) in {"you", "to", "and", "but", "it", "is", "are", "so"}:
+                sc -= 1.2
             if spike_db is not None and len(spike_db):
                 a = min(int(float(cl[0]["s"])), len(spike_db) - 1)
                 b = max(a + 1, min(int(np.ceil(float(cl[-1]["e"]))), len(spike_db)))
@@ -561,18 +580,19 @@ def generate_clip_title(
                 hook_phrase = hook_phrase[:49].rsplit(" ", 1)[0] + "..."
             if hook_phrase and hook_phrase[0].islower():
                 hook_phrase = hook_phrase[0].upper() + hook_phrase[1:]
-            return hook_phrase
+            return _preserve_acronyms(hook_phrase)
 
     # Dialogue-free / silent visual moments: derive distinct titles strictly from observed signals
     ts_tag = _fmt_mmss(start_sec)
-    if vis_sig >= 0.72 and hud_sig >= 0.45:
+    mode_tag = str(cfg.get("profile_mode") or cfg.get("mode") or "general").lower()
+    if vis_sig >= 0.72 and hud_sig >= 0.45 and mode_tag in _GAMING_ACTION_MODES:
         return f"{topic_label} Action & HUD Sequence ({ts_tag})"
     if cuts_count >= 2.0:
         return f"{topic_label} Rapid Transitions ({ts_tag})"
     if peak_db >= float(cfg.get("volume_jump_db", 7.0)) and vis_sig >= 0.50:
         return f"{topic_label} Peak Audio & Motion ({ts_tag})"
     if vis_sig >= 0.45:
-        return f"{topic_label} High-Motion Moment ({ts_tag})"
+        return f"{topic_label} Visual Highlight ({ts_tag})"
     if kind == "reaction":
         return f"{topic_label} Reaction Moment ({ts_tag})"
     return f"{topic_label} Scene Highlight ({ts_tag})"
@@ -646,11 +666,16 @@ def heuristic_pick(
     profile_kws = {str(k).strip().lower() for k in raw_kws if str(k).strip()}
     phrase_kws = {kw for kw in profile_kws if " " in kw}
     single_kws = profile_kws - phrase_kws
-    mode_name = str(cfg.get("mode") or "general").lower()
+    mode_name = str(cfg.get("profile_mode") or cfg.get("mode") or "general").lower()
+    explicit_silent_req = "nobody is speaking" in str(video.get("focus") or "").lower()
+    talk_dominant = (len(words) >= 8) and (mode_name in _CONVERSATIONAL_MODES) and not explicit_silent_req
 
     while t + lo_len <= hi:
         w_end = min(hi, t + span)
         win_words = [w for w in words if t <= w["s"] <= w_end]
+        if talk_dominant and len(win_words) < 4:
+            t += step
+            continue
         a_tmp = min(int(t), max(0, len(spike_db) - 1))
         b_tmp = max(a_tmp + 1, min(int(np.ceil(w_end)), len(spike_db)))
         has_av_action = (len(spike_db) and float(np.max(spike_db[a_tmp:b_tmp])) >= 5.0) or (
@@ -719,8 +744,20 @@ def heuristic_pick(
         sem_bonus = max((v for k, v in semantic_boost.items() if abs(k - t) <= span * 0.6), default=0.0)
 
         silent_window = not win_words and (vis_sig >= 0.48 or hud_sig >= 0.45)
-        if silent_mode or silent_window:
-            weighted = max(vis_sig, 0.72 * vis_sig + 0.28 * hud_sig)
+        if silent_mode or explicit_silent_req:
+            if silent_mode or not win_words:
+                weighted = max(vis_sig, 0.72 * vis_sig + 0.28 * hud_sig)
+            else:
+                weighted = (
+                    weights.get("audio", 0.3) * audio_sig
+                    + weights.get("visual", 0.25) * vis_sig
+                    + weights.get("gaming", 0.1) * hud_sig
+                    + weights.get("speech", 0.25) * speech_sig
+                    + weights.get("chat", 0.1) * chat_sig
+                )
+        elif silent_window:
+            # Visual-only pause inside a spoken video: keep eligible (>=40) without eclipsing real speech hooks
+            weighted = 0.56 * max(vis_sig, 0.72 * vis_sig + 0.28 * hud_sig)
         else:
             weighted = (
                 weights.get("audio", 0.3) * audio_sig

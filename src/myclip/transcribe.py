@@ -511,7 +511,7 @@ def clean_words(words: list[dict], hallucination_filter: bool = True) -> list[di
     out: list[dict] = []
     for w in filtered:
         text = str(w.get("w", "")).strip()
-        if not text:
+        if not text or not re.search(r"[\w\u0900-\u097f]", text):
             continue
         s = max(0.0, float(w["s"]))
         e = max(s + 0.04, float(w["e"]))
@@ -833,47 +833,60 @@ def transcribe(
 
     np.seterr(all="ignore")
     model = whisper(model_name, device=device, compute_type=compute_type)
-    segments, info = model.transcribe(
-        samples,
-        language=w_lang,
-        task=task,
-        word_timestamps=True,
-        vad_filter=True,
-        vad_parameters={"min_silence_duration_ms": 350, "speech_pad_ms": 180},
-        beam_size=2 if model_name == "tiny" else 5,
-        condition_on_previous_text=True,
-        initial_prompt=initial_prompt,
-        hallucination_silence_threshold=1.5 if hallucination_filter else None,
-    )
-
-    raw_words: list[dict] = []
-    tr_segments: list[dict] = []
-    for seg in segments:
-        no_speech = getattr(seg, "no_speech_prob", 0.0) or 0.0
-        avg_logprob = getattr(seg, "avg_logprob", 0.0) or 0.0
-        if hallucination_filter and no_speech > 0.78 and avg_logprob < -1.05:
-            continue
-        seg_text = str(getattr(seg, "text", "") or "").strip()
-        if task == "translate" and seg_text:
-            tr_segments.append({"s": float(seg.start) + offset, "e": float(seg.end) + offset, "text": seg_text})
-        seg_raw: list[dict] = []
-        for w in seg.words or []:
-            raw_txt = w.word
-            stripped = raw_txt.strip()
-            if not stripped:
+    def _decode_segments(lang_arg: str | None) -> tuple[list[dict], list[dict], object]:
+        segs, inf = model.transcribe(
+            samples,
+            language=lang_arg,
+            task=task,
+            word_timestamps=True,
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 350, "speech_pad_ms": 180},
+            beam_size=2 if model_name == "tiny" else 5,
+            condition_on_previous_text=True,
+            initial_prompt=initial_prompt,
+            hallucination_silence_threshold=1.5 if hallucination_filter else None,
+        )
+        rw: list[dict] = []
+        trs: list[dict] = []
+        for seg in segs:
+            no_speech = getattr(seg, "no_speech_prob", 0.0) or 0.0
+            avg_logprob = getattr(seg, "avg_logprob", 0.0) or 0.0
+            if hallucination_filter and no_speech > 0.78 and avg_logprob < -1.05:
                 continue
-            prob = float(getattr(w, "probability", 1.0) or 1.0)
-            seg_raw.append({
-                "s": float(w.start) + offset,
-                "e": float(w.end) + offset,
-                "w": stripped,
-                "raw": raw_txt,
-                "p": prob,
-            })
-        seg_merged = merge_word_tokens(seg_raw)
-        if hallucination_filter:
-            seg_merged = _strip_phantoms(seg_merged)
-        raw_words.extend(seg_merged)
+            seg_text = str(getattr(seg, "text", "") or "").strip()
+            if task == "translate" and seg_text:
+                trs.append({"s": float(seg.start) + offset, "e": float(seg.end) + offset, "text": seg_text})
+            seg_raw: list[dict] = []
+            for w in seg.words or []:
+                raw_txt = w.word
+                stripped = raw_txt.strip()
+                if not stripped:
+                    continue
+                prob = float(getattr(w, "probability", 1.0) or 1.0)
+                seg_raw.append({
+                    "s": float(w.start) + offset,
+                    "e": float(w.end) + offset,
+                    "w": stripped,
+                    "raw": raw_txt,
+                    "p": prob,
+                })
+            seg_merged = merge_word_tokens(seg_raw)
+            if hallucination_filter:
+                seg_merged = _strip_phantoms(seg_merged)
+            rw.extend(seg_merged)
+        return rw, trs, inf
+
+    raw_words, tr_segments, info = _decode_segments(w_lang)
+    # Code-switching safety fallback: if forced 'hi' under Hinglish misses audible English/mixed speech, retry auto-detect
+    if auto_romanize and task == "transcribe" and len(samples) >= RATE:
+        real_cnt = sum(1 for w in raw_words if re.search(r"[\w\u0900-\u097f]", str(w.get("w") or "")))
+        min_expected = max(3, int((len(samples) / RATE) / 8.0))
+        rms_lvl = float(np.sqrt(np.mean(samples.astype(np.float32) ** 2)))
+        if real_cnt < min_expected and rms_lvl >= 0.012:
+            fb_words, fb_tr, fb_info = _decode_segments(None)
+            fb_real = sum(1 for w in fb_words if re.search(r"[\w\u0900-\u097f]", str(w.get("w") or "")))
+            if fb_real > real_cnt:
+                raw_words, tr_segments, info = fb_words, fb_tr, fb_info
 
     words = clean_words(raw_words, hallucination_filter=hallucination_filter)
     for w in words:

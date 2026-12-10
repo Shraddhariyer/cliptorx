@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from myclip import cli, common, config, creator, highlights, mcp_server, profiles, schema
+from myclip import cli, common, config, creator, frame, highlights, mcp_server, profiles, schema, transcribe
 
 
 def _make_words(sentence: str, start_sec: float, wps: float = 2.2) -> list[dict]:
@@ -356,5 +356,69 @@ def test_neutral_general_purpose_onboarding_defaults_and_local_media_exclusion(t
     import package_release
     assert package_release.should_include(Path("local_test_media/podcasts/ep1.mp4")) is False
     assert package_release.should_include(Path("local_test_media/education/lec1.mp4")) is False
+
+
+def test_real_media_defect_regressions(tmp_path, monkeypatch):
+    # 1. Silent intro/outro fade windows NEVER outrank real speech in interview/general modes
+    cfg_int = dict(config.DEFAULTS)
+    cfg_int["mode"] = "interview"
+    cfg_int["profile_mode"] = "interview"
+    cfg_int["min_len"] = 10
+    cfg_int["max_len"] = 35
+    spoken = _make_words(
+        "Why did the committee change their methodology? Because longitudinal evidence proved our earlier model incomplete.",
+        42.0,
+        wps=1.9,
+    )
+    motion = np.zeros(80, dtype=np.float32)
+    motion[0:20] = 0.90  # bright title fade card at start with 0 words
+    cands = highlights.heuristic_pick(
+        spoken,
+        np.zeros(80, dtype=np.float32),
+        None,
+        0.0,
+        75.0,
+        cfg_int,
+        {"title": "Research Interview", "name": "Guest", "topic": "interview"},
+        visual={"motion": motion, "scene_cuts": np.zeros(80, dtype=np.float32)},
+    )
+    assert cands and all(c["start"] >= 35.0 for c in cands), "silent fade intro must not beat spoken interview"
+
+    # 2. Topic label underscores + non-gaming HUD wording + acronym preservation
+    title_pr = highlights.generate_clip_title(
+        win_words=[], kind="visual", start_sec=0.0, end_sec=20.0, peak_db=0.0, vis_sig=0.85, hud_sig=0.60,
+        cuts_count=0.0, video={"title": "Demo", "topic": "product_review"}, cfg={"mode": "product_review"},
+    )
+    assert "_" not in title_pr and "HUD" not in title_pr
+    title_fbi = highlights.generate_clip_title(
+        win_words=[{"s": 1.0, "e": 1.4, "w": "How"}, {"s": 1.4, "e": 1.8, "w": "the"}, {"s": 1.8, "e": 2.2, "w": "fbi"}, {"s": 2.2, "e": 2.8, "w": "works"}],
+        kind="insight", start_sec=0.0, end_sec=20.0, peak_db=0.0, vis_sig=0.2, hud_sig=0.0,
+        cuts_count=0.0, video={"title": "Talk", "topic": "podcast"}, cfg={"mode": "podcast"},
+    )
+    assert "FBI" in title_fbi
+
+    # 3. Bare punctuation-only Whisper tokens dropped cleanly
+    cleaned = transcribe.clean_words([
+        {"s": 0.5, "e": 0.7, "w": ".", "p": 0.2},
+        {"s": 0.8, "e": 1.2, "w": "Hello", "p": 0.95},
+        {"s": 1.25, "e": 1.4, "w": ",", "p": 0.3},
+    ])
+    assert [w["w"] for w in cleaned] == ["Hello"]
+
+    # 4. Medium-shot human speaker in interview mode uses crop/blur, never gaming stack split
+    vid = tmp_path / "interview_wide.mp4"
+    common.run([
+        "ffmpeg", "-y", "-v", "error", "-nostdin",
+        "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=4",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(vid),
+    ])
+    monkeypatch.setattr(
+        frame,
+        "faces",
+        lambda frames: [(i, 110.0, 60.0, 26.0, 26.0, (115.0, 76.0, 16.0, 7.0)) for i in range(len(frames))],
+    )
+    cfg_f = config.load({"aspect": "9:16", "mode": "interview", "profile_mode": "interview", "layout": "auto"}, data_dir=tmp_path)
+    _, look, _ = frame.plan(vid, 0.0, 3.0, common.probe(vid), cfg_f, {}, None)
+    assert look in ("crop", "blur"), f"interview must never split into gaming stack (got {look})"
 
 
