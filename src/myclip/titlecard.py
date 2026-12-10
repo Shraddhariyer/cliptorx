@@ -94,13 +94,19 @@ def _tokens(text: str) -> list[list[tuple[str, str]]]:
     return out
 
 
-def render(text: str, cfg: dict, path: Path) -> tuple[Path, int, int] | None:
+def render(
+    text: str,
+    cfg: dict,
+    path: Path,
+    scale: float = 1.0,
+    max_width: int | None = None,
+) -> tuple[Path, int, int] | None:
     """Render the title card PNG according to `title_style` (pill/dark/accent/none)."""
     style = str(cfg.get("title_style") or "pill").lower()
     if style == "none" or not text or not text.strip():
         return None
 
-    size = int(cfg["title_size"])
+    size = max(22, int(int(cfg["title_size"]) * min(1.2, max(0.55, float(scale or 1.0)))))
     font_path = font_file("bold", cfg.get("title_font_file"))
     font = ImageFont.truetype(font_path, size) if font_path else ImageFont.load_default(size)
     emoji = _Emoji()
@@ -117,7 +123,11 @@ def render(text: str, cfg: dict, path: Path) -> tuple[Path, int, int] | None:
     words = _tokens(text)
     space = float(font.getlength(" "))
     pad_x, pad_y, line_h = int(size * 0.6), int(size * 0.38), int(size * 1.28)
-    limit = int(cfg["width"]) - 2 * int(int(cfg["width"]) * 0.11) - 2 * pad_x
+    limit = (
+        max(180, int(max_width) - 2 * pad_x)
+        if max_width is not None
+        else int(cfg["width"]) - 2 * int(int(cfg["width"]) * 0.11) - 2 * pad_x
+    )
     lines, cur, cur_w = [], [], 0.0
     for word in words:
         w = sum(piece_width(k, v) for k, v in word)

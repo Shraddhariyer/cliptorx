@@ -91,9 +91,16 @@ class EditingConfig(BaseModel):
     punch_zoom: bool = False
     jump_cuts: bool = False
     speed_ramps: bool = False
+    slow_motion: bool = False
+    speed_factor: float | None = Field(default=None, ge=0.5, le=2.0)
+    freeze_frames: bool = False
+    freeze_hold_sec: float = Field(default=1.1, ge=0.4, le=3.0)
     fade_io: bool = False
     lower_third: bool = False
     color_preset: Literal["none", "vibrant", "cinematic", "clean"] = "none"
+    audio_denoise: bool | None = None
+    audio_compress: bool | None = None
+    bgm_ducking: bool = True
     loudness: float | None = -14.0
     bgm: str | None = None
     bgm_db: float = -24.0
@@ -214,9 +221,18 @@ class JobSpec(BaseModel):
             "punch_zoom": self.editing.punch_zoom,
             "jump_cuts": self.editing.jump_cuts,
             "lower_third": self.editing.lower_third,
-            "speed_factor": 1.12 if self.editing.speed_ramps else 1.0,
+            "speed_factor": (
+                float(self.editing.speed_factor)
+                if self.editing.speed_factor is not None
+                else (0.75 if self.editing.slow_motion else (1.12 if self.editing.speed_ramps else 1.0))
+            ),
+            "freeze_frames": self.editing.freeze_frames,
+            "freeze_hold_sec": self.editing.freeze_hold_sec,
             "fade_io": self.editing.fade_io,
             "color_preset": self.editing.color_preset,
+            "bgm_ducking": self.editing.bgm_ducking,
+            **({"audio_denoise": self.editing.audio_denoise} if self.editing.audio_denoise is not None else {}),
+            **({"audio_compress": self.editing.audio_compress} if self.editing.audio_compress is not None else {}),
             "cap_preset": self.editing.cap_preset,
             "cap_y": self.editing.cap_y,
             "cap_color": self.editing.cap_color,
@@ -252,6 +268,7 @@ class JobSpec(BaseModel):
                 overrides["outro_path"] = self.branding.outro_path
             if self.branding.call_to_action.enabled:
                 overrides["cta_text"] = self.branding.call_to_action.text
+                overrides["cta_placement"] = self.branding.call_to_action.placement
             if self.branding.watermark.enabled:
                 if self.branding.watermark.text:
                     overrides["watermark"] = self.branding.watermark.text
@@ -357,19 +374,32 @@ def job_spec_from_prompt(
         min_len, max_len = 45, 60
         explicit.update(("min_len", "max_len"))
 
-    # Aspect ratio & platform
+    # Aspect ratio & platforms
     aspect = "9:16"
-    platform = "youtube_shorts"
+    platforms: list[str] = []
     if "landscape" in low or "16:9" in low:
-        aspect, platform = "16:9", "youtube_landscape"
+        aspect = "16:9"
+        platforms.append("youtube_landscape")
     elif "square" in low or "1:1" in low:
-        aspect, platform = "1:1", "custom"
+        aspect = "1:1"
+        platforms.append("custom")
     elif "4:5" in low:
-        aspect, platform = "4:5", "instagram_reels"
-    elif "tiktok" in low:
-        platform = "tiktok"
-    elif "reel" in low or "instagram" in low:
-        platform = "instagram_reels"
+        aspect = "4:5"
+        platforms.append("instagram_reels")
+    else:
+        if "youtube" in low or "short" in low:
+            platforms.append("youtube_shorts")
+        if "instagram" in low or "reel" in low:
+            platforms.append("instagram_reels")
+        if "tiktok" in low:
+            platforms.append("tiktok")
+        if "facebook" in low:
+            platforms.append("facebook_reels")
+    if not platforms:
+        platforms = ["youtube_shorts"]
+    # Keep deterministic primary platform order without duplicates
+    platforms = list(dict.fromkeys(platforms))
+    platform = platforms[0]
 
     # Language & captions
     language = "auto"
@@ -453,7 +483,16 @@ def job_spec_from_prompt(
         k in low for k in ("silence", "dead air", "boring", "jump cut", "jump-cut", "pause")
     )
     punch_zoom = any(k in low for k in ("punch zoom", "zoom", "energetic", "hype"))
-    include_clean = True if ("clean version" in low or "without caption" not in low) else False
+    freeze_frames = "freeze frame" in low or "freeze moment" in low
+    slow_motion = "slow motion" in low or "slow-mo" in low or "slowmo" in low
+    speed_ramps = "speed ramp" in low or "speed up" in low
+    audio_denoise = True if ("noise reduction" in low or "denoise" in low or "clean audio" in low) else None
+    audio_compress = True if ("compress" in low or "vocal level" in low) else None
+    if editing_style == "custom" and "suitable editing effects" in low and mode == "gaming":
+        editing_style = "viral_gaming"
+        explicit.add("editing_style")
+
+    include_clean = True if ("clean version" in low or "clean and captioned" in low or "without caption" not in low) else False
     if "no clean" in low or "skip clean" in low:
         include_clean = False
     quality_mode: Literal["quality_first", "quantity_first"] = "quality_first"
@@ -462,6 +501,8 @@ def job_spec_from_prompt(
         k in low
         for k in (
             "only genuinely interesting",
+            "only generate clips that are worth publishing",
+            "worth publishing",
             "do not generate unnecessary",
             "don't generate unnecessary",
             "quality over quantity",
@@ -500,7 +541,7 @@ def job_spec_from_prompt(
         "watermark_pos": "top-right",
         "watermark_opacity": 0.75,
         "profile": profile,
-        "export_platforms": [platform],
+        "export_platforms": platforms,
     }
     loaded_prof = creator.load_profile(profile, data_dir=data_dir) if profile else None
     merged_cfg, _ = creator.apply_creator_profile_nl(
@@ -548,6 +589,11 @@ def job_spec_from_prompt(
             editing_style=str(merged_cfg.get("editing_style", editing_style)),
             jump_cuts=jump_cuts,
             punch_zoom=punch_zoom,
+            freeze_frames=freeze_frames,
+            slow_motion=slow_motion,
+            speed_ramps=speed_ramps,
+            audio_denoise=audio_denoise,
+            audio_compress=audio_compress,
         ),
         branding=BrandingConfig(
             enabled=branding_enabled,

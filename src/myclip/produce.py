@@ -294,24 +294,40 @@ def _render_from_source(
 
     graph, look, seam = frame.plan(part, offset, length, info, cfg, memory, forced_cam)
     W, H = int(cfg["width"]), int(cfg["height"])
+    layout_meta = dict(memory.get("_last_layout_meta") or {})
+    face_rects = list(layout_meta.get("face_rects") or [])
+    hud_rects = list(layout_meta.get("hud_rects") or [])
+    gameplay_rect = layout_meta.get("gameplay_rect")
 
-    avoid_rects: list[tuple[float, float, float, float]] = []
-    if look == "stack" and seam:
-        avoid_rects.append((0.0, 0.0, float(W), float(seam + 28)))
+    spd = float(cfg.get("speed_factor", 1.0) or 1.0)
+    spd_active = abs(spd - 1.0) > 0.01 and 0.5 <= spd <= 2.0
+    eff_length = max(0.2, length / spd) if spd_active else length
+    render_words = (
+        [
+            {**w, "s": round(float(w["s"]) / spd, 3), "e": round(max(float(w["s"]) / spd + 0.04, float(w["e"]) / spd), 3)}
+            for w in words
+        ]
+        if spd_active
+        else list(words)
+    )
+
+    cap_avoid = list(face_rects) + list(hud_rects)
+    if look in ("pip", "blur") and gameplay_rect:
+        cap_avoid.append(gameplay_rect)
     if not cfg.get("width") or "_safe_cap_y" not in cfg:
         cfg = {
             **cfg,
-            "_safe_cap_y": subs.resolve_safe_cap_y(float(cfg.get("cap_y", 0.70)), W, H, avoid_rects=avoid_rects),
+            "_safe_cap_y": subs.resolve_safe_cap_y(float(cfg.get("cap_y", 0.70)), W, H, avoid_rects=cap_avoid),
         }
 
     exports_list: list[Path] = []
     ass_path: Path | None = None
     if render_overlays:
-        ass_path = subs.write(words, length, clips_dir / f"{stem}.ass", cfg)
+        ass_path = subs.write(render_words, eff_length, clips_dir / f"{stem}.ass", cfg)
         if cfg.get("export_srt", True):
-            exports_list.append(subs.write_srt(words, length, dest.with_suffix(".srt"), cfg))
+            exports_list.append(subs.write_srt(render_words, eff_length, dest.with_suffix(".srt"), cfg))
         if cfg.get("export_vtt", False):
-            exports_list.append(subs.write_vtt(words, length, dest.with_suffix(".vtt"), cfg))
+            exports_list.append(subs.write_vtt(render_words, eff_length, dest.with_suffix(".vtt"), cfg))
 
     chain = graph
     v_label = "framed"
@@ -342,12 +358,9 @@ def _render_from_source(
         chain += ";" + c_filt
         v_label = "colored"
 
-    spd = float(cfg.get("speed_factor", 1.0) or 1.0)
-    eff_length = length
-    if abs(spd - 1.0) > 0.01 and 0.5 <= spd <= 2.0:
+    if spd_active:
         chain += ";" + effects.speed_ramp_filter(v_label, "sped", spd)
         v_label = "sped"
-        eff_length = max(0.2, length / spd)
 
     if render_overlays and ass_path is not None:
         chain += f";[{v_label}]ass={ass_path.name}[subbed]"
@@ -355,20 +368,70 @@ def _render_from_source(
 
     inputs: list[str] = ["-ss", f"{offset:.3f}", "-t", f"{length:.3f}", "-i", str(part)]
     next_in = 1
+    placed_rects: list[tuple[int, int, int, int]] = []
+    overlay_notes: dict[str, dict] = {}
+    has_pbar = bool(render_overlays and cfg.get("progress_bar"))
+    allow_omit = bool(cfg.get("allow_overlay_omit", True))
+    cap_band = branding.caption_safe_rect(
+        W,
+        H,
+        float(cfg.get("_safe_cap_y", cfg.get("cap_y", 0.70))),
+        render_overlays and bool(render_words) and ass_path is not None,
+        str(cfg.get("cap_preset") or "hormozi"),
+    )
 
+    has_title_placed = False
     if render_overlays and title and str(cfg.get("title_style") or "pill").lower() != "none":
         try:
             rendered = titlecard.render(title, cfg, clips_dir / f"{stem}.title.png")
             if rendered:
-                png, _, th = rendered
-                y = int(seam - th / 2) if seam else int(H * cfg["title_top"])
-                inputs += ["-i", str(png)]
-                chain += f";[{v_label}][{next_in}:v]overlay=(W-w)/2:{max(0, y)}[titled]"
-                v_label = "titled"
-                next_in += 1
+                png, tw, th = rendered
+                t_plan = branding.resolve_title_placement(
+                    W, H, tw, th, look, seam, cfg, face_rects, hud_rects, gameplay_rect, cap_band,
+                    has_progress_bar=has_pbar,
+                )
+                resized_flag = False
+                if t_plan["hard_overlap"] > 0:
+                    # Try compact scaled title card to avoid colliding with PiP facecam / HUD
+                    compact_w = max(240, int(W * 0.52)) if look == "pip" else max(280, int(W * 0.64))
+                    compact = titlecard.render(title, cfg, clips_dir / f"{stem}.title.png", scale=0.80, max_width=compact_w)
+                    if compact:
+                        png, tw, th = compact
+                        t_plan = branding.resolve_title_placement(
+                            W, H, tw, th, look, seam, cfg, face_rects, hud_rects, gameplay_rect, cap_band,
+                            has_progress_bar=has_pbar,
+                        )
+                        resized_flag = True
+                if t_plan["hard_overlap"] > 0 and allow_omit:
+                    overlay_notes["title"] = {
+                        "action": "omitted",
+                        "why": "Skipped optional title card because no collision-free safe slot existed.",
+                    }
+                else:
+                    tx, ty = t_plan["x"], t_plan["y"]
+                    inputs += ["-i", str(png)]
+                    chain += f";[{v_label}][{next_in}:v]overlay={tx}:{ty}[titled]"
+                    v_label = "titled"
+                    next_in += 1
+                    has_title_placed = True
+                    placed_rects.append((tx, ty, tw, th))
+                    overlay_notes["title"] = {
+                        "x": tx,
+                        "y": ty,
+                        "w": tw,
+                        "h": th,
+                        "relocated": t_plan["relocated"],
+                        "resized": resized_flag,
+                        "why": (
+                            "Relocated/resized title card clear of PiP facecam, HUD, and captions."
+                            if (t_plan["relocated"] or resized_flag)
+                            else "Top hook title bar placed clear of facecam, HUD, and safe zones."
+                        ),
+                    }
         except (OSError, ValueError) as exc:
             say(f"  title bar skipped ({exc})", "warn")
 
+    has_wm_placed = False
     if render_overlays:
         wm_handles = cfg.get("social_handles") or None
         wm_text = cfg.get("watermark")
@@ -378,53 +441,82 @@ def _render_from_source(
                 wm = branding.render_brand_watermark(cfg, clips_dir / f"{stem}.wm.png", social_handles=wm_handles, logo_path=logo_p)
                 if wm:
                     wm_png, ww, wh = wm
-                    avoid_rects = list(memory.get("_last_avoid_rects") or [])
-                    wx, wy = _watermark_xy(
+                    w_plan = branding.resolve_watermark_placement(
                         str(cfg.get("watermark_pos", "bottom-right")),
-                        W,
-                        H,
-                        ww,
-                        wh,
-                        cap_y=float(cfg.get("_safe_cap_y", cfg.get("cap_y", 0.70))),
-                        seam_y=seam,
-                        avoid_rects=avoid_rects,
+                        W, H, ww, wh, placed_rects, face_rects, hud_rects, gameplay_rect, cap_band,
+                        seam_y=seam, has_progress_bar=has_pbar,
                     )
-                    inputs += ["-i", str(wm_png)]
-                    chain += ";" + branding.watermark_overlay_filter(
-                        v_label,
-                        next_in,
-                        "wmarked",
-                        wx,
-                        wy,
-                        eff_length,
-                        mode=str(cfg.get("watermark_mode") or "persistent"),
-                        fade_sec=float(cfg.get("watermark_fade_sec", 0.45) or 0.45),
-                        timed_sec=cfg.get("watermark_duration"),
-                    )
-                    v_label = "wmarked"
-                    next_in += 1
+                    if w_plan["hard_overlap"] > 0:
+                        scaled_cfg = {**cfg, "watermark_scale": max(0.55, float(cfg.get("watermark_scale", 1.0) or 1.0) * 0.78)}
+                        wm_small = branding.render_brand_watermark(
+                            scaled_cfg, clips_dir / f"{stem}.wm.png", social_handles=wm_handles, logo_path=logo_p
+                        )
+                        if wm_small:
+                            wm_png, ww, wh = wm_small
+                            w_plan = branding.resolve_watermark_placement(
+                                str(cfg.get("watermark_pos", "bottom-right")),
+                                W, H, ww, wh, placed_rects, face_rects, hud_rects, gameplay_rect, cap_band,
+                                seam_y=seam, has_progress_bar=has_pbar,
+                            )
+                    if w_plan["hard_overlap"] > 0 and allow_omit:
+                        overlay_notes["watermark"] = {
+                            "action": "omitted",
+                            "why": "Skipped optional watermark because no collision-free slot existed.",
+                        }
+                    else:
+                        wx, wy = w_plan["x"], w_plan["y"]
+                        inputs += ["-i", str(wm_png)]
+                        chain += ";" + branding.watermark_overlay_filter(
+                            v_label,
+                            next_in,
+                            "wmarked",
+                            wx,
+                            wy,
+                            eff_length,
+                            mode=str(cfg.get("watermark_mode") or "persistent"),
+                            fade_sec=float(cfg.get("watermark_fade_sec", 0.45) or 0.45),
+                            timed_sec=cfg.get("watermark_duration"),
+                        )
+                        v_label = "wmarked"
+                        next_in += 1
+                        has_wm_placed = True
+                        placed_rects.append((wx, wy, ww, wh))
+                        overlay_notes["watermark"] = {"x": wx, "y": wy, "w": ww, "h": wh, "relocated": w_plan["relocated"]}
             except (OSError, ValueError) as exc:
                 say(f"  watermark skipped ({exc})", "warn")
 
+        has_cta_placed = False
         cta_text = cfg.get("cta_text")
+        cta_place = str(cfg.get("cta_placement") or "end").lower()
         if cta_text:
             try:
                 cta = branding.render_cta_banner(str(cta_text), cfg, clips_dir / f"{stem}.cta.png")
                 if cta:
-                    cta_png, _, ch = cta
-                    cta_y = max(0, H - ch - int(H * 0.16))
-                    show_at = max(0.0, eff_length - 3.5)
-                    inputs += ["-i", str(cta_png)]
-                    chain += (
-                        f";[{v_label}][{next_in}:v]overlay=(W-w)/2:{cta_y}"
-                        f":enable='gte(t,{show_at:.2f})'[ctad]"
+                    cta_png, cw_px, ch_px = cta
+                    c_plan = branding.resolve_cta_placement(
+                        W, H, cw_px, ch_px, cta_place, placed_rects, face_rects, hud_rects, gameplay_rect, cap_band,
+                        has_progress_bar=has_pbar,
                     )
-                    v_label = "ctad"
-                    next_in += 1
+                    if c_plan["hard_overlap"] > 0 and allow_omit:
+                        overlay_notes["cta"] = {"action": "omitted", "why": "CTA omitted to avoid covering HUD/captions."}
+                    else:
+                        cx_p, cy_p = c_plan["x"], c_plan["y"]
+                        inputs += ["-i", str(cta_png)]
+                        if cta_place == "end":
+                            show_at = max(0.0, eff_length - 3.5)
+                            en = f":enable='gte(t,{show_at:.2f})'"
+                        else:
+                            en = ""
+                        chain += f";[{v_label}][{next_in}:v]overlay={cx_p}:{cy_p}{en}[ctad]"
+                        v_label = "ctad"
+                        next_in += 1
+                        has_cta_placed = True
+                        placed_rects.append((cx_p, cy_p, cw_px, ch_px))
+                        overlay_notes["cta"] = {"x": cx_p, "y": cy_p, "w": cw_px, "h": ch_px, "placement": cta_place}
             except (OSError, ValueError) as exc:
                 say(f"  CTA banner skipped ({exc})", "warn")
 
-        if cfg.get("progress_bar"):
+        if has_pbar:
             p_src, p_ov = effects.progress_bar_filter(
                 v_label, "pbar", W, H, eff_length, color_hex=str(cfg.get("cap_active", "FFD400"))
             )
@@ -439,20 +531,33 @@ def _render_from_source(
                 try:
                     lt = effects.render_lower_third(lt_title, lt_sub, cfg, clips_dir / f"{stem}.lt.png")
                     if lt:
-                        lt_png, _, lth = lt
-                        lt_y = max(20, H - lth - int(H * 0.24))
-                        inputs += ["-i", str(lt_png)]
-                        chain += (
-                            f";[{v_label}][{next_in}:v]overlay={int(W * 0.05)}:{lt_y}"
-                            f":enable='between(t,0.4,{min(eff_length, 3.8):.2f})'[lt_v]"
+                        lt_png, lw_px, lh_px = lt
+                        l_plan = branding.resolve_lower_third_placement(
+                            W, H, lw_px, lh_px, placed_rects, face_rects, hud_rects, gameplay_rect, cap_band,
+                            has_progress_bar=has_pbar,
                         )
-                        v_label = "lt_v"
-                        next_in += 1
-                        has_lt = True
+                        if l_plan["hard_overlap"] > 0 and allow_omit:
+                            overlay_notes["lower_third"] = {
+                                "action": "omitted",
+                                "why": "Lower-third omitted to keep captions/HUD/facecam clear.",
+                            }
+                        else:
+                            lx_p, ly_p = l_plan["x"], l_plan["y"]
+                            inputs += ["-i", str(lt_png)]
+                            chain += (
+                                f";[{v_label}][{next_in}:v]overlay={lx_p}:{ly_p}"
+                                f":enable='between(t,0.4,{min(eff_length, 3.8):.2f})'[lt_v]"
+                            )
+                            v_label = "lt_v"
+                            next_in += 1
+                            has_lt = True
+                            placed_rects.append((lx_p, ly_p, lw_px, lh_px))
+                            overlay_notes["lower_third"] = {"x": lx_p, "y": ly_p, "w": lw_px, "h": lh_px}
                 except (OSError, ValueError) as exc:
                     say(f"  lower-third skipped ({exc})", "warn")
     else:
         has_lt = False
+        has_cta_placed = False
 
     if cfg.get("fade_io"):
         chain += ";" + effects.fade_video_filter(v_label, "faded", eff_length)
@@ -497,18 +602,42 @@ def _render_from_source(
     produced = clips_dir / dest.name
     produced.replace(dest)
 
+    freeze_info: dict | None = None
+    if cfg.get("freeze_frames") and eff_length >= 2.2:
+        at_sec = float(cfg.get("freeze_at") or (applied_zooms[0] if applied_zooms else eff_length * 0.45))
+        hold_sec = min(3.0, max(0.4, float(cfg.get("freeze_hold_sec", 1.1) or 1.1)))
+        frozen_tmp = clips_dir / f"{stem}.frozen.mp4"
+        effects.freeze_moment_clip(dest, frozen_tmp, at_sec=at_sec, hold_sec=hold_sec)
+        frozen_tmp.replace(dest)
+        freeze_info = {"applied": True, "at_sec": round(at_sec, 2), "hold_sec": round(hold_sec, 2)}
+        if render_overlays and render_words:
+            shifted_words = [
+                (
+                    {**w, "s": round(float(w["s"]) + hold_sec, 3), "e": round(float(w["e"]) + hold_sec, 3)}
+                    if float(w["s"]) >= at_sec
+                    else dict(w)
+                )
+                for w in render_words
+            ]
+            if cfg.get("export_srt", True):
+                subs.write_srt(shifted_words, eff_length + hold_sec, dest.with_suffix(".srt"), cfg)
+            if cfg.get("export_vtt", False):
+                subs.write_vtt(shifted_words, eff_length + hold_sec, dest.with_suffix(".vtt"), cfg)
+
     if render_overlays:
         edl_doc = editing.build_edl(
             clip_id=stem,
-            length=eff_length,
+            length=eff_length + (freeze_info["hold_sec"] if freeze_info else 0.0),
             look=look,
             cfg=cfg,
             applied_zooms=applied_zooms,
             mute_spans=mute_spans,
-            has_title=bool(title and str(cfg.get("title_style") or "pill").lower() != "none"),
-            has_watermark=bool(cfg.get("social_handles") or cfg.get("watermark") or cfg.get("logo_path")),
+            has_title=has_title_placed,
+            has_watermark=has_wm_placed,
             has_lower_third=has_lt,
-            has_cta=bool(cfg.get("cta_text")),
+            has_cta=has_cta_placed,
+            overlay_notes=overlay_notes,
+            freeze_info=freeze_info,
         )
         write_json(clips_dir / f"{stem}.edl.json", edl_doc)
 
@@ -723,11 +852,12 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         },
     )
 
+    rendered_dur = float(probe(dest).get("duration") or active_length)
     checks = ctx["outdir"] / "checks"
     checks.mkdir(exist_ok=True)
     try:
-        check_image(dest, active_length, checks / f"{stem}.jpg")
-        check_caption_sheet(dest, words, active_length, checks / f"{stem}_captions.jpg")
+        check_image(dest, rendered_dur, checks / f"{stem}.jpg")
+        check_caption_sheet(dest, words, rendered_dur, checks / f"{stem}_captions.jpg")
     except Problem:
         pass
 
@@ -752,7 +882,7 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         "look": look,
         "start": round(start, 1),
         "end": round(end, 1),
-        "seconds": round(active_length, 1),
+        "seconds": round(rendered_dur, 1),
         "sync": round(conf, 2),
         "language": cap_lang,
         "clean_file": clean_rel,
@@ -809,7 +939,9 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
         "cap_upper", "title_style", "layout", "watermark", "watermark_pos",
         "watermark_opacity", "watermark_mode", "watermark_scale", "punch_zoom",
         "max_zooms", "zoom_intensity", "color_preset", "fade_io", "progress_bar",
-        "brand_kit", "social_handles", "cta_text", "bgm_db", "loudness",
+        "speed_factor", "freeze_frames", "freeze_hold_sec", "audio_denoise",
+        "audio_compress", "bgm_ducking", "brand_kit", "social_handles",
+        "cta_text", "cta_placement", "bgm_db", "loudness",
         "game_preset", "preserve_hud", "editing_style",
     ):
         if k in overrides and overrides[k] is not None:
@@ -841,10 +973,11 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
         spike_times=meta.get("spike_times"),
     )
 
+    final_len = float(probe(dest).get("duration") or length)
     checks = outdir / "checks"
     checks.mkdir(exist_ok=True)
     try:
-        check_image(dest, length, checks / f"{clip_id}.jpg")
+        check_image(dest, final_len, checks / f"{clip_id}.jpg")
     except Problem:
         pass
 
@@ -878,6 +1011,7 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
             if c.get("id") == clip_id or c.get("file") == dest.name:
                 c["title"] = title
                 c["look"] = look
+                c["seconds"] = round(final_len, 1)
                 if "caption" in overrides:
                     c["caption"] = overrides["caption"]
                 if "hashtags" in overrides:

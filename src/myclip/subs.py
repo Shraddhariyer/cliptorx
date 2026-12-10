@@ -245,7 +245,7 @@ def resolve_safe_cap_y(
 
     if _overlaps(y0) == 0.0:
         return y0
-    candidates = [y0, 0.78, 0.72, 0.64, 0.54, 0.82, 0.30, 0.22]
+    candidates = [y0, 0.74, 0.76, 0.78, 0.72, 0.64, 0.54, 0.82, 0.30, 0.22]
     best = min(candidates, key=lambda c: (_overlaps(c), abs(c - y0)))
     return round(best, 3)
 

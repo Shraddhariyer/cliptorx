@@ -218,6 +218,8 @@ def build_edl(
     has_watermark: bool = False,
     has_lower_third: bool = False,
     has_cta: bool = False,
+    overlay_notes: dict[str, Any] | None = None,
+    freeze_info: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build an explainable Editing Decision List documenting what was applied, when, and why."""
     style = str(cfg.get("editing_style") or "custom")
@@ -278,41 +280,55 @@ def build_edl(
             "params": {"cap_y": cfg.get("cap_y"), "dual_language": bool(cfg.get("dual_language"))},
             "why": f"Burned non-overlapping '{cfg['cap_preset']}' captions inside vertical safe margins.",
         })
-    if has_title:
+    if freeze_info and freeze_info.get("applied"):
+        decisions.append({
+            "category": "effect",
+            "action": "freeze_frame",
+            "start_sec": round(float(freeze_info.get("at_sec", 0.0)), 2),
+            "end_sec": round(float(freeze_info.get("at_sec", 0.0)) + float(freeze_info.get("hold_sec", 1.0)), 2),
+            "params": freeze_info,
+            "why": f"Inserted {freeze_info.get('hold_sec', 1.0)}s freeze-moment highlight hold.",
+        })
+    ov = overlay_notes or {}
+    if has_title or "title" in ov:
+        t_info = ov.get("title") or {}
         decisions.append({
             "category": "overlay",
             "action": f"title_card:{cfg.get('title_style', 'pill')}",
             "start_sec": 0.0,
             "end_sec": round(length, 2),
-            "params": {},
-            "why": "Top hook title bar placed clear of facecam seam and mobile UI.",
+            "params": t_info,
+            "why": str(t_info.get("why") or "Top hook title bar placed clear of facecam seam and mobile UI."),
         })
-    if has_lower_third:
+    if has_lower_third or "lower_third" in ov:
+        lt_info = ov.get("lower_third") or {}
         decisions.append({
             "category": "overlay",
             "action": "lower_third",
             "start_sec": 0.4,
             "end_sec": round(min(length, 4.0), 2),
-            "params": {},
-            "why": "Brief opening lower-third identifies topic/creator without permanent clutter.",
+            "params": lt_info,
+            "why": str(lt_info.get("why") or "Brief opening lower-third identifies topic/creator without permanent clutter."),
         })
-    if has_watermark:
+    if has_watermark or "watermark" in ov:
+        wm_info = ov.get("watermark") or {}
         decisions.append({
             "category": "branding",
             "action": "creator_watermark",
             "start_sec": 0.0,
             "end_sec": round(length, 2),
-            "params": {"position": cfg.get("watermark_pos"), "opacity": cfg.get("watermark_opacity")},
-            "why": "Placed user-configured social badge/logo in collision-free safe corner.",
+            "params": {"position": cfg.get("watermark_pos"), "opacity": cfg.get("watermark_opacity"), **wm_info},
+            "why": str(wm_info.get("why") or "Placed user-configured social badge/logo in collision-free safe corner."),
         })
-    if has_cta:
+    if has_cta or "cta" in ov:
+        cta_info = ov.get("cta") or {}
         decisions.append({
             "category": "branding",
             "action": "end_cta_banner",
             "start_sec": round(max(0.0, length - 3.5), 2),
             "end_sec": round(length, 2),
-            "params": {"text": cfg.get("cta_text")},
-            "why": "Timed CTA pill shown only in closing seconds.",
+            "params": {"text": cfg.get("cta_text"), **cta_info},
+            "why": str(cta_info.get("why") or "Timed CTA pill placed cleanly inside mobile safe zones."),
         })
     if cfg.get("fade_io"):
         decisions.append({

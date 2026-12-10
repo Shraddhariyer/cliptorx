@@ -86,7 +86,11 @@ DEFAULTS: dict[str, Any] = {
     "color_preset": "none",          # none | vibrant | cinematic | clean
     "fade_io": False,                # subtle fade-in/fade-out on clip boundaries
     "progress_bar": False,           # animated progress bar along bottom edge
-    "speed_factor": 1.0,             # 1.0 = normal speed; e.g. 1.15 speeds energetic segments
+    "speed_factor": 1.0,             # 1.0 = normal speed; <1.0 = slow motion; >1.0 = speed ramp
+    "freeze_frames": False,          # apply brief dramatic freeze-frame hold when enabled
+    "freeze_at": None,               # optional timestamp (sec) for freeze frame (defaults near peak)
+    "freeze_hold_sec": 1.1,          # freeze-frame duration in seconds
+    "allow_overlay_omit": True,      # omit optional overlapping overlays if zero collision-free slot exists
 
     # Title bar & branding
     "title_style": "pill",           # pill | dark | accent | none
@@ -110,6 +114,7 @@ DEFAULTS: dict[str, Any] = {
     "intro_path": None,              # optional intro clip stitched before main clip
     "outro_path": None,              # optional outro clip stitched after main clip
     "cta_text": None,                # optional end-card CTA banner overlay
+    "cta_placement": "end",          # end | bottom | top
 
     # Captions
     "cap_preset": "hormozi",         # hormozi | karaoke | pill | minimal | mrbeast | none

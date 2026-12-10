@@ -147,6 +147,286 @@ def _rect_intersection(a: tuple[int, int, int, int], b: tuple[int, int, int, int
     return ix * iy
 
 
+def platform_safe_hazards(
+    W: int,
+    H: int,
+    has_progress_bar: bool = False,
+) -> tuple[int, int, int, list[tuple[int, int, int, int]]]:
+    """Return (side_margin, top_safe_y, bottom_safe_y, soft_ui_hazards) for Shorts/Reels/TikTok UI chrome."""
+    portrait = H >= W
+    mx = max(16, int(W * 0.04))
+    top_safe = max(16, int(H * (0.04 if portrait else 0.03)))
+    bot_margin = int(H * (0.135 if portrait else 0.06))
+    if has_progress_bar:
+        bot_margin = max(bot_margin, 24)
+    bot_safe = max(top_safe + 40, H - bot_margin)
+    soft_ui: list[tuple[int, int, int, int]] = []
+    if portrait:
+        # Platform right-edge engagement rail (Like/Comment/Share) & bottom description band
+        soft_ui.append((int(W * 0.85), int(H * 0.45), W - int(W * 0.85), int(H * 0.42)))
+    return mx, top_safe, bot_safe, soft_ui
+
+
+def caption_safe_rect(
+    W: int,
+    H: int,
+    cap_y: float,
+    has_captions: bool,
+    preset: str = "hormozi",
+) -> tuple[int, int, int, int] | None:
+    """Estimate the vertical bounding band occupied by burned-in captions."""
+    if not has_captions or str(preset or "").lower() == "none":
+        return None
+    band_h = max(110, int(H * 0.115))
+    cy = int(H * float(cap_y or 0.70))
+    return (int(W * 0.08), max(0, cy - band_h // 2), int(W * 0.84), band_h)
+
+
+def _score_candidate(
+    x: int,
+    y: int,
+    ow: int,
+    oh: int,
+    pref: tuple[int, int],
+    W: int,
+    H: int,
+    mx: int,
+    top_safe: int,
+    bot_safe: int,
+    hard_hazards: list[tuple[int, int, int, int]],
+    soft_hazards: list[tuple[int, int, int, int]],
+) -> tuple[int, int, int, int, int]:
+    cx = max(mx, min(max(mx, W - ow - mx), int(x)))
+    cy = max(top_safe, min(max(top_safe, bot_safe - oh), int(y)))
+    cand = (cx, cy, ow, oh)
+    hard_px = sum(_rect_intersection(cand, r) for r in hard_hazards)
+    soft_px = sum(_rect_intersection(cand, r) for r in soft_hazards)
+    dist = abs(cx - pref[0]) + abs(cy - pref[1])
+    return cx, cy, hard_px, soft_px, dist
+
+
+def pick_non_colliding_rect(
+    ow: int,
+    oh: int,
+    candidates: list[tuple[int, int]],
+    W: int,
+    H: int,
+    hard_hazards: list[tuple[int, int, int, int]],
+    soft_hazards: list[tuple[int, int, int, int]] | None = None,
+    has_progress_bar: bool = False,
+) -> tuple[int, int, int, int]:
+    """Evaluate candidate overlay positions and return (x, y, hard_overlap_px, soft_overlap_px)."""
+    mx, top_safe, bot_safe, ui_soft = platform_safe_hazards(W, H, has_progress_bar=has_progress_bar)
+    all_soft = list(soft_hazards or []) + ui_soft
+    pref = candidates[0] if candidates else (mx, top_safe)
+    best: tuple[int, int, int, int, int] | None = None
+    for px, py in candidates:
+        scored = _score_candidate(px, py, ow, oh, pref, W, H, mx, top_safe, bot_safe, hard_hazards, all_soft)
+        if best is None or (scored[2], scored[3], scored[4]) < (best[2], best[3], best[4]):
+            best = scored
+        if best[2] == 0 and best[3] == 0:
+            break
+    assert best is not None
+    return best[0], best[1], best[2], best[3]
+
+
+def resolve_title_placement(
+    W: int,
+    H: int,
+    tw: int,
+    th: int,
+    look: str,
+    seam_y: int | None,
+    cfg: dict[str, Any],
+    face_rects: list[tuple[int, int, int, int]],
+    hud_rects: list[tuple[int, int, int, int]],
+    gameplay_rect: tuple[int, int, int, int] | None,
+    caption_band: tuple[int, int, int, int] | None,
+    has_progress_bar: bool = False,
+) -> dict[str, Any]:
+    """Place title card clear of facecam boxes, HUDs, caption bands, and safe zones."""
+    mx, top_safe, bot_safe, _ = platform_safe_hazards(W, H, has_progress_bar=has_progress_bar)
+    pref_y = int(seam_y - th // 2) if seam_y else max(top_safe, int(H * float(cfg.get("title_top", 0.07))))
+    pref_x = (W - tw) // 2
+
+    candidates: list[tuple[int, int]] = [(pref_x, pref_y)]
+    if look == "pip" and face_rects:
+        pip_bottom = max(fy + fh for _fx, fy, _fw, fh in face_rects)
+        pip_left = min(fx for fx, _fy, _fw, _fh in face_rects)
+        pip_right = max(fx + fw for fx, _fy, fw, _fh in face_rects)
+        fg_y = gameplay_rect[1] if gameplay_rect else int(H * 0.34)
+        # Prefer centered title right below PiP box and above gameplay strip when space permits
+        if pip_bottom + 14 + th <= fg_y - 10:
+            candidates.insert(0, (pref_x, pip_bottom + 16))
+        # Also offer side-by-side placement opposite the PiP facecam
+        if pip_left > W * 0.45:
+            candidates.append((mx, max(top_safe, int(H * float(cfg.get("title_top", 0.07))))))
+        else:
+            candidates.append((max(mx, W - mx - tw), max(top_safe, int(H * float(cfg.get("title_top", 0.07))))))
+        if pip_right:  # clean unused var hint avoided; also try bottom open space above captions
+            fg_bot = (gameplay_rect[1] + gameplay_rect[3]) if gameplay_rect else int(H * 0.66)
+            candidates.append((pref_x, min(bot_safe - th, fg_bot + 16)))
+    elif look == "blur" and gameplay_rect:
+        fg_y = gameplay_rect[1]
+        candidates.insert(0, (pref_x, max(top_safe, min(pref_y, fg_y - th - 14))))
+    else:
+        candidates.append((pref_x, top_safe))
+        if caption_band:
+            candidates.append((pref_x, max(top_safe, caption_band[1] - th - 18)))
+
+    hard: list[tuple[int, int, int, int]] = list(face_rects) + list(hud_rects)
+    if caption_band:
+        hard.append(caption_band)
+    if look in ("pip", "blur") and gameplay_rect:
+        hard.append(gameplay_rect)
+
+    x, y, hard_ov, soft_ov = pick_non_colliding_rect(
+        tw, th, candidates, W, H, hard_hazards=hard, has_progress_bar=has_progress_bar
+    )
+    return {
+        "x": x,
+        "y": y,
+        "w": tw,
+        "h": th,
+        "hard_overlap": hard_ov,
+        "soft_overlap": soft_ov,
+        "relocated": (abs(x - pref_x) > 12 or abs(y - pref_y) > 12),
+    }
+
+
+def resolve_lower_third_placement(
+    W: int,
+    H: int,
+    lw: int,
+    lh: int,
+    placed_rects: list[tuple[int, int, int, int]],
+    face_rects: list[tuple[int, int, int, int]],
+    hud_rects: list[tuple[int, int, int, int]],
+    gameplay_rect: tuple[int, int, int, int] | None,
+    caption_band: tuple[int, int, int, int] | None,
+    has_progress_bar: bool = False,
+) -> dict[str, Any]:
+    """Place opening lower-third safely above/below captions and away from faces & HUDs."""
+    mx, top_safe, bot_safe, _ = platform_safe_hazards(W, H, has_progress_bar=has_progress_bar)
+    candidates: list[tuple[int, int]] = []
+    if caption_band:
+        # Below caption band inside safe bottom margin, or directly above caption band
+        if caption_band[1] + caption_band[3] + 16 + lh <= bot_safe:
+            candidates.append((mx, caption_band[1] + caption_band[3] + 16))
+        if gameplay_rect:
+            fg_bot = gameplay_rect[1] + gameplay_rect[3]
+            if fg_bot + 12 + lh <= caption_band[1] - 10:
+                candidates.append((mx, fg_bot + 14))
+        candidates.append((mx, max(top_safe, caption_band[1] - lh - 18)))
+    candidates.extend([
+        (mx, max(top_safe, bot_safe - lh - 12)),
+        (mx, top_safe + 12),
+    ])
+    hard = list(placed_rects) + list(face_rects) + list(hud_rects)
+    if caption_band:
+        hard.append(caption_band)
+    x, y, hard_ov, soft_ov = pick_non_colliding_rect(
+        lw, lh, candidates, W, H, hard_hazards=hard, soft_hazards=([gameplay_rect] if gameplay_rect else None),
+        has_progress_bar=has_progress_bar,
+    )
+    return {"x": x, "y": y, "w": lw, "h": lh, "hard_overlap": hard_ov, "soft_overlap": soft_ov}
+
+
+def resolve_cta_placement(
+    W: int,
+    H: int,
+    cw: int,
+    ch: int,
+    placement: str,
+    placed_rects: list[tuple[int, int, int, int]],
+    face_rects: list[tuple[int, int, int, int]],
+    hud_rects: list[tuple[int, int, int, int]],
+    gameplay_rect: tuple[int, int, int, int] | None,
+    caption_band: tuple[int, int, int, int] | None,
+    has_progress_bar: bool = False,
+) -> dict[str, Any]:
+    """Place CTA pill respecting `placement` ('end', 'bottom', 'top') without covering captions or HUD."""
+    mx, top_safe, bot_safe, _ = platform_safe_hazards(W, H, has_progress_bar=has_progress_bar)
+    mode = str(placement or "end").lower()
+    cx = (W - cw) // 2
+    candidates: list[tuple[int, int]] = []
+    if mode == "top":
+        candidates.append((cx, top_safe + 14))
+        if gameplay_rect and gameplay_rect[1] - ch - 14 >= top_safe:
+            candidates.append((cx, gameplay_rect[1] - ch - 14))
+    else:
+        if caption_band and caption_band[1] + caption_band[3] + 14 + ch <= bot_safe:
+            candidates.append((cx, caption_band[1] + caption_band[3] + 14))
+        candidates.append((cx, max(top_safe, bot_safe - ch - 6)))
+        if caption_band:
+            candidates.append((cx, max(top_safe, caption_band[1] - ch - 16)))
+        if gameplay_rect and gameplay_rect[1] - ch - 14 >= top_safe:
+            candidates.append((cx, gameplay_rect[1] - ch - 14))
+
+    hard = list(placed_rects) + list(face_rects) + list(hud_rects)
+    if caption_band:
+        hard.append(caption_band)
+    x, y, hard_ov, soft_ov = pick_non_colliding_rect(
+        cw, ch, candidates, W, H, hard_hazards=hard, soft_hazards=([gameplay_rect] if gameplay_rect else None),
+        has_progress_bar=has_progress_bar,
+    )
+    return {"x": x, "y": y, "w": cw, "h": ch, "hard_overlap": hard_ov, "soft_overlap": soft_ov}
+
+
+def resolve_watermark_placement(
+    pos: str,
+    W: int,
+    H: int,
+    ww: int,
+    wh: int,
+    placed_rects: list[tuple[int, int, int, int]],
+    face_rects: list[tuple[int, int, int, int]],
+    hud_rects: list[tuple[int, int, int, int]],
+    gameplay_rect: tuple[int, int, int, int] | None,
+    caption_band: tuple[int, int, int, int] | None,
+    seam_y: int | None = None,
+    has_progress_bar: bool = False,
+) -> dict[str, Any]:
+    """Place watermark inside safe corners or open safe strips clear of faces, HUDs, captions, and overlays."""
+    mx, top_safe, bot_safe, _ = platform_safe_hazards(W, H, has_progress_bar=has_progress_bar)
+    corners = {
+        "top-left": (mx, top_safe),
+        "top-right": (max(mx, W - ww - mx), top_safe),
+        "bottom-left": (mx, max(top_safe, bot_safe - wh)),
+        "bottom-right": (max(mx, W - ww - mx), max(top_safe, bot_safe - wh)),
+    }
+    pref = corners.get(pos, corners["bottom-right"])
+    order = [pos] + [p for p in ("top-right", "top-left", "bottom-left", "bottom-right") if p != pos]
+    candidates = [corners[p] for p in order]
+    if gameplay_rect:
+        fg_bot = gameplay_rect[1] + gameplay_rect[3]
+        candidates.append((mx, max(top_safe, fg_bot + 14)))
+    if caption_band:
+        candidates.append((mx, max(top_safe, caption_band[1] - wh - 16)))
+
+    hard = list(placed_rects) + list(face_rects) + list(hud_rects)
+    if caption_band:
+        hard.append(caption_band)
+    if seam_y is not None:
+        hard.append((int(W * 0.15), max(0, seam_y - 36), int(W * 0.70), 72))
+
+    x, y, hard_ov, soft_ov = pick_non_colliding_rect(
+        ww, wh, candidates, W, H,
+        hard_hazards=hard,
+        soft_hazards=([gameplay_rect] if gameplay_rect else None),
+        has_progress_bar=has_progress_bar,
+    )
+    return {
+        "x": x,
+        "y": y,
+        "w": ww,
+        "h": wh,
+        "hard_overlap": hard_ov,
+        "soft_overlap": soft_ov,
+        "relocated": (abs(x - pref[0]) > 12 or abs(y - pref[1]) > 12),
+    }
+
+
 def resolve_safe_watermark_xy(
     pos: str,
     W: int,

@@ -556,6 +556,29 @@ def punch_zoom_filter(
     )
 
 
+def _map_hud_rects_pip_blur(
+    hud_info: dict | None,
+    sw: int,
+    sh: int,
+    W: int,
+    H: int,
+) -> tuple[list[tuple[int, int, int, int]], tuple[int, int, int, int]]:
+    fg_scale = min(W / max(1, sw), H / max(1, sh))
+    fg_w = max(1, int(round(sw * fg_scale)))
+    fg_h = max(1, int(round(sh * fg_scale)))
+    fg_x = (W - fg_w) // 2
+    fg_y = (H - fg_h) // 2
+    mapped: list[tuple[int, int, int, int]] = []
+    for _name, rx, ry, rw, rh in (hud_info or {}).get("hud_rects") or []:
+        mapped.append((
+            fg_x + int(rx * fg_w),
+            fg_y + int(ry * fg_h),
+            max(8, int(rw * fg_w)),
+            max(8, int(rh * fg_h)),
+        ))
+    return mapped, (fg_x, fg_y, fg_w, fg_h)
+
+
 def plan(
     part,
     start: float,
@@ -575,32 +598,54 @@ def plan(
     sw, sh = info["width"], info["height"]
     W, H = int(cfg["width"]), int(cfg["height"])
     memory["_last_avoid_rects"] = []
+    memory["_last_layout_meta"] = {"face_rects": [], "hud_rects": [], "gameplay_rect": None, "look": want}
+
+    def _finish(graph: str, look_name: str, seam_val: int | None, face_rects=None, hud_rects=None, gameplay_rect=None):
+        f_rects = list(face_rects or [])
+        h_rects = list(hud_rects or [])
+        memory["_last_avoid_rects"] = f_rects + h_rects
+        memory["_last_layout_meta"] = {
+            "look": look_name,
+            "seam": seam_val,
+            "face_rects": f_rects,
+            "hud_rects": h_rects,
+            "gameplay_rect": gameplay_rect,
+        }
+        return graph, look_name, seam_val
 
     # Landscape 16:9 output passes through scaled cleanly
     if W > H and want == "auto":
-        return f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,format=yuv420p[framed]", "landscape", None
+        return _finish(
+            f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,format=yuv420p[framed]",
+            "landscape",
+            None,
+        )
 
     if want == "blur":
-        return blur_graph(cfg, info), "blur", None
+        hud_fit, fg_rect = _map_hud_rects_pip_blur(
+            detect_hud_zones(np.zeros((0,), np.uint8), game_preset=preset_key or None) if preset_key and cfg.get("preserve_hud", True) else None,
+            sw, sh, W, H,
+        )
+        return _finish(blur_graph(cfg, info), "blur", None, hud_rects=hud_fit, gameplay_rect=fg_rect)
 
     if forced_cam:
         x, y, w, h = forced_cam
         cam = (x * sw, y * sh, w * sw, h * sh) if max(forced_cam) <= 1.0 else forced_cam
+        hud_preset = GAME_LAYOUT_PRESETS.get(preset_key) if preset_key and cfg.get("preserve_hud", True) else None
         if want == "pip":
-            g, seam, pip_box = pip_graph(cfg, info, cam)
-            memory["_last_avoid_rects"] = [pip_box]
-            return g, "pip", seam
+            g, seam, pip_box = pip_graph(cfg, info, cam, hud_info=hud_preset)
+            hud_fit, fg_rect = _map_hud_rects_pip_blur(hud_preset, sw, sh, W, H)
+            return _finish(g, "pip", seam, face_rects=[pip_box], hud_rects=hud_fit, gameplay_rect=fg_rect)
         if want == "stack_bottom":
-            g, seam = stack_bottom_graph(cfg, info, cam)
-            memory["_last_avoid_rects"] = [(0, seam, W, H - seam)]
-            return g, "stack_bottom", seam
-        g, seam = stack_graph(cfg, info, cam)
-        memory["_last_avoid_rects"] = [(0, 0, W, seam)]
-        return g, "stack", seam
+            g, seam = stack_bottom_graph(cfg, info, cam, hud_info=hud_preset)
+            return _finish(g, "stack_bottom", seam, face_rects=[(0, seam + 55, W, max(1, H - seam - 55))])
+        g, seam = stack_graph(cfg, info, cam, hud_info=hud_preset)
+        return _finish(g, "stack", seam, face_rects=[(0, 0, W, max(1, seam - 55))])
 
     frames, scale = sample(part, start, length, info)
     hud_info = detect_hud_zones(frames, game_preset=preset_key or None) if cfg.get("preserve_hud", True) else {}
     memory["_last_hud"] = hud_info
+    hud_fit, fg_rect = _map_hud_rects_pip_blur(hud_info, sw, sh, W, H)
     found = tracks(faces(frames), frames)
     live = [t for t in found if t["alive"] and t["presence"] >= 0.3]
     big = [t for t in live if t["size"] >= cfg["big_face"]]
@@ -608,33 +653,32 @@ def plan(
     if want == "duo" and len(live) >= 2:
         say("  look: duo (split-screen speakers)")
         g, seam = duo_graph(cfg, info, live[0], live[1], scale)
-        memory["_last_avoid_rects"] = [(int(W * 0.2), int(H * 0.1), int(W * 0.6), int(H * 0.25))]
-        return g, "duo", seam
+        duo_faces = [(int(W * 0.2), int(H * 0.12), int(W * 0.6), int(H * 0.24)), (int(W * 0.2), int(H * 0.62), int(W * 0.6), int(H * 0.24))]
+        return _finish(g, "duo", seam, face_rects=duo_faces)
 
     if want == "auto" and len(big) >= 2:
         if abs(big[0]["cx"] - big[1]["cx"]) >= 0.25 and big[0]["presence"] >= 0.45 and big[1]["presence"] >= 0.45:
             say("  look: duo (two steady speakers side-by-side)")
             g, seam = duo_graph(cfg, info, big[0], big[1], scale)
-            memory["_last_avoid_rects"] = [(int(W * 0.2), int(H * 0.1), int(W * 0.6), int(H * 0.25))]
-            return g, "duo", seam
+            duo_faces = [(int(W * 0.2), int(H * 0.12), int(W * 0.6), int(H * 0.24)), (int(W * 0.2), int(H * 0.62), int(W * 0.6), int(H * 0.24))]
+            return _finish(g, "duo", seam, face_rects=duo_faces)
         if cfg.get("speaker_switch", True) and big[0]["presence"] >= 0.4:
             say("  look: crop (active-speaker tracking)")
-            return crop_graph(cfg, info, big, len(frames), scale), "crop", None
+            return _finish(crop_graph(cfg, info, big, len(frames), scale), "crop", None, face_rects=[(int(W * 0.24), int(H * 0.16), int(W * 0.52), int(H * 0.34))])
         say("  look: blur (multiple faces on screen)")
-        return blur_graph(cfg, info), "blur", None
+        return _finish(blur_graph(cfg, info), "blur", None, hud_rects=hud_fit, gameplay_rect=fg_rect)
 
     if want in ("auto", "crop") and big:
         if big[0]["presence"] >= 0.5:
             say("  look: crop (follows the face)")
-            memory["_last_avoid_rects"] = [(int(W * 0.25), int(H * 0.15), int(W * 0.5), int(H * 0.35))]
-            return crop_graph(cfg, info, big, len(frames), scale), "crop", None
+            return _finish(crop_graph(cfg, info, big, len(frames), scale), "crop", None, face_rects=[(int(W * 0.24), int(H * 0.16), int(W * 0.52), int(H * 0.34))])
 
     small = [t for t in live if t["size"] < cfg["big_face"]]
     if small and want in ("auto", "stack", "stack_bottom", "pip"):
         t = small[0]
         if len([s for s in small if s["presence"] >= 0.5]) > 2 and want == "auto":
             say("  look: blur (several small faces, likely thumbnails)")
-            return blur_graph(cfg, info), "blur", None
+            return _finish(blur_graph(cfg, info), "blur", None, hud_rects=hud_fit, gameplay_rect=fg_rect)
         box, how = cam_box(frames, t["box"])
         cam = tuple(v * scale for v in box)
         mem = memory.get("cam")
@@ -645,36 +689,31 @@ def plan(
         if want == "pip":
             say(f"  look: pip, facecam {int(cam[2])}x{int(cam[3])} over full-width gameplay ({how})")
             g, seam, pip_box = pip_graph(cfg, info, cam, hud_info=hud_info)
-            memory["_last_avoid_rects"] = [pip_box]
-            return g, "pip", seam
+            return _finish(g, "pip", seam, face_rects=[pip_box], hud_rects=hud_fit, gameplay_rect=fg_rect)
         if want == "stack_bottom":
             say(f"  look: stack_bottom, facecam {int(cam[2])}x{int(cam[3])} below gameplay ({how})")
             g, seam = stack_bottom_graph(cfg, info, cam, hud_info=hud_info)
-            memory["_last_avoid_rects"] = [(0, seam, W, H - seam)]
-            return g, "stack_bottom", seam
+            return _finish(g, "stack_bottom", seam, face_rects=[(0, seam + 55, W, max(1, H - seam - 55))])
         say(
             f"  look: stack, facecam {int(cam[2])}x{int(cam[3])} at {int(cam[0])},{int(cam[1])} ({how})"
         )
         g, seam = stack_graph(cfg, info, cam, hud_info=hud_info)
-        memory["_last_avoid_rects"] = [(0, 0, W, seam)]
-        return g, "stack", seam
+        return _finish(g, "stack", seam, face_rects=[(0, 0, W, max(1, seam - 55))])
 
     if want == "pip":
         # Full-width gameplay with top-right webcam inset fallback if no small face detected
         cam = (sw * 0.72, 0.0, sw * 0.28, sh * 0.28)
         g, seam, pip_box = pip_graph(cfg, info, cam, hud_info=hud_info)
-        memory["_last_avoid_rects"] = [pip_box]
-        return g, "pip", seam
+        return _finish(g, "pip", seam, face_rects=[pip_box], hud_rects=hud_fit, gameplay_rect=fg_rect)
 
     mem = memory.get("cam")
     if mem and want == "auto" and any(_inside(t["box"], mem, scale) for t in found):
         say("  look: stack (using remembered facecam spot)")
         g, seam = stack_graph(cfg, info, tuple(mem), hud_info=hud_info)
-        memory["_last_avoid_rects"] = [(0, 0, W, seam)]
-        return g, "stack", seam
+        return _finish(g, "stack", seam, face_rects=[(0, 0, W, max(1, seam - 55))])
 
     say("  look: blur (no facecam detected)")
-    return blur_graph(cfg, info), "blur", None
+    return _finish(blur_graph(cfg, info), "blur", None, hud_rects=hud_fit, gameplay_rect=fg_rect)
 
 
 def _inside(face_box, cam, scale: float) -> bool:
