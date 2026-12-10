@@ -611,14 +611,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if opts.command == "resume":
             need("ffmpeg", "Install ffmpeg.")
-            db = store.JobStore(data_dir=DATA_DIR)
+            dd = _data_dir()
+            db = store.JobStore(data_dir=dd)
             try:
                 job = db.get_job(opts.job_id)
             finally:
                 db.close()
             if not job:
                 raise Problem(f"job '{opts.job_id}' not found")
-            cfg_saved = config.load(job.get("config") or {})
+            cfg_saved = config.load({**(job.get("config") or {}), "_data_dir": str(dd)}, data_dir=dd)
             r_opts = SimpleNamespace(
                 job_id=job["job_id"],
                 topic=job.get("title") or job.get("mode") or "clips",
@@ -633,6 +634,7 @@ def main(argv: list[str] | None = None) -> int:
                 repick=False,
                 keep_audio=False,
                 resume=True,
+                _resume_outdir=job.get("project_dir"),
                 cam_box=None,
                 out=None,
             )
@@ -876,11 +878,14 @@ def main(argv: list[str] | None = None) -> int:
                     )
             refreshed = read_json(pdir / "clips.json", {}) or {}
             review.populate_publish_folder(pdir, refreshed.get("clips") or clips_json["clips"])
+            cov = refreshed.get("covered") or clips_json.get("covered") or [0.0, 0.0]
             summary_p = review.write_project_summary(
                 pdir,
                 refreshed.get("source") or clips_json.get("source") or {"name": pdir.name, "url": ""},
                 refreshed.get("clips") or clips_json["clips"],
                 cfg=cfg,
+                lo=float(cov[0] or 0.0) if len(cov) == 2 else 0.0,
+                hi=float(cov[1] or 0.0) if len(cov) == 2 else 0.0,
             )
             if json_out:
                 _emit_json({"ok": True, "reviews": packets, "fixes": fixes_applied, "summary": str(summary_p)}, True)

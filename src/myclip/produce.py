@@ -1017,5 +1017,17 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
                 if "hashtags" in overrides:
                     c["hashtags"] = overrides["hashtags"]
         write_json(clips_meta_path, clips_json)
+        if (outdir / "PROJECT_SUMMARY.md").is_file():
+            from . import review
+
+            cov = (clips_json.get("source") or {}).get("covered") or clips_json.get("covered") or [0.0, 0.0]
+            review.write_project_summary(
+                outdir,
+                clips_json.get("source") or {"name": outdir.name, "url": ""},
+                clips_json.get("clips") or [],
+                cfg=cfg,
+                lo=float(cov[0] or 0.0) if len(cov) == 2 else 0.0,
+                hi=float(cov[1] or 0.0) if len(cov) == 2 else 0.0,
+            )
 
     return {"id": clip_id, "file": dest.name, "look": look, "meta": meta, "exports": [p.name for p in export_files]}

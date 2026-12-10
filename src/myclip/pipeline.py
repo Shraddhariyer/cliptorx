@@ -55,7 +55,8 @@ def process(source: str, opts, cfg: dict) -> dict:
     is_local = media.is_local_source(source)
     args = [] if is_local else media.ytdlp_args(source, getattr(opts, "cookies", None))
     cfg_data_dir = Path(cfg["_data_dir"]) if cfg.get("_data_dir") else None
-    work = work_dir(source, cache_dir=(cfg_data_dir / ".cache") if cfg_data_dir else None)
+    runtime_data_dir = cfg_data_dir or (DATA_DIR if DATA_DIR != common.DATA_DIR else common.DATA_DIR)
+    work = work_dir(source, cache_dir=runtime_data_dir / ".cache")
 
     sec_tag = str(getattr(opts, "section", None) or "")
     job_id = getattr(opts, "job_id", None) or hashlib.sha1(f"{source.strip()}|{sec_tag}".encode()).hexdigest()[:12]
@@ -142,6 +143,10 @@ def process(source: str, opts, cfg: dict) -> dict:
             "is_local": bool(meta.get("is_local")),
             "local_path": meta.get("local_path"),
             "fingerprint": meta.get("fingerprint"),
+            "duration": round(float(total), 2),
+            "covered": [round(float(lo), 2), round(float(hi), 2)],
+            "lo": round(float(lo), 2),
+            "hi": round(float(hi), 2),
         }
         _check_cancel()
         with watch.lap("pick"):
@@ -164,13 +169,17 @@ def process(source: str, opts, cfg: dict) -> dict:
         db.save_checkpoint(job_id, "picked", {"count": len(picks)})
 
         day = datetime.date.today().isoformat()
-        out_root = Path(opts.out).expanduser() if getattr(opts, "out", None) else DATA_DIR
-        outdir = (
-            out_root
-            / day
-            / slug(topic, 30)
-            / f"{slug(meta['name'], 24)}__{slug(meta['title'], 40)}"
-        )
+        resume_dir = getattr(opts, "_resume_outdir", None)
+        if resume_dir:
+            outdir = Path(str(resume_dir))
+        else:
+            out_root = Path(opts.out).expanduser() if getattr(opts, "out", None) else runtime_data_dir
+            outdir = (
+                out_root
+                / day
+                / slug(topic, 30)
+                / f"{slug(meta['name'], 24)}__{slug(meta['title'], 40)}"
+            )
         db.update_status(job_id, "running", stage="render", project_dir=outdir)
         memory = read_json(work / "cam.json", {}) or {}
         cap_lang = cfg.get("language")
@@ -352,4 +361,12 @@ def posting_sheet(outdir: Path, video: dict, clips: list[dict], summary: str, lo
             "",
         ]
     (outdir / "POSTING.md").write_text("\n".join(lines), encoding="utf-8")
-    write_json(outdir / "clips.json", {"source": video, "covered": [lo, hi], "clips": clips})
+    write_json(
+        outdir / "clips.json",
+        {
+            "source": video,
+            "duration": round(float(video.get("duration") or hi), 2),
+            "covered": [round(float(lo), 2), round(float(hi), 2)],
+            "clips": clips,
+        },
+    )

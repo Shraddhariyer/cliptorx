@@ -308,7 +308,17 @@ def apply_review_adjustments(
 
     packet = generate_clip_review(project_dir, clip_meta, cfg=base_cfg, qa_report=qrep)
     populate_publish_folder(project_dir, clips_data.get("clips") or [clip_meta], qa_report=None)
-    qa.verify_project(project_dir, cfg=base_cfg, check_signals=True)
+    qa_rep = qa.verify_project(project_dir, cfg=base_cfg, check_signals=True)
+    cov = (clips_data.get("source") or {}).get("covered") or clips_data.get("covered") or [0.0, 0.0]
+    write_project_summary(
+        project_dir,
+        clips_data.get("source") or {"name": project_dir.name, "url": ""},
+        clips_data.get("clips") or [clip_meta],
+        qa_report=qa_rep,
+        cfg=base_cfg,
+        lo=float(cov[0] or 0.0) if len(cov) == 2 else 0.0,
+        hi=float(cov[1] or 0.0) if len(cov) == 2 else 0.0,
+    )
     return {
         "ok": True,
         "limit_reached": False,
@@ -427,16 +437,46 @@ def write_project_summary(
             encoding="utf-8",
         )
 
+    clips_json = read_json(project_dir / "clips.json", {}) or {}
+    if not isinstance(clips_json, dict):
+        clips_json = {}
+    src_meta = dict(video or {})
+    cov = src_meta.get("covered") or clips_json.get("covered")
+    src_dur = float(src_meta.get("duration") or clips_json.get("duration") or 0.0)
+    if (lo <= 0.0 and hi <= 0.0):
+        if isinstance(cov, (list, tuple)) and len(cov) == 2 and float(cov[1] or 0.0) > float(cov[0] or 0.0):
+            lo, hi = float(cov[0] or 0.0), float(cov[1] or 0.0)
+        elif src_meta.get("lo") is not None and float(src_meta.get("hi") or 0.0) > float(src_meta.get("lo") or 0.0):
+            lo, hi = float(src_meta["lo"]), float(src_meta["hi"])
+        elif src_dur > 0.0:
+            lo, hi = 0.0, src_dur
+        elif src_meta.get("local_path") and Path(str(src_meta["local_path"])).is_file():
+            try:
+                p_dur = float(probe(Path(str(src_meta["local_path"]))).get("duration") or 0.0)
+                if p_dur > 0.0:
+                    lo, hi = 0.0, p_dur
+                    src_dur = p_dur
+            except Problem:
+                pass
+        elif clips_meta:
+            max_end = max(float(c.get("end") or 0.0) for c in clips_meta)
+            if max_end > 0.0:
+                lo, hi = 0.0, max_end
+
     qa_by_id = {c["id"]: c for c in (qa_report or {}).get("clips", []) if "id" in c}
     ready_clips: list[str] = []
     review_clips: list[str] = []
 
+    range_note = f"{clock(lo)} -> {clock(hi)}"
+    if src_dur > 0.0 and (lo > 0.1 or abs(src_dur - hi) > 0.5):
+        range_note += f" of {clock(src_dur)}"
+
     lines = [
-        f"# myclip Project Summary — {video.get('title') or video.get('name') or project_dir.name}",
+        f"# myclip Project Summary — {src_meta.get('title') or src_meta.get('name') or project_dir.name}",
         "",
         f"- **Output folder:** `{project_dir}`",
         f"- **Publish-ready folder:** `{project_dir / 'publish'}`",
-        f"- **Source:** `{video.get('url') or ''}` ({clock(lo)} -> {clock(hi)})",
+        f"- **Source:** `{src_meta.get('url') or src_meta.get('local_path') or ''}` ({range_note})",
     ]
     if timing_summary:
         lines.append(f"- **Run stats:** {timing_summary}")
@@ -446,8 +486,8 @@ def write_project_summary(
         "",
         "## Clip Status",
         "",
-        "| Clip | Status | Look | Duration | Editorial | Tech QA | Publish Folder |",
-        "|---|---|---|---:|---:|---:|---|",
+        "| Clip | Status | Look | Source Range | Edited | Editorial | Tech QA | Publish Folder |",
+        "|---|---|---|---|---:|---:|---:|---|",
     ]
 
     for rec in clips_meta:
@@ -461,8 +501,13 @@ def write_project_summary(
         else:
             review_clips.append(cid)
         tqa = q.get("score") if q.get("score") is not None else rec.get("technical_qa_score", "-")
+        src_range = (
+            f"{clock(float(rec['start']))} -> {clock(float(rec['end']))}"
+            if rec.get("start") is not None and rec.get("end") is not None
+            else "-"
+        )
         lines.append(
-            f"| `{cid}` | **{status}** | `{rec.get('look', '-')}` | {rec.get('seconds', 0):.1f}s | "
+            f"| `{cid}` | **{status}** | `{rec.get('look', '-')}` | {src_range} | {rec.get('seconds', 0):.1f}s | "
             f"{rec.get('editorial_score') or rec.get('score', '-')} | {tqa} | `publish/{pub_name}/` |"
         )
 
@@ -470,8 +515,13 @@ def write_project_summary(
     for rec in clips_meta:
         cid = str(rec.get("id") or Path(str(rec.get("file") or "")).stem)
         pub_name = _pub_folder_name(rec)
+        src_span = (
+            f" (source `{clock(float(rec['start']))} -> {clock(float(rec['end']))}`, edited `{rec.get('seconds', 0):.1f}s`)"
+            if rec.get("start") is not None and rec.get("end") is not None
+            else ""
+        )
         lines += [
-            f"### {cid} — {rec.get('title') or cid}",
+            f"### {cid} — {rec.get('title') or cid}{src_span}",
             f"- Final video: `publish/{pub_name}/final.mp4`",
             f"- Metadata & hashtags: `publish/{pub_name}/metadata.json` (`publish/{pub_name}/caption.txt`)",
             f"- Visual review sheet: `review/{cid}/frames_grid.jpg` (`review/{cid}/review.json`)",
