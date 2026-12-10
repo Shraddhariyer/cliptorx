@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="website/assets/readme-banner.svg" alt="Cliptorx — Raw footage. Refined stories." width="100%" />
+  <img src="website/assets/readme-banner.png" alt="Cliptorx — Raw footage. Refined stories." width="100%" />
 </p>
 
 <h1 align="center">Cliptorx</h1>

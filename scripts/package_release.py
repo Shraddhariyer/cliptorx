@@ -7,7 +7,10 @@ import hashlib
 import zipfile
 from pathlib import Path
 
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    tomllib = None  # type: ignore[assignment]
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -61,8 +64,14 @@ EXCLUDE_SUFFIXES = {
 
 
 def read_version(root: Path = ROOT) -> str:
-    data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    return str(data["project"]["version"])
+    txt = (root / "pyproject.toml").read_text(encoding="utf-8")
+    if tomllib is not None:
+        return str(tomllib.loads(txt)["project"]["version"])
+    import re
+    m = re.search(r'^version\s*=\s*"([^"]+)"', txt, re.M)
+    if not m:
+        raise RuntimeError("Could not parse version from pyproject.toml")
+    return m.group(1)
 
 
 def should_include(rel_path: Path) -> bool:
