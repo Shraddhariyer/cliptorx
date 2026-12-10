@@ -359,8 +359,9 @@ def populate_publish_folder(
     pub_root = project_dir / "publish"
     pub_root.mkdir(parents=True, exist_ok=True)
     qa_by_id = {c["id"]: c for c in (qa_report or {}).get("clips", []) if "id" in c}
+    seen_titles: set[str] = set()
 
-    for rec in clips_meta:
+    for idx_rec, rec in enumerate(clips_meta, 1):
         cid = str(rec.get("id") or Path(str(rec.get("file") or "")).stem)
         pub_name = _pub_folder_name(rec)
         cdir = pub_root / pub_name
@@ -390,10 +391,18 @@ def populate_publish_folder(
         if not isinstance(pkg_data, dict):
             pkg_data = {}
         clip_qa = qa_by_id.get(cid) or rec.get("qa") or {}
+        raw_title = str(rec.get("title") or pkg_data.get("title") or cid).strip()
+        norm_title = raw_title.lower()
+        if norm_title in seen_titles:
+            ts_tag = clock(float(rec.get("start") or 0.0))
+            raw_title = f"{raw_title} ({ts_tag})" if ts_tag not in raw_title else f"{raw_title} #{idx_rec}"
+            rec["title"] = raw_title
+            norm_title = raw_title.lower()
+        seen_titles.add(norm_title)
         pkg_out = {
             **pkg_data,
             "clip_id": cid,
-            "title": rec.get("title") or pkg_data.get("title") or cid,
+            "title": raw_title,
             "description": pkg_data.get("description") or rec.get("caption") or "",
             "hashtags": rec.get("hashtags") or pkg_data.get("hashtags") or [],
             "source_timestamps": {"start": rec.get("start"), "end": rec.get("end")},

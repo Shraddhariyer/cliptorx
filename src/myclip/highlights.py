@@ -448,6 +448,143 @@ def best(
     return sorted(chosen, key=lambda c: c["start"])
 
 
+def _fmt_mmss(sec: float) -> str:
+    s = max(0, int(round(float(sec))))
+    if s >= 3600:
+        return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}"
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def _clean_topic_label(video: dict, cfg: dict | None = None) -> str:
+    raw = str(video.get("topic") or "").strip()
+    gp = str((cfg or {}).get("game_preset") or "").strip()
+    if gp and (not raw or raw.lower() in ("this video", "clips", "general", "auto")):
+        return gp.upper() if len(gp) <= 4 else gp.title()
+    if not raw or raw.lower() in ("this video", "clips", "general", "auto"):
+        v_title = re.sub(r"[^A-Za-z0-9 ]+", " ", str(video.get("title") or "")).strip()
+        words = [w for w in v_title.split() if len(w) > 2 and not w.lower().startswith("tmp")]
+        return " ".join(words[:2]).title() if words else "Gameplay"
+    return raw.title() if raw.islower() else raw
+
+
+def generate_clip_title(
+    win_words: list[dict],
+    kind: str,
+    start_sec: float,
+    end_sec: float,
+    peak_db: float,
+    vis_sig: float,
+    hud_sig: float,
+    cuts_count: float,
+    video: dict,
+    cfg: dict,
+    spike_db: np.ndarray | None = None,
+) -> str:
+    """Build an authentic, varied, non-clickbait clip title from real words and detected signals."""
+    topic_label = _clean_topic_label(video, cfg)
+    if win_words:
+        # Split into spoken clauses on punctuation or pause gaps > 0.65s
+        clauses: list[list[dict]] = []
+        cur: list[dict] = []
+        for idx, w in enumerate(win_words):
+            tok = str(w.get("w") or "").strip()
+            if not tok:
+                continue
+            cur.append(w)
+            nxt_gap = (float(win_words[idx + 1]["s"]) - float(w["e"])) if idx + 1 < len(win_words) else 9.0
+            if tok.endswith((".", "!", "?")) or nxt_gap > 0.65 or len(cur) >= 9:
+                clauses.append(cur)
+                cur = []
+        if cur:
+            clauses.append(cur)
+
+        best_clause: list[dict] | None = None
+        best_cscore = -1.0
+        for cl in clauses:
+            txt_words = [re.sub(r"\s+", "", str(x["w"])) for x in cl]
+            clean_txt = [t for t in txt_words if t]
+            if not clean_txt:
+                continue
+            # Trim leading pure filler word
+            while len(clean_txt) > 2 and re.sub(r"[^\w']", "", clean_txt[0].lower()) in _FILLER_WORDS:
+                clean_txt = clean_txt[1:]
+            joined = " ".join(clean_txt).strip(" ,;:-")
+            if len(joined) < 6:
+                continue
+            sc = 0.0
+            if joined.endswith("!"):
+                sc += 3.0
+            elif joined.endswith("?"):
+                sc += 2.2
+            sc += sum(1.4 for w in clean_txt if re.sub(r"[^\w']", "", w.lower()) in _HYPE_WORDS)
+            if 3 <= len(clean_txt) <= 8:
+                sc += 1.8
+            if spike_db is not None and len(spike_db):
+                a = min(int(float(cl[0]["s"])), len(spike_db) - 1)
+                b = max(a + 1, min(int(np.ceil(float(cl[-1]["e"]))), len(spike_db)))
+                sc += min(3.5, float(np.max(spike_db[a:b])) / 4.0)
+            if sc > best_cscore:
+                best_cscore = sc
+                best_clause = cl
+
+        if best_clause:
+            raw_tokens = [str(x["w"]).strip() for x in best_clause if str(x["w"]).strip()]
+            while len(raw_tokens) > 2 and re.sub(r"[^\w']", "", raw_tokens[0].lower()) in _FILLER_WORDS:
+                raw_tokens = raw_tokens[1:]
+            hook_phrase = " ".join(raw_tokens[:8]).strip(" ,;:-")
+            if len(hook_phrase) > 52:
+                hook_phrase = hook_phrase[:49].rsplit(" ", 1)[0] + "..."
+            if hook_phrase and hook_phrase[0].islower():
+                hook_phrase = hook_phrase[0].upper() + hook_phrase[1:]
+            return hook_phrase
+
+    # Dialogue-free / silent visual moments: derive distinct titles strictly from observed signals
+    ts_tag = _fmt_mmss(start_sec)
+    if vis_sig >= 0.72 and hud_sig >= 0.45:
+        return f"{topic_label} Action & HUD Sequence ({ts_tag})"
+    if cuts_count >= 2.0:
+        return f"{topic_label} Rapid Transitions ({ts_tag})"
+    if peak_db >= float(cfg.get("volume_jump_db", 7.0)) and vis_sig >= 0.50:
+        return f"{topic_label} Peak Audio & Motion ({ts_tag})"
+    if vis_sig >= 0.45:
+        return f"{topic_label} High-Motion Moment ({ts_tag})"
+    if kind == "reaction":
+        return f"{topic_label} Reaction Moment ({ts_tag})"
+    return f"{topic_label} Scene Highlight ({ts_tag})"
+
+
+def dedupe_clip_titles(picks: list[dict], words: list[dict] | None = None, cfg: dict | None = None) -> list[dict]:
+    """Ensure every exported clip within a project carries a distinct, meaningful title."""
+    seen: set[str] = set()
+    for idx, p in enumerate(picks, 1):
+        base = str(p.get("title") or p.get("type") or f"Highlight {idx}").strip()
+        norm = re.sub(r"\W+", " ", base.lower()).strip()
+        if norm in seen or not norm:
+            # Try extracting a distinct alternate spoken clause from the middle/end of the window
+            s_t, e_t = float(p.get("start") or 0.0), float(p.get("end") or 0.0)
+            alt_title = ""
+            if words:
+                w_sub = [w for w in words if s_t <= float(w["s"]) <= e_t]
+                if len(w_sub) >= 6:
+                    mid = w_sub[len(w_sub) // 2 : len(w_sub) // 2 + 6]
+                    cand_txt = " ".join(str(x["w"]).strip() for x in mid).strip(" ,;:-")
+                    cand_norm = re.sub(r"\W+", " ", cand_txt.lower()).strip()
+                    if cand_txt and cand_norm and cand_norm not in seen:
+                        alt_title = cand_txt[0].upper() + cand_txt[1:]
+            if alt_title:
+                base = alt_title
+            else:
+                tag = _fmt_mmss(s_t)
+                if tag not in base:
+                    base = f"{base} ({tag})"
+                else:
+                    base = f"{base} #{idx}"
+            norm = re.sub(r"\W+", " ", base.lower()).strip()
+        seen.add(norm)
+        p["title"] = base
+    return picks
+
+
 def heuristic_pick(
     words: list[dict],
     spike_db: np.ndarray,
@@ -536,14 +673,31 @@ def heuristic_pick(
         raw_score = 26.0 + weighted * 64.0 + min(15.0, sem_bonus * 6.0)
         score = int(round(min(95.0, max(20.0, raw_score))))
 
+        c_cnt = (
+            float(np.sum(cuts_arr[va:vb]))
+            if (motion_arr is not None and len(motion_arr) and cuts_arr is not None and len(cuts_arr))
+            else 0.0
+        )
         kind = "visual" if silent_mode else ("reaction" if peak_db >= cfg["volume_jump_db"] else ("funny" if hype >= 2 else "moment"))
-        creator = video.get("name") or "Creator"
-        topic = video.get("topic") or "THIS"
-        snippet = " ".join(w["w"] for w in win_words[:7]).strip(".,!? ")
-        title = (
-            f"{creator} INSANE {topic.upper()} moment"
-            if (peak_db >= cfg["volume_jump_db"] or silent_mode)
-            else f"{creator}: {snippet[:36]}"
+        topic_clean = _clean_topic_label(video, cfg)
+        title = generate_clip_title(
+            win_words=win_words,
+            kind=kind,
+            start_sec=t,
+            end_sec=w_end,
+            peak_db=peak_db,
+            vis_sig=vis_sig,
+            hud_sig=hud_sig,
+            cuts_count=c_cnt,
+            video=video,
+            cfg=cfg,
+            spike_db=spike_db,
+        )
+        first_line = " ".join(w["w"] for w in win_words[:10]).strip()
+        caption = (
+            f"{first_line} — thoughts on this {topic_clean} moment?"
+            if first_line and len(first_line) <= 75
+            else f"Clipped at {_fmt_mmss(t)} ({topic_clean}) — what stood out most?"
         )
 
         cand = tidy(
@@ -552,7 +706,7 @@ def heuristic_pick(
                 "end": w_end,
                 "type": kind,
                 "title": title,
-                "caption": f"Wait for the ending! What did you think of this {topic} clip?",
+                "caption": caption,
                 "hashtags": [t_tag for t_tag in (topic_tag, creator_tag, "#shorts") if len(t_tag) > 1],
                 "score": score,
                 "why": f"Multimodal score: audio +{peak_db:.1f} dB, visual {vis_sig:.2f}, {wpm:.0f} WPM"
@@ -606,6 +760,7 @@ def pick(
         if quality_mode == "quantity_first" and len(chosen) < cfg["clips"]:
             # Fill remaining slots cleanly only when user explicitly asks for quantity_first
             chosen = best(cands, cfg["clips"], 1, words=words, diversity_threshold=0.90)
+        dedupe_clip_titles(chosen, words=words, cfg=cfg)
         write_json(folder / f"candidates_{int(lo)}_{int(hi)}.json", cands)
         if not chosen:
             top_s = max((c["score"] for c in cands), default=0)
@@ -704,6 +859,7 @@ def pick(
     chosen = best(cands, cfg["clips"], min_score, words=words)
     if quality_mode == "quantity_first" and len(chosen) < cfg["clips"]:
         chosen = best(cands, cfg["clips"], 1, words=words, diversity_threshold=0.90)
+    dedupe_clip_titles(chosen, words=words, cfg=cfg)
     write_json(folder / f"candidates_{int(lo)}_{int(hi)}.json", cands)
     if not chosen:
         top_s = max((c["score"] for c in cands), default=0)
