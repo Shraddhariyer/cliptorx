@@ -371,7 +371,7 @@ def job_spec_from_prompt(
             ("fitness", r"\b(?:fitness|workouts?|gym|exercises?|yoga)\b"),
             ("cooking", r"\b(?:cooking|recipes?|kitchen|baking)\b"),
             ("travel", r"\b(?:travel|trips?|vacations?|destinations?)\b"),
-            ("comedy", r"\b(?:comedy|funniest|stand[- ]?up|sketches?|roasts?)\b"),
+            ("comedy", r"\b(?:comedy|stand[- ]?up|sketches?|roasts?)\b"),
             ("storytelling", r"\b(?:storytelling|storytime|narratives?)\b"),
             ("business", r"\b(?:business|marketing|startups?|founders?)\b"),
             ("news", r"\b(?:news|debates?|panel discussions?)\b"),
@@ -380,6 +380,7 @@ def job_spec_from_prompt(
             ("livestream", r"\b(?:livestreams?|live streams?)\b"),
             ("reaction", r"\b(?:reactions?|reacting)\b"),
             ("gaming", r"\b(?:gaming|gameplay|streams?|gta|valorant|cs2|bgmi|minecraft)\b"),
+            ("comedy", r"\b(?:funniest|funny moments?)\b"),
             ("cinematic", r"\b(?:short films?|cinematic films?)\b"),
         )
         for candidate, pat in mode_patterns:
