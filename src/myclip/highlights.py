@@ -61,6 +61,12 @@ _HYPE_WORDS = {
     "what", "wait", "bro", "omg", "clutch", "insane", "crazy", "impossible", "no",
     "let's", "lets", "bhai", "kya", "are", "yaar", "wtf", "oh", "win", "dead",
 }
+_DISCOURSE_WORDS = {
+    "because", "reason", "therefore", "example", "important", "mistake",
+    "secret", "difference", "problem", "solution", "lesson", "actually",
+    "however", "first", "second", "third", "step", "remember", "honestly",
+    "truth", "insight", "learn", "explain", "means", "works", "why", "how",
+}
 _FILLER_WORDS = {"uh", "um", "er", "ah", "anyway", "so", "okay", "like", "well"}
 
 
@@ -219,7 +225,8 @@ def tidy(pick: dict, words: list[dict], cfg: dict) -> dict | None:
         return None
     if e <= s:
         return None
-    if not words:
+    local_words = [w for w in words if s - 1.0 <= w["s"] <= e + 1.0] if words else []
+    if not words or (not local_words and str(pick.get("type") or "").lower() == "visual"):
         dur = min(float(cfg["max_len"]), max(float(cfg["min_len"]), e - s))
         out = dict(pick)
         out["start"] = round(max(0.0, s), 2)
@@ -256,13 +263,19 @@ def tidy(pick: dict, words: list[dict], cfg: dict) -> dict | None:
         - (0.8 if gap_before(w) > 0.35 else 0.0)
         + (1.2 if is_filler(w) else 0.0),
     )
-    # Preserve brief question/setup lead-in up to 3.2s earlier if fits inside max_len
+    # Preserve preceding question sentence (up to ~8s) or brief setup lead-in inside max_len
     fi = where[id(first)]
-    if fi > 0 and words[fi - 1]["e"] >= first["s"] - 1.5 and words[fi - 1]["w"].endswith(("?", ":", "...")):
+    if fi > 0 and words[fi - 1]["e"] >= first["s"] - 2.0 and words[fi - 1]["w"].endswith(("?", ":", "...")):
+        max_lead = 8.0 if words[fi - 1]["w"].endswith("?") else 3.2
+        max_lead = min(max_lead, max(2.0, cfg["max_len"] - (e - first["s"]) - 1.0))
         k = fi - 1
-        while k > 0 and first["s"] - words[k - 1]["s"] <= 3.2 and gap_before(words[k]) < 0.8:
+        while k > 0 and first["s"] - words[k - 1]["s"] <= max_lead and gap_before(words[k]) < 1.2:
+            if words[k - 1]["w"].endswith((".", "!", "?")):
+                break
             k -= 1
-        if not is_filler(words[k]):
+        while k < fi and is_filler(words[k]):
+            k += 1
+        if k < fi:
             first = words[k]
 
     tail = [w for w in pool if w["s"] >= first["s"] and abs(w["e"] - e) <= 2.5]
@@ -365,8 +378,17 @@ def explain_pick(
 
     reasons: list[str] = []
     suggestions: list[str] = []
+    discourse_cnt = sum(
+        1 for w in win_words if re.sub(r"[^\w']", "", w["w"].lower()) in _DISCOURSE_WORDS
+    )
+    has_question = any(w["w"].endswith("?") for w in win_words)
+
     if peak_db >= 6.0:
         reasons.append(f"Strong audio spike (+{peak_db:.1f} dB above baseline)")
+    if discourse_cnt >= 2:
+        reasons.append(f"Explanatory or insightful speech markers ({discourse_cnt} cue(s))")
+    if has_question and len(win_words) >= 10:
+        reasons.append("Complete question-and-answer / setup context")
     if motion_peak >= 0.55:
         reasons.append(f"High visual motion intensity ({motion_peak:.2f})")
     if chat and any(chat):
@@ -376,6 +398,8 @@ def explain_pick(
             reasons.append(f"Audience chat surged {max(seg) / cb:.1f}x above median")
     if wpm >= 115:
         reasons.append(f"Energetic speech pacing ({wpm:.0f} WPM)")
+    elif 85 <= wpm < 115 and discourse_cnt >= 1:
+        reasons.append(f"Clear conversational pacing ({wpm:.0f} WPM)")
     if not reasons:
         reasons.append("Balanced segment boundaries and duration")
 
@@ -463,7 +487,7 @@ def _clean_topic_label(video: dict, cfg: dict | None = None) -> str:
     if not raw or raw.lower() in ("this video", "clips", "general", "auto"):
         v_title = re.sub(r"[^A-Za-z0-9 ]+", " ", str(video.get("title") or "")).strip()
         words = [w for w in v_title.split() if len(w) > 2 and not w.lower().startswith("tmp")]
-        return " ".join(words[:2]).title() if words else "Gameplay"
+        return " ".join(words[:2]).title() if words else "Video"
     return raw.title() if raw.islower() else raw
 
 
@@ -517,6 +541,7 @@ def generate_clip_title(
             elif joined.endswith("?"):
                 sc += 2.2
             sc += sum(1.4 for w in clean_txt if re.sub(r"[^\w']", "", w.lower()) in _HYPE_WORDS)
+            sc += sum(0.8 for w in clean_txt if re.sub(r"[^\w']", "", w.lower()) in _DISCOURSE_WORDS)
             if 3 <= len(clean_txt) <= 8:
                 sc += 1.8
             if spike_db is not None and len(spike_db):
@@ -617,13 +642,21 @@ def heuristic_pick(
     creator_tag = "#" + re.sub(r"\W+", "", (video.get("name") or "creator").lower())
     silent_mode = not words
 
+    raw_kws = cfg.get("profile_keywords") or ()
+    profile_kws = {str(k).strip().lower() for k in raw_kws if str(k).strip()}
+    phrase_kws = {kw for kw in profile_kws if " " in kw}
+    single_kws = profile_kws - phrase_kws
+    mode_name = str(cfg.get("mode") or "general").lower()
+
     while t + lo_len <= hi:
         w_end = min(hi, t + span)
         win_words = [w for w in words if t <= w["s"] <= w_end]
         a_tmp = min(int(t), max(0, len(spike_db) - 1))
         b_tmp = max(a_tmp + 1, min(int(np.ceil(w_end)), len(spike_db)))
         has_av_action = (len(spike_db) and float(np.max(spike_db[a_tmp:b_tmp])) >= 5.0) or (
-            motion_arr is not None and len(motion_arr) and float(np.max(motion_arr[min(int(t), len(motion_arr)-1):max(1, min(int(np.ceil(w_end)), len(motion_arr)))])) >= 0.45
+            motion_arr is not None and len(motion_arr) and float(np.max(motion_arr[min(int(t), len(motion_arr)-1):max(1, min(int(np.ceil(w_end)), len(motion_arr)))])) >= 0.40
+        ) or (
+            hud_arr is not None and len(hud_arr) and float(np.max(hud_arr[min(int(t), len(hud_arr)-1):max(1, min(int(np.ceil(w_end)), len(hud_arr)))])) >= 0.45
         )
         if not silent_mode and not has_av_action and len(win_words) < min(max(4, int((w_end - t) * 0.25)), max(4, len(words))):
             t += step
@@ -654,13 +687,39 @@ def heuristic_pick(
                 chat_mult = max(seg) / chat_base
         chat_sig = min(1.0, max(0.0, chat_mult - 1.0) / 4.0)
 
+        norm_toks = [re.sub(r"[^\w']", "", w["w"].lower()) for w in win_words]
+        sub_toks = [tok for tok in norm_toks if tok and tok not in _FILLER_WORDS]
         exclaim = sum(1 for w in win_words if w["w"].endswith(("!", "?")))
-        hype = sum(1 for w in win_words if w["w"].lower().strip(".,!?") in _HYPE_WORDS)
+        questions = sum(1 for w in win_words if w["w"].endswith("?"))
+        hype = sum(1 for tok in norm_toks if tok in _HYPE_WORDS)
+        discourse = sum(1 for tok in norm_toks if tok in _DISCOURSE_WORDS)
+        kw_hits = sum(1 for tok in norm_toks if tok in single_kws) if single_kws else 0
+        if phrase_kws and norm_toks:
+            win_low = " ".join(norm_toks)
+            kw_hits += sum(1 for kw in phrase_kws if kw in win_low)
+        unique_sub = len({tok for tok in sub_toks if len(tok) >= 4})
+        lexical_richness = (
+            min(1.0, unique_sub / max(12.0, min(28.0, len(sub_toks) * 0.85)))
+            if len(sub_toks) >= 6
+            else 0.0
+        )
+        qa_continuity = 0.25 if (questions >= 1 and len(sub_toks) >= 10) else 0.0
         wpm = len(win_words) / max(1.0, (w_end - t) / 60.0) if win_words else 0.0
-        speech_sig = min(1.0, (exclaim * 0.12 + hype * 0.12 + min(1.0, wpm / 160.0) * 0.5))
+        cadence = min(1.0, wpm / 145.0) * 0.40 if len(sub_toks) >= 6 else 0.0
+        speech_sig = min(
+            1.0,
+            exclaim * 0.09
+            + hype * 0.08
+            + min(0.45, discourse * 0.14)
+            + min(0.35, kw_hits * 0.14)
+            + lexical_richness * 0.30
+            + qa_continuity
+            + cadence,
+        )
         sem_bonus = max((v for k, v in semantic_boost.items() if abs(k - t) <= span * 0.6), default=0.0)
 
-        if silent_mode:
+        silent_window = not win_words and (vis_sig >= 0.48 or hud_sig >= 0.45)
+        if silent_mode or silent_window:
             weighted = max(vis_sig, 0.72 * vis_sig + 0.28 * hud_sig)
         else:
             weighted = (
@@ -678,7 +737,22 @@ def heuristic_pick(
             if (motion_arr is not None and len(motion_arr) and cuts_arr is not None and len(cuts_arr))
             else 0.0
         )
-        kind = "visual" if silent_mode else ("reaction" if peak_db >= cfg["volume_jump_db"] else ("funny" if hype >= 2 else "moment"))
+        if silent_mode or silent_window:
+            kind = "visual"
+        elif peak_db >= cfg["volume_jump_db"]:
+            kind = "reaction"
+        elif questions >= 1 and len(sub_toks) >= 10 and mode_name in {"interview", "podcast", "news"}:
+            kind = "qa"
+        elif discourse >= 2 and mode_name in {"educational", "tutorial", "webinar", "presentation", "business"}:
+            kind = "takeaway"
+        elif discourse >= 2 or kw_hits >= 2:
+            kind = "insight"
+        elif hype >= 2:
+            kind = "funny"
+        elif mode_name in {"storytelling", "vlog", "travel"} and len(sub_toks) >= 15:
+            kind = "story"
+        else:
+            kind = "moment"
         topic_clean = _clean_topic_label(video, cfg)
         title = generate_clip_title(
             win_words=win_words,
@@ -709,7 +783,7 @@ def heuristic_pick(
                 "caption": caption,
                 "hashtags": [t_tag for t_tag in (topic_tag, creator_tag, "#shorts") if len(t_tag) > 1],
                 "score": score,
-                "why": f"Multimodal score: audio +{peak_db:.1f} dB, visual {vis_sig:.2f}, {wpm:.0f} WPM"
+                "why": f"Multimodal score: audio +{peak_db:.1f} dB, visual {vis_sig:.2f}, speech {speech_sig:.2f}, {wpm:.0f} WPM"
                 + (f", {chat_mult:.1f}x chat" if chat_mult >= 2 else ""),
             },
             words,
