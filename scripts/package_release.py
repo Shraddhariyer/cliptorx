@@ -20,6 +20,8 @@ EXCLUDE_DIRS = {
     ".ruff_cache",
     ".mypy_cache",
     "StreamClips",
+    "local_test_media",
+    "test_media",
     "MyClip",
     "workspace",
     "output",

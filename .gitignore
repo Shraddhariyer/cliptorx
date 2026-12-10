@@ -12,6 +12,7 @@ venv/
 
 # Output, media & local state
 /StreamClips/
+/local_test_media/
 /MyClip/
 /workspace/
 /output/

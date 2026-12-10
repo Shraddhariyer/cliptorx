@@ -90,6 +90,36 @@ def test_six_representative_nl_prompts_compile_cleanly(tmp_path):
     assert s6.clipping.quality_mode == "quality_first"
     assert s6.clipping.min_score >= 52
 
+    # 7. Multi-platform YouTube Shorts & Instagram Reels creator profile + natural-language workflow
+    prof_gb = creator.CreatorProfile(
+        slug="sample_bay",
+        creator_name="Example Gaming Hub",
+        social_handles={"youtube": "Example Gaming Hub", "instagram": "@example_gaming"},
+        preferred_mode="gaming",
+        preferred_caption_language="hinglish",
+        preferred_editing_style="viral_gaming",
+        default_platforms=["youtube_shorts", "instagram_reels"],
+    )
+    creator.save_profile(prof_gb, set_active=True, data_dir=tmp_path)
+    s7 = schema.job_spec_from_prompt(
+        "Analyse my gaming video and identify genuinely entertaining moments. Create professional vertical gaming shorts "
+        "suitable for YouTube Shorts and Instagram Reels. Preserve important gameplay elements, keep the facecam visible "
+        "if present, remove unnecessary silence, add accurate animated Hinglish captions where speech exists, use suitable "
+        "editing effects, and add my YouTube and Instagram branding. Generate clean and captioned versions, thumbnails, "
+        "titles, descriptions and hashtags. Only generate clips that are worth publishing.",
+        sources=["vod.mp4"],
+        data_dir=tmp_path,
+    )
+    assert set(s7.export.platforms) == {"youtube_shorts", "instagram_reels"}
+    assert s7.clipping.mode == "gaming"
+    assert s7.clipping.quality_mode == "quality_first" and s7.clipping.min_score >= 52
+    assert s7.editing.preserve_hud is True
+    assert s7.editing.jump_cuts is True
+    assert s7.editing.editing_style == "viral_gaming"
+    assert s7.transcription.language == "hinglish" and s7.transcription.romanize is True
+    assert s7.branding.social_handles == {"youtube": "Example Gaming Hub", "instagram": "@example_gaming"}
+    assert s7.export.include_clean is True and s7.export.include_thumbnail is True
+
 
 def test_real_cli_execution_of_nl_prompts_silent_clean_and_watermark_delta(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(common, "DATA_DIR", tmp_path)

@@ -386,6 +386,15 @@ def populate_publish_folder(
             if sub_p.is_file():
                 _safe_copy(sub_p, cdir / f"captions{ext}")
 
+        plat_copied: list[str] = []
+        for plat_rel in rec.get("platform_exports") or []:
+            pp = project_dir / str(plat_rel)
+            if pp.is_file():
+                plat_name = pp.parent.name
+                dst_plat = cdir / "platforms" / f"{plat_name}{pp.suffix}"
+                _safe_copy(pp, dst_plat)
+                plat_copied.append(f"platforms/{plat_name}{pp.suffix}")
+
         pkg_p = project_dir / str(rec.get("package") or f"packages/{cid}.json")
         pkg_data = read_json(pkg_p, {}) if pkg_p.is_file() else {}
         if not isinstance(pkg_data, dict):
@@ -405,6 +414,7 @@ def populate_publish_folder(
             "title": raw_title,
             "description": pkg_data.get("description") or rec.get("caption") or "",
             "hashtags": rec.get("hashtags") or pkg_data.get("hashtags") or [],
+            "platform_exports": plat_copied,
             "source_timestamps": {"start": rec.get("start"), "end": rec.get("end")},
             "editorial_score": rec.get("editorial_score") or rec.get("score"),
             "technical_qa": clip_qa,
@@ -539,6 +549,9 @@ def write_project_summary(
             lines.append(f"- Thumbnail: `publish/{pub_name}/thumbnail.jpg`")
         if rec.get("clean_file"):
             lines.append(f"- Clean video (no overlays): `publish/{pub_name}/clean.mp4`")
+        if rec.get("platform_exports"):
+            plats = ", ".join(f"`publish/{pub_name}/platforms/{Path(p).parent.name}.mp4`" for p in rec["platform_exports"])
+            lines.append(f"- Platform exports: {plats}")
         lines.append("")
 
     if review_clips:

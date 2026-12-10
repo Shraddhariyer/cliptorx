@@ -66,3 +66,26 @@
 - [x] **Step 8:** Agent-powered visual QA review bundle (`review.py`: `frames_grid.jpg`, `caption_preview.jpg`, `framing_preview.jpg`, `watermark_preview.jpg`, `review.json`), targeted bounded fix re-renders (`myclip review`, `max_attempts=2` guard + deterministic fallback), `publish/<clip>/` cleanly bundled, `PROJECT_SUMMARY.md`, and `job_resolved.yaml` (with secret redaction & Windows long-path guard; verified `5 passed`)
 - [x] **Step 9:** Clean-room ZIP install via fresh isolated venv (`install.ps1`, spaces + non-ASCII path `extracted space café\myclip-v0.3.0`), security/license audit (zero `shell=True`, zero bundled proprietary fonts/icons, `StreamClips`/user data exclusion, removed hardcoded developer paths), and static website refinement (`website/`)
 - [x] **Step 10:** Full `v0.3.0` lint, pytest + live Whisper tests, real SAPI/FFmpeg benchmarks, clean `dist/myclip-v0.3.0.zip` + SHA256 checksums, and full natural-language clean-room acceptance execution (`validate_score: 100.0`, `look: stack`, `publish/` + `review/` + `PROJECT_SUMMARY.md`)
+
+---
+
+## 4. v0.3.0b2 Editing Pipeline Effect Audit & Defect Closure
+
+Audited every editing feature across `schema.py`, `config.py`, `editing.py`, `effects.py`, `branding.py`, `frame.py`, `subs.py`, and `produce.py`:
+
+| Effect / Capability | Audit Status (`v0.3.0b2`) | Pipeline Connection & Honest Notes |
+|---|---|---|
+| Caption animations (`hormozi`, `mrbeast`, `karaoke`, `pill`, `minimal`, `cinematic`) | **Connected & Verified** | `subs.write` generates non-overlapping ASS (`\t` scale bounce on `hormozi`/`mrbeast`, per-word active color & scale emphasis on others). Fixed caption sync under `speed_factor != 1.0` and `freeze_frames`. |
+| Zooms (`punch_zoom`, `max_zooms`, `zoom_intensity`) | **Connected & Verified** | Triggered at bounded `spike_db` audio spikes via `frame.punch_zoom_filter`; restrained by `min_zoom_gap_sec`. Silent clips without audio spikes intentionally do not receive synthetic jitter zooms. |
+| Freeze frames (`freeze_frames`, `freeze_hold_sec`) | **Fixed & Connected** | Previously existed only standalone in `effects.freeze_moment_clip`; now wired end-to-end via `EditingConfig`, `produce._render_from_source`, `.srt`/`.vtt` shift, and `edl.json`. |
+| Slow motion / Speed ramps (`slow_motion`, `speed_ramps`, `speed_factor`) | **Fixed & Connected** | Exposed `slow_motion` (`0.75x`) and `speed_factor` on `EditingConfig`; fixed `.ass`/`.srt`/`.vtt` caption timestamp rescaling (`/ spd`) alongside `setpts` + `atempo`. Applies uniform clip tempo (`0.5x`–`2.0x`), not variable mid-clip velocity curves. |
+| Transitions (`fade_io`, intro/outro concat) | **Connected** | Applies FFmpeg video/audio `fade` boundaries and normalized `concat`; no arbitrary 3D/GL wipe transitions. |
+| Colour correction (`color_preset`: vibrant/cinematic/clean) | **Connected & Verified** | Wired through `effects.color_filter` (`eq`). |
+| Background music & audio ducking (`bgm`, `bgm_db`, `bgm_ducking`) | **Connected & Verified** | Wired through `effects.build_audio_chain` (`-stream_loop -1` + `sidechaincompress`); exposed `bgm_ducking` on `EditingConfig`. |
+| Noise reduction & compression (`audio_denoise`, `audio_compress`) | **Fixed & Connected** | `afftdn=nf=-24` + `acompressor` now exposed cleanly in `EditingConfig` & prompt compiler in addition to style presets. |
+| Watermarks (`social_handles`, `watermark`, `logo_path`, `watermark_mode`, `watermark_scale`) | **Connected & Unified** | Uses unified overlay collision solver (`branding.resolve_watermark_placement`) with automatic resize/relocate/omit protection. |
+| CTA overlays (`cta_text`, `cta_placement`) | **Fixed & Connected** | `CallToActionConfig.placement` (`end`, `bottom`, `top`) previously dropped; now passed through `to_cfg()` and resolved collision-free in `branding.resolve_cta_placement`. |
+| Lower thirds (`lower_third`) | **Fixed & Verified** | Relocated cleanly outside `caption_safe_rect` so captions (`cap_y ~ 0.70`) are never overwritten. |
+| Intro and outro (`intro_path`, `outro_path`) | **Connected & Verified** | Stitched cleanly onto captioned renders (`effects.stitch_intro_outro`) while leaving `clean.mp4` untouched. |
+| Gaming layouts & HUD preservation (`stack`, `stack_bottom`, `pip`, `duo`, `crop`, `blur`, `preserve_hud`) | **Fixed & Verified** | `frame.plan` exports canvas HUD rects + facecam rects into `branding.resolve_*` so title cards and watermarks avoid PiP insets & HUD corners; rendered frames verified across all 6 vertical layouts. |
+| Clean & platform-specific exports (`export_clean`, `export_platforms`) | **Connected & Bundled** | Exports `clean.mp4` + `exports/<platform>/` variants and mirrors requested platform exports under `publish/<clip>/platforms/`. |

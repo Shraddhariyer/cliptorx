@@ -584,7 +584,10 @@ def job_spec_from_prompt(
             aspect=aspect,
             layout=layout,
             game_preset=game_preset,
-            preserve_hud=("preserve gameplay" in low or "preserve hud" in low or bool(game_preset)),
+            preserve_hud=(
+                bool(re.search(r"(?:preserve|keep)\b.{0,28}\b(?:gameplay|hud|ui|minimap)", low))
+                or bool(game_preset)
+            ),
             cap_preset=str(merged_cfg.get("cap_preset", cap_preset)),
             editing_style=str(merged_cfg.get("editing_style", editing_style)),
             jump_cuts=jump_cuts,
