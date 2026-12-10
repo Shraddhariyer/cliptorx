@@ -8,28 +8,28 @@ const PRESET_INFO = {
 };
 
 const LAYOUT_CONFIG = {
-  stack: {
-    desc: "Gaming Stack (top facecam 40% + gameplay bottom 60%): automatically separates facecam from live HUD center.",
+  duo: {
+    desc: "Podcast & Interview Duo Split: stacks two speakers smoothly vertically with balanced headroom.",
     render: (el) => {
-      el.innerHTML = `<div class="pane-cam" style="height:40%">FACECAM</div><div class="pane-game" style="height:60%">GAMEPLAY CROP</div>`;
+      el.innerHTML = `<div class="pane-cam" style="height:50%">SPEAKER 1</div><div class="pane-cam" style="height:50%;border-color:var(--cyan);color:var(--cyan)">SPEAKER 2</div>`;
     }
   },
-  stack_bottom: {
-    desc: "Bottom Cam Stack (gameplay top 60% + facecam bottom 40%): keeps sky/scoreboard clear up top.",
+  blur: {
+    desc: "Lectures, Fitness & Product Full-Frame Blur: keeps 100% of slides, full body movement, hands, or product demonstrations inside blurred vertical framing.",
     render: (el) => {
-      el.innerHTML = `<div class="pane-game" style="height:60%">GAMEPLAY + SCOREBOARD</div><div class="pane-cam" style="height:40%">FACECAM</div>`;
+      el.innerHTML = `<div class="pane-game" style="height:100%;padding:12px;justify-content:center"><div style="font-size:0.75rem;color:var(--cyan);margin-bottom:6px">FULL-FRAME PRESERVED</div><div>SLIDES / FULL BODY / DEMO (UNCROPPED)</div></div>`;
+    }
+  },
+  stack: {
+    desc: "Webcam / Gaming Stack (top cam 40% + main feed 60%): cleanly separates presenter facecam from live screen or gameplay.",
+    render: (el) => {
+      el.innerHTML = `<div class="pane-cam" style="height:40%">PRESENTER CAM</div><div class="pane-game" style="height:60%">SCREEN / GAMEPLAY</div>`;
     }
   },
   pip: {
-    desc: "Full-Width PiP (BGMI/GTA/Valorant): keeps 100% of minimap & kill-feed uncropped with crisp corner webcam & ambient blur.",
+    desc: "Full-Width PiP: keeps 100% of wide content & corner UI uncropped with crisp corner camera inset & ambient blur.",
     render: (el) => {
-      el.innerHTML = `<div class="pane-game" style="height:100%;padding:10px;justify-content:flex-start"><div class="hud-tag">MINIMAP SAFE</div><div style="margin-top:46px">FULL 16:9 GAMEPLAY</div><div class="cam-inset">PiP CAM</div></div>`;
-    }
-  },
-  duo: {
-    desc: "Podcast Duo Split: stacks two speakers smoothly vertically with balanced headroom.",
-    render: (el) => {
-      el.innerHTML = `<div class="pane-cam" style="height:50%">SPEAKER 1</div><div class="pane-cam" style="height:50%;border-color:var(--cyan);color:var(--cyan)">SPEAKER 2</div>`;
+      el.innerHTML = `<div class="pane-game" style="height:100%;padding:10px;justify-content:flex-start"><div class="hud-tag">CORNERS SAFE</div><div style="margin-top:46px">FULL 16:9 CANVAS</div><div class="cam-inset">PiP CAM</div></div>`;
     }
   }
 };
@@ -61,7 +61,7 @@ document.querySelectorAll(".layout-btn").forEach((btn) => {
 
 const layoutPane = document.getElementById("layoutPreviewPane");
 if (layoutPane) {
-  LAYOUT_CONFIG.stack.render(layoutPane);
+  LAYOUT_CONFIG.duo.render(layoutPane);
 }
 
 document.querySelectorAll(".copy-btn").forEach((btn) => {

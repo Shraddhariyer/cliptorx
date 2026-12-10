@@ -1,6 +1,6 @@
 # myclip
 
-**Turn long livestreams and local videos into ready-to-post vertical clips — with accurate Whisper transcription, styled captions, smart speaker framing, and a local Web Studio.**
+**Turn long-form videos into publish-ready clips using the AI agent you already have — podcasts, interviews, lectures, fitness, travel vlogs, product reviews, comedy, gaming, and general creators, 100% locally.**
 
 [![CI](https://github.com/your-username/myclip/actions/workflows/ci.yml/badge.svg)](https://github.com/your-username/myclip/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -32,17 +32,16 @@
   - `minimal`: Clean editorial lower-third subtitles
 - **Exports:** Writes `.srt`, optional `.vtt`, `clean/<id>.mp4` (`--clean`), `.jpg` thumbnails, `packages/<id>.json`, and platform variants (`--platforms`).
 
-### Smart Video & Audio Editing
-- **Remote URLs + Local Files:** Clip YouTube, Twitch, and Kick URLs OR local `.mp4`/`.mkv`/`.mov` recordings directly (`myclip clip my_recording.mp4`).
+### Universal Content-Aware Highlight Selection & Adaptive Editing
+- **19+ Content Categories + Safe Auto-Detection (`--mode auto`):** Supports Podcasts, Interviews, Education, Tutorials, Webinars, Presentations, Fitness, Cooking, Travel, Vlogs, Comedy, Storytelling, Business/Marketing, Product Reviews, News/Discussions, Sports, Gaming, Livestreams, and Reaction clips. Mixed or uncertain footage defaults conservatively to restrained `general` editing rather than forcing gaming styles.
+- **Remote URLs + Local Files:** Clip local `.mp4`/`.mkv`/`.mov` recordings, directories, or supported YouTube/Twitch/Kick URLs (`myclip clip my_video.mp4 --prompt "..."`).
 - **Smart Framing (`--layout`):**
-  - `stack`: Facecam on top, gameplay below (auto-detects cam border via Canny edge persistence + shifts gameplay to avoid duplicate cam)
-  - `crop`: Follows talking heads with **YuNet mouth-motion active-speaker switching** for 2-person podcasts/collabs
-  - `duo`: Dual-speaker vertical split screen when two speakers sit side-by-side
-  - `blur`: Centered frame over blurred darkened background
+  - `duo` / `crop`: Stacks two speakers vertically for podcasts/interviews or tracks active speakers smoothly via YuNet mouth-motion switching.
+  - `blur`: Full-frame preservation inside vertical/custom frames so slides, fitness posture, cooking hands, or product demos never get cropped off.
+  - `stack` / `stack_bottom` / `pip`: Separates webcam facecams from presentations or gameplay HUDs without overlapping captions/watermarks.
 - **Multiple Aspect Ratios (`--aspect`):** `9:16` (1080×1920), `4:5` (1080×1350), `1:1` (1080×1080), `16:9` (1920×1080).
-- **Reaction Punch-Zoom (`--punch-zoom`):** Subtle dynamic zoom bursts on audio spikes.
-- **Silence Jump Cuts (`--jump-cuts`):** Automatically trims silent dead-air gaps while keeping all captions frame-synced.
-- **Branding & Audio Mastering:** Title bars (`pill`, `dark`, `accent`, `none`), channel handle watermarks (`--watermark "@you"`), optional background music bed (`--bgm`), and EBU R128 `-14 LUFS` loudness normalization.
+- **Content-Adaptive Effects:** Preserves setup questions (`Q&A`) and punchlines when avoiding `--jump-cuts`, supports subtle `fade_io` transitions and color presets, and restricts reaction `--punch-zoom` away from calm/minimal edits.
+- **Branding & Audio Mastering:** Title bars (`pill`, `dark`, `accent`, `none`), optional channel handle watermarks (`--watermark "@you"`), background music bed (`--bgm`), and EBU R128 `-14 LUFS` loudness normalization. See [docs/CONTENT_CATEGORIES.md](docs/CONTENT_CATEGORIES.md).
 
 ### Flexible AI Moment Picking (`--brain`)
 Use whichever backend you prefer — no lock-in:

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>myclip v0.3.0b2 — Agent-First, Local-First AI Video Clipping Toolkit</title>
-  <meta name="description" content="Free, open-source, local-first video clipping toolkit for IDE coding agents and content creators. Faster-Whisper Hinglish/multilingual captions, HUD-aware framing, creator watermarks, and automated QA." />
+  <title>myclip v0.3.0b2 — Universal Agent-First, Local-First Video Clipping Engine</title>
+  <meta name="description" content="Free, open-source, local-first AI video clipping and automated editing engine for podcasts, interviews, lectures, fitness, travel vlogs, product reviews, comedy, gaming, and general creators. Driven by your IDE coding agent." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -19,6 +19,7 @@
         <span>myclip <small style="font-weight:500;color:var(--muted);font-size:0.78rem;">v0.3.0b2</small></span>
       </a>
       <nav class="nav-links">
+        <a href="#categories">Use Cases</a>
         <a href="#quickstart">6-Step Guide</a>
         <a href="#skill-mcp">Skill &amp; MCP</a>
         <a href="#layouts">Before &amp; After</a>
@@ -33,10 +34,10 @@
 
   <main id="top">
     <section class="hero container">
-      <div class="pill-badge">MIT Open Source &bull; 100% Local Execution &bull; Zero Subscriptions</div>
-      <h1>Turn long streams &amp; videos into vertical shorts using <span>natural language</span>.</h1>
+      <div class="pill-badge">MIT Open Source &bull; Universal Video Engine &bull; 100% Local &bull; Zero Subscriptions</div>
+      <h1>Turn long-form videos into <span>publish-ready clips</span> using the AI agent you already have.</h1>
       <p class="hero-sub">
-        Download the toolkit, extract it, open the folder in your compatible IDE agent (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode), and describe your edits. No cloud accounts, mandatory API keys, clip caps, or forced branding.
+        Free, open-source, local-first editing across podcasts, interviews, educational lectures, fitness, travel vlogs, product reviews, comedy, gaming, and general footage. Extract locally, open your IDE agent, and describe your edit in plain language&mdash;no subscriptions, mandatory API keys, or cloud uploads.
       </p>
       <div class="hero-actions">
         <a href="#download-myclip" class="btn primary">Download myclip (v0.3.0b2)</a>
@@ -48,9 +49,40 @@
       <div class="terminal-card">
         <div class="terminal-bar">
           <span>Natural Language Prompt &rarr; Validated JobSpec &rarr; Publish Folder + QA</span>
-          <button class="copy-btn" data-copy='Take my gaming video, find the best moments, create vertical YouTube Shorts and Instagram Reels, add professional Hinglish captions, remove unnecessary silence, keep my gameplay and facecam visible, apply suitable zooms and editing effects, and add my YouTube and Instagram channel names as watermarks. Give me the final publish-ready videos with titles, descriptions and hashtags.'>Copy Agent Prompt</button>
+          <button class="copy-btn" data-copy='Analyse this video, choose the best editing framing and highlight pacing automatically, transcribe speech accurately, add clean readable captions, export publish-ready vertical clips, and include only moments genuinely worth publishing.'>Copy Agent Prompt</button>
         </div>
-        <pre><code>"Take my gaming video, find the best moments, create vertical YouTube Shorts and Instagram Reels, add professional Hinglish captions, remove unnecessary silence, keep my gameplay and facecam visible, apply suitable zooms and editing effects, and add my YouTube and Instagram channel names as watermarks. Give me the final publish-ready videos with titles, descriptions and hashtags."</code></pre>
+        <pre><code>"Analyse this video, choose the best editing framing and highlight pacing automatically, transcribe speech accurately, add clean readable captions, export publish-ready vertical clips, and include only moments genuinely worth publishing."</code></pre>
+      </div>
+    </section>
+
+    <section id="categories" class="section container">
+      <h2>Built for Every Creator &mdash; Not Just One Niche</h2>
+      <p class="section-sub">One unified local engine adapts highlight scoring, framing, captions, pacing, and transitions to what your footage actually contains&mdash;defaulting safely to conservative general editing when content is mixed.</p>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Podcasts &amp; Interviews</h3>
+          <p>Ranks insightful explanations, debates, and Q&amp;A takeaways without needing shouting spikes; preserves preceding setup questions and switches or splits two speakers (<code>duo</code> / <code>crop</code>) with crisp <code>pill</code> or <code>minimal</code> captions.</p>
+        </article>
+        <article class="card">
+          <h3>Education, Tutorials &amp; Webinars</h3>
+          <p>Keeps slides, diagrams, code, and demonstrations visible inside full-frame <code>blur</code> composition while preserving complete explanations instead of aggressively jump-cutting lessons.</p>
+        </article>
+        <article class="card">
+          <h3>Fitness, Cooking &amp; Product Reviews</h3>
+          <p>Avoids tight face crops that slice off posture, hands, ingredients, or physical products, and still picks key visual demonstration clips even during dialogue-free segments.</p>
+        </article>
+        <article class="card">
+          <h3>Travel, Vlogs &amp; Comedy</h3>
+          <p>Preserves narrative storytelling progression, setup-and-punchline timing, smooth fade transitions, and subtle color grading tailored for landscape or vertical reels.</p>
+        </article>
+        <article class="card">
+          <h3>Gaming, Esports &amp; Livestreams</h3>
+          <p>Separates webcam facecams cleanly via <code>stack</code> / <code>stack_bottom</code> or minimap-safe <code>pip</code> presets, normalizes multilingual Hinglish slang, and avoids HUD collisions.</p>
+        </article>
+        <article class="card">
+          <h3>Auto-Detection &amp; Conservative Fallback</h3>
+          <p>Uses metadata, conversational structure, speaker count, faces, visual motion, and audio characteristics to infer category&mdash;falling back to restrained <code>general</code> editing whenever uncertain.</p>
+        </article>
       </div>
     </section>
 
@@ -81,7 +113,7 @@
         <article class="card">
           <div class="step-num">5</div>
           <h3>Describe Desired Clips</h3>
-          <p>Give natural-language instructions (e.g. vertical shorts, Hinglish captions, silence removal, gameplay/facecam preservation, creator handles).</p>
+          <p>Give plain-English instructions (e.g. podcast insights, full-frame lectures, fitness reels, travel highlights, gaming shorts, branding handles, or clean exports).</p>
         </article>
         <article class="card">
           <div class="step-num">6</div>
@@ -109,7 +141,7 @@
           </div>
           <pre><code>powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile core
 .\.venv\Scripts\myclip.exe doctor --json
-.\.venv\Scripts\myclip.exe onboard --name "MyChannel" --youtube "@myyt" --instagram "@myig"</code></pre>
+.\.venv\Scripts\myclip.exe onboard --name "MyChannel" --youtube "@myyt" --mode auto</code></pre>
         </div>
         <div class="terminal-card">
           <div class="terminal-bar">
@@ -118,7 +150,7 @@
           </div>
           <pre><code>bash ./install.sh --profile core
 ./.venv/bin/myclip doctor --json
-./.venv/bin/myclip onboard --name "MyChannel" --youtube "@myyt" --instagram "@myig"</code></pre>
+./.venv/bin/myclip onboard --name "MyChannel" --youtube "@myyt" --mode auto</code></pre>
         </div>
       </div>
     </section>
@@ -153,113 +185,127 @@ myclip mcp --allow-dir "C:\YourVideosWorkspace"
     </section>
 
     <section id="layouts" class="section container">
-      <h2>Before &amp; After Framing + Gaming HUD Intelligence</h2>
-      <p class="section-sub">Switch framing presets interactively. <code>stack</code>, <code>stack_bottom</code>, full-width <code>pip</code> (minimap-safe for BGMI/Valorant/GTA), and podcast <code>duo</code> preserve critical visual context while avoiding caption &amp; watermark collisions.</p>
+      <h2>Before &amp; After Framing Across Every Content Type</h2>
+      <p class="section-sub">Switch framing strategies interactively. Two-person <code>duo</code> splits for podcasts/interviews, full-frame <code>blur</code> preserving slides/bodies/hands, webcam <code>stack</code>, and overlay-safe <code>pip</code> keep visual context intact while avoiding caption &amp; watermark collisions.</p>
       <div class="layout-showcase">
         <div class="preset-buttons">
-          <button class="layout-btn active" data-layout="stack">Gaming Stack (Top Cam)</button>
-          <button class="layout-btn" data-layout="stack_bottom">Gaming Stack Bottom</button>
-          <button class="layout-btn" data-layout="pip">Full-Width PiP (HUD Safe)</button>
-          <button class="layout-btn" data-layout="duo">Podcast Duo Split</button>
+          <button class="layout-btn active" data-layout="duo">Podcast / Interview Duo</button>
+          <button class="layout-btn" data-layout="blur">Lectures / Fitness Full-Frame</button>
+          <button class="layout-btn" data-layout="stack">Webcam / Gaming Stack</button>
+          <button class="layout-btn" data-layout="pip">Overlay-Safe PiP</button>
         </div>
         <div class="before-after">
           <div>
             <div style="font-size:0.75rem;color:var(--muted);margin-bottom:6px;text-align:center;">BEFORE (16:9 Source)</div>
             <div class="source-16x9">
               <div style="display:flex;justify-content:space-between;">
-                <span class="hud-tag">MINIMAP</span>
-                <span class="hud-tag">KILL FEED</span>
+                <span class="hud-tag">SLIDES / HUD SAFE</span>
+                <span class="hud-tag">UI SAFE</span>
               </div>
-              <div style="text-align:center;font-size:0.78rem;color:var(--muted);">16:9 Stream / Podcast Feed</div>
-              <div class="cam-inset">CAM</div>
+              <div style="text-align:center;font-size:0.78rem;color:var(--muted);">16:9 Podcast / Lecture / Stream</div>
+              <div class="cam-inset">SUBJECT</div>
             </div>
           </div>
           <div class="arrow-sep">&rarr;</div>
           <div class="phone-preview">
             <div style="font-size:0.75rem;color:var(--muted);">AFTER (9:16 Output)</div>
             <div class="phone-screen">
-              <div class="phone-title">CLUTCH WIN 1v4</div>
+              <div class="phone-title">KEY INSIGHT CLIP</div>
               <div class="phone-wm"><span class="wm-dot wm-yt"></span>@YT <span class="wm-dot wm-ig"></span>@IG</div>
               <div class="layout-pane" id="layoutPreviewPane"></div>
               <div class="phone-progress"><div class="phone-progress-fill"></div></div>
             </div>
           </div>
-          <p class="preset-desc" id="layoutDesc" style="width:100%;">Gaming Stack (top facecam 40% + gameplay bottom 60%): automatically separates facecam from live HUD center.</p>
+          <p class="preset-desc" id="layoutDesc" style="width:100%;">Podcast &amp; Interview Duo Split: stacks two speakers smoothly vertically with balanced headroom.</p>
         </div>
       </div>
     </section>
 
     <section id="captions" class="section container">
-      <h2>Accurate Hinglish &amp; Multilingual Captions</h2>
-      <p class="section-sub">Faster-Whisper inference with domain gaming glossaries (BGMI, Valorant, CS2), Hinglish Romanization, hallucination/repetition guards, speaker diarization colors, and automated caption collision checks.</p>
+      <h2>Multilingual &amp; Content-Adaptive Captions</h2>
+      <p class="section-sub">Faster-Whisper inference with domain glossaries, Hinglish Romanization, hallucination/repetition guards, speaker diarization colors, calm <code>pill</code>/<code>minimal</code> subtitles for talks, or kinetic <code>hormozi</code>/<code>mrbeast</code> hooks with collision verification.</p>
       <div class="caption-showcase">
         <div class="preset-buttons" id="presetButtons">
-          <button class="preset-btn active" data-preset="hormozi">Hormozi Pop</button>
-          <button class="preset-btn" data-preset="pill">Pill Card</button>
+          <button class="preset-btn active" data-preset="pill">Pill Card (Podcast/Talk)</button>
+          <button class="preset-btn" data-preset="minimal">Minimal Clean (Lecture)</button>
+          <button class="preset-btn" data-preset="cinematic">Cinematic Subtitle (Travel)</button>
+          <button class="preset-btn" data-preset="hormozi">Hormozi Pop (High Energy)</button>
           <button class="preset-btn" data-preset="mrbeast">MrBeast Impact</button>
           <button class="preset-btn" data-preset="karaoke">Karaoke Classic</button>
-          <button class="preset-btn" data-preset="cinematic">Cinematic Subtitle</button>
-          <button class="preset-btn" data-preset="minimal">Minimal Clean</button>
         </div>
         <div class="phone-preview">
           <div class="phone-screen">
-            <div class="phone-title">INSANE CLUTCH MOMENT</div>
+            <div class="phone-title">WHY SYSTEMS FAIL AT SCALE</div>
             <div class="phone-wm"><span class="wm-dot wm-yt"></span>@Creator <span class="wm-dot wm-ig"></span>@creator.ig</div>
-            <div class="phone-caption style-hormozi" id="previewCaption">
-              <span>BHAI</span> <span class="active">KYA</span> <span>CLUTCH</span> <span>THAA!</span>
+            <div class="phone-caption style-pill" id="previewCaption">
+              <span>SIMPLE</span> <span class="active">HABITS</span> <span>SCALE</span> <span>CLEANLY</span>
             </div>
             <div class="phone-progress"><div class="phone-progress-fill"></div></div>
           </div>
-          <p class="preset-desc" id="presetDesc">Punchy uppercase active-word emphasis designed for fast vertical hooks.</p>
+          <p class="preset-desc" id="presetDesc">Dark translucent rounded card behind text so captions stay crisp across varied backgrounds.</p>
         </div>
       </div>
     </section>
 
     <section id="prompts" class="section container">
       <h2>Copyable Natural-Language Agent Prompts</h2>
-      <p class="section-sub">Tested representative prompts executed directly through IDE agent workflows without editing source code. Creator profiles remember saved defaults across projects.</p>
+      <p class="section-sub">Universal prompts executed directly through compatible IDE agent workflows without editing source code. Creator profiles optionally recall handles and visual identity per project.</p>
       <div class="grid-2">
         <div class="terminal-card">
           <div class="terminal-bar">
-            <span>GTA Gaming + Hinglish + Jump Cuts + Dual Branding</span>
+            <span>Podcast Insights (Professional Calm Pacing)</span>
+            <button class="copy-btn" data-copy="Find the most insightful moments from this two-hour podcast and create professional short videos.">Copy Prompt</button>
+          </div>
+          <pre><code>Find the most insightful moments from this two-hour podcast and create professional short videos.</code></pre>
+        </div>
+        <div class="terminal-card">
+          <div class="terminal-bar">
+            <span>Interview Q&amp;A Completeness (No Jump Cuts)</span>
+            <button class="copy-btn" data-copy="Turn this interview into clips while preserving the questions and complete answers.">Copy Prompt</button>
+          </div>
+          <pre><code>Turn this interview into clips while preserving the questions and complete answers.</code></pre>
+        </div>
+        <div class="terminal-card">
+          <div class="terminal-bar">
+            <span>Educational Lecture (Preserve Slides &amp; Explanations)</span>
+            <button class="copy-btn" data-copy="Create educational shorts from this lecture without cutting important explanations.">Copy Prompt</button>
+          </div>
+          <pre><code>Create educational shorts from this lecture without cutting important explanations.</code></pre>
+        </div>
+        <div class="terminal-card">
+          <div class="terminal-bar">
+            <span>Cinematic Travel Reels (Minimal Captions)</span>
+            <button class="copy-btn" data-copy="Create cinematic travel reels with subtle transitions and minimal captions.">Copy Prompt</button>
+          </div>
+          <pre><code>Create cinematic travel reels with subtle transitions and minimal captions.</code></pre>
+        </div>
+        <div class="terminal-card">
+          <div class="terminal-bar">
+            <span>Fitness Reels (Full-Body Preservation)</span>
+            <button class="copy-btn" data-copy="Create fitness reels while keeping the person's entire body visible.">Copy Prompt</button>
+          </div>
+          <pre><code>Create fitness reels while keeping the person's entire body visible.</code></pre>
+        </div>
+        <div class="terminal-card">
+          <div class="terminal-bar">
+            <span>Gaming Shorts (HUD Preservation + Branding)</span>
             <button class="copy-btn" data-copy="Create five entertaining GTA shorts from this video. Use animated Hinglish captions, remove boring sections, preserve gameplay, and add my YouTube and Instagram handles.">Copy Prompt</button>
           </div>
           <pre><code>Create five entertaining GTA shorts from this video. Use animated Hinglish captions, remove boring sections, preserve gameplay, and add my YouTube and Instagram handles.</code></pre>
         </div>
         <div class="terminal-card">
           <div class="terminal-bar">
-            <span>Silent / Gameplay-Only Highlights</span>
-            <button class="copy-btn" data-copy="Find interesting moments even when nobody is speaking.">Copy Prompt</button>
+            <span>Creator Branding + Minimal Professional Override</span>
+            <button class="copy-btn" data-copy="Use my usual branding but make the editing more professional and minimal.">Copy Prompt</button>
           </div>
-          <pre><code>Find interesting moments even when nobody is speaking.</code></pre>
+          <pre><code>Use my usual branding but make the editing more professional and minimal.</code></pre>
         </div>
         <div class="terminal-card">
           <div class="terminal-bar">
-            <span>Creator Profile + Cinematic Override</span>
-            <button class="copy-btn" data-copy="Use my usual creator profile but make the editing more cinematic.">Copy Prompt</button>
+            <span>Quality-First Filter (Zero Filler Padding)</span>
+            <button class="copy-btn" data-copy="Generate only clips that are genuinely worth publishing.">Copy Prompt</button>
           </div>
-          <pre><code>Use my usual creator profile but make the editing more cinematic.</code></pre>
-        </div>
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Platform Watermark Adjustment &amp; Clean Export</span>
-            <button class="copy-btn" data-copy="Remove Instagram branding and make the YouTube watermark smaller. Generate a clean version and a captioned version for each clip.">Copy Prompt</button>
-          </div>
-          <pre><code>Remove Instagram branding and make the YouTube watermark smaller. Generate a clean version and a captioned version for each clip.</code></pre>
-        </div>
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Quality-First Highlight Gating (No Weak Filler)</span>
-            <button class="copy-btn" data-copy="Find only genuinely interesting moments. Do not generate unnecessary clips to meet a fixed quantity.">Copy Prompt</button>
-          </div>
-          <pre><code>Find only genuinely interesting moments. Do not generate unnecessary clips to meet a fixed quantity.</code></pre>
-        </div>
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Creator Onboarding &amp; Bounded Visual Review</span>
-            <button class="copy-btn" data-copy="Onboard my creator profile once and run visual review after rendering to verify HUD and caption clearance.">Copy Prompt</button>
-          </div>
-          <pre><code>Onboard my creator profile once and run visual review after rendering to verify HUD and caption clearance.</code></pre>
+          <pre><code>Generate only clips that are genuinely worth publishing.</code></pre>
         </div>
       </div>
     </section>
@@ -435,7 +481,7 @@ myclip mcp --allow-dir "C:\YourVideosWorkspace"
         </article>
         <article class="card">
           <h3>What are the known beta limitations right now?</h3>
-          <p><strong>1)</strong> Controlled verification used synthetic HUD &amp; SAPI/English fixtures &mdash; real creator GTA/facecam/noisy Hinglish recordings have not been supplied or executed locally yet. <strong>2)</strong> CPU transcription + libx264 encoding takes multiple minutes on longer streams without CUDA/NVENC hardware acceleration. <strong>3)</strong> <code>install.sh</code> on Linux/macOS and non-Antigravity vendor IDE binaries have format verification only, not live OS runs in this Windows workspace. See <code>docs/BETA_VALIDATION.md</code>.</p>
+          <p><strong>1)</strong> Controlled verification used synthetic HUD &amp; SAPI/English fixtures &mdash; real creator recordings across podcasts, interviews, lectures, fitness, vlogs, and gaming have not been supplied or executed locally yet. <strong>2)</strong> CPU transcription + libx264 encoding takes multiple minutes on longer streams without CUDA/NVENC hardware acceleration. <strong>3)</strong> <code>install.sh</code> on Linux/macOS and non-Antigravity vendor IDE binaries have format verification only, not live OS runs in this Windows workspace. See <code>docs/CONTENT_CATEGORIES.md</code> and <code>docs/BETA_VALIDATION.md</code>.</p>
         </article>
         <article class="card">
           <h3>How are fonts, icons, and third-party licenses handled?</h3>

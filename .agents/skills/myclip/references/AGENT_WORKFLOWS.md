@@ -23,9 +23,12 @@ Use this reference when running `myclip` inside any workspace or IDE coding agen
    - Deliver paths under `<outdir>/publish/<clip_id>/` (`final.mp4`, `clean.mp4` when requested, `thumbnail.jpg`, `captions.srt`, `metadata.json`, `caption.txt`) and `<outdir>/PROJECT_SUMMARY.md`.
 
 ## 2. Natural-Language Override Mapping
-- `"cinematic"` / `"more cinematic than usual"` -> `editing_style: cinematic`, `cap_preset: cinematic`
+- `"podcast"` / `"interview"` / `"lecture"` / `"fitness"` / `"cooking"` / `"travel"` / `"product review"` / `"comedy"` / `"gaming"` -> selects matching `ContentProfile` pacing, framing, and highlight scoring; `"decide which editing style would suit it best"` stays in safe `mode: auto`
+- `"without cutting ..."` / `"preserving complete answers"` -> forces `jump_cuts: false` to keep setup questions, explanations, and punchlines intact
+- `"entire body visible"` / `"keep slides visible"` / `"preserve the product"` -> sets `preserve_full_frame: true` + `layout: blur` so critical subjects/diagrams are never cropped off
+- `"cinematic"` / `"more cinematic than usual"` -> `editing_style: cinematic`, `cap_preset: cinematic` (`minimal captions` takes precedence as `cap_preset: minimal` when requested)
 - `"remove instagram"` / `"youtube only"` -> removes unwanted handle from active job without altering saved profile
 - `"even when nobody is speaking"` -> multimodal `vision.py` motion/cut/HUD fallback (`--brain heuristic` or visual scoring)
-- `"genuinely interesting only"` / `"quality over quantity"` -> `quality_mode: quality_first`, `min_score: 45..60` (returns honest shortfall if fewer strong hooks exist)
+- `"genuinely interesting only"` / `"quality over quantity"` -> `quality_mode: quality_first`, `min_score: 52` (returns honest shortfall if fewer strong hooks exist)
 - `"clean and captioned"` -> `export_clean: true` + final captioned MP4
 - `"GTA"` / `"BGMI"` / `"Valorant"` -> `--game-preset ...` preserving HUD zones (`pip`, `stack`, `stack_bottom`)

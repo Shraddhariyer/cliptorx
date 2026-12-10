@@ -1,6 +1,6 @@
 ---
 name: myclip
-description: Local-first open-source video clipping toolkit for IDE coding agents. Transcribes multilingual/Hinglish speech with Faster-Whisper, detects multimodal highlights, frames vertical shorts (stack, stack_bottom, pip, duo, crop, blur), burns captions, adds creator branding, creates publish-ready packages, and runs automated QA + visual review.
+description: Universal local-first open-source video clipping and automated editing toolkit for IDE coding agents across podcasts, interviews, lectures, fitness, travel vlogs, product reviews, comedy, gaming, and general video. Transcribes multilingual/Hinglish speech with Faster-Whisper, detects multimodal highlights, adapts framing (duo, crop, blur, stack, stack_bottom, pip), burns captions, adds optional creator branding, creates publish-ready packages, and runs automated QA + visual review.
 ---
 
 # myclip Skill

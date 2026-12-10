@@ -45,8 +45,11 @@ When a user describes what clips they want in natural language:
    ```bash
    myclip run job.yaml --json
    # or directly:
-   myclip clip video.mp4 --prompt "Find the funniest moments..." --json
+   myclip clip video.mp4 --prompt "Find the most insightful moments from this podcast..." --json
+   # or auto-inferred:
+   myclip clip video.mp4 --prompt "Analyse this video and decide which editing style would suit it best." --json
    ```
+   (Content inference automatically adapts to Podcasts, Interviews, Lectures, Fitness, Travel, Product Reviews, Comedy, Gaming, or conservative `general` fallback—never forcing gaming on mixed videos.)
 4. **Analyze first (optional, fast preview without rendering):**
    ```bash
    myclip analyze video.mp4 --language hinglish --json
@@ -72,9 +75,9 @@ When a user describes what clips they want in natural language:
 | `myclip setup --profile core --verify-smoke` | Create isolated env, install tiered deps (`core`/`studio`/`agent`/`full`), smoke test |
 | `myclip skill status \| install \| remove \| export-bundle` | Install or manage the portable agent skill across 7 IDEs + `.mcp` registrations |
 | `myclip mcp --allow-dir <dir>` | Start optional local stdio MCP server (requires `.[agent]`, strict workspace confinement) |
-| `myclip onboard ... --json` | Save creator handles, mode, style, language, and watermark defaults locally once |
+| `myclip onboard ... --json` | Save neutral or category-specific creator handles, mode (`auto` default), style, aspect, and watermark defaults locally once |
 | `myclip profile list \| show \| missing \| use` | Inspect or switch saved creator profiles (never ask repeatedly for saved settings) |
-| `myclip find --topic "GTA 6" --json` | Find trending streams on YouTube + `watchlist.txt` |
+| `myclip find --topic "AI Engineering" --json` | Find trending videos on YouTube + `watchlist.txt` |
 | `myclip analyze <source> --json` | Extract metadata, transcribe, detect spikes/highlights (no render) |
 | `myclip clip <source> [flags] --json` | Full pipeline from CLI flags or `--prompt "..."` (`--brand-kit`, `--clean`, `--platforms`) |
 | `myclip run job.yaml --json` | Execute validated YAML/JSON `JobSpec` |
