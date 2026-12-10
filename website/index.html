@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>myclip v0.3.0-beta — Agent-First, Local-First AI Video Clipping Toolkit</title>
+  <title>myclip v0.3.0b2 — Agent-First, Local-First AI Video Clipping Toolkit</title>
   <meta name="description" content="Free, open-source, local-first video clipping toolkit for IDE coding agents and content creators. Faster-Whisper Hinglish/multilingual captions, HUD-aware framing, creator watermarks, and automated QA." />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -16,10 +16,10 @@
     <div class="container nav-inner">
       <a href="#top" class="brand">
         <span class="brand-badge">MC</span>
-        <span>myclip <small style="font-weight:500;color:var(--muted);font-size:0.78rem;">v0.3.0-beta</small></span>
+        <span>myclip <small style="font-weight:500;color:var(--muted);font-size:0.78rem;">v0.3.0b2</small></span>
       </a>
       <nav class="nav-links">
-        <a href="#quickstart">3-Step Start</a>
+        <a href="#quickstart">6-Step Guide</a>
         <a href="#skill-mcp">Skill &amp; MCP</a>
         <a href="#layouts">Before &amp; After</a>
         <a href="#captions">Captions</a>
@@ -39,10 +39,11 @@
         Download the toolkit, extract it, open the folder in your compatible IDE agent (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode), and describe your edits. No cloud accounts, mandatory API keys, clip caps, or forced branding.
       </p>
       <div class="hero-actions">
-        <a href="#quickstart" class="btn primary">Download &amp; Install v0.3.0-beta</a>
-        <a href="#skill-mcp" class="btn ghost">Portable Skill &amp; Local MCP</a>
+        <a href="#download-myclip" class="btn primary">Download myclip (v0.3.0b2)</a>
+        <a href="#download-skill" class="btn ghost">Download Portable Agent Skill</a>
         <a href="#prompts" class="btn ghost">Copy Agent Prompts</a>
       </div>
+      <p style="font-size:0.84rem;color:var(--muted);margin-top:10px;">Note: The portable agent skill package requires the installed <code>myclip</code> engine (<code>core</code> profile or higher) on your machine.</p>
 
       <div class="terminal-card">
         <div class="terminal-bar">
@@ -54,23 +55,50 @@
     </section>
 
     <section id="quickstart" class="section container">
-      <h2>How It Works (3 Local Steps &amp; vs. Subscription Clippers)</h2>
-      <p class="section-sub">Unlike cloud subscription clippers (monthly fees, forced branding, minute caps, server queues), <strong>myclip runs 100% on your hardware</strong> with full source &amp; export ownership. Package a clean release archive locally with <code>python scripts/package_release.py</code>.</p>
+      <h2>How It Works (6 Local Steps &amp; vs. Subscription Clippers)</h2>
+      <p class="section-sub">Unlike cloud subscription clippers (monthly fees, forced branding, minute caps, server queues), <strong>myclip runs 100% locally on your hardware</strong>. This site is strictly static informational documentation and never uploads or processes videos.</p>
       <div class="grid-3">
         <article class="card">
           <div class="step-num">1</div>
-          <h3>Extract Release ZIP</h3>
-          <p>Unzip <code>myclip-v0.3.0b1.zip</code> anywhere (including spaced or non-ASCII folders) and open it in Antigravity, VS Code, Cursor, Claude Code, or terminal.</p>
+          <h3>Download myclip</h3>
+          <p>Download <code>myclip-v0.3.0b2.zip</code> (or package locally via <code>python scripts/package_release.py</code>) and verify its SHA256 digest in <code>SHA256SUMS.txt</code>.</p>
         </article>
         <article class="card">
           <div class="step-num">2</div>
-          <h3>Choose Install Profile</h3>
-          <p>Run <code>.\install.ps1</code> (Windows, non-admin) or <code>bash ./install.sh</code> (Linux/macOS). Defaults to slim <strong>Core</strong> (<code>481.6 MB</code>, 42 pkgs); add <code>studio</code>, <code>agent</code> (MCP), or <code>full</code> anytime.</p>
+          <h3>Extract &amp; Install</h3>
+          <p>Unzip anywhere and run non-admin <code>.\install.ps1 -Profile core</code> (Windows) or <code>bash ./install.sh --profile core</code> (Linux/macOS).</p>
         </article>
         <article class="card">
           <div class="step-num">3</div>
-          <h3>Instruct Agent &amp; Publish</h3>
-          <p>Onboard creator handles once (<code>myclip onboard</code>), clip by prompt, inspect <code>review/&lt;clip&gt;/frames_grid.jpg</code>, and upload clean/captioned MP4s from <code>publish/&lt;clip&gt;/</code>.</p>
+          <h3>Open IDE or Install Skill</h3>
+          <p>Open the extracted folder in a compatible IDE agent, OR install the portable skill globally (<code>myclip skill install --agent ... --scope user</code>).</p>
+        </article>
+        <article class="card">
+          <div class="step-num">4</div>
+          <h3>Provide a Video</h3>
+          <p>Point your agent or CLI at a local <code>.mp4</code>/<code>.mkv</code>, folder of recordings, or supported stream URL (original files are never modified).</p>
+        </article>
+        <article class="card">
+          <div class="step-num">5</div>
+          <h3>Describe Desired Clips</h3>
+          <p>Give natural-language instructions (e.g. vertical shorts, Hinglish captions, silence removal, gameplay/facecam preservation, creator handles).</p>
+        </article>
+        <article class="card">
+          <div class="step-num">6</div>
+          <h3>Receive Edited Videos</h3>
+          <p>Collect publish-ready captioned MP4s, optional <code>clean.mp4</code> masters, platform exports, thumbnails, captions, and QA review sheets locally in <code>publish/</code>.</p>
+        </article>
+      </div>
+      <div class="grid-2" style="margin-top:16px;">
+        <article class="card" id="download-myclip">
+          <h3>Option A &mdash; Download myclip (<code>myclip-v0.3.0b2.zip</code>)</h3>
+          <p>Full local Python engine, Faster-Whisper + FFmpeg clipping pipeline, unified overlay collision avoidance, QA checks, installer scripts, and docs.</p>
+          <p style="margin-top:8px;font-size:0.85rem;color:var(--muted);">Generate / verify locally in repo <code>dist/myclip-v0.3.0b2.zip</code> with <code>python scripts/package_release.py</code> (or download the tagged release ZIP once published).</p>
+        </article>
+        <article class="card" id="download-skill">
+          <h3>Option B &mdash; Download Portable Agent Skill (<code>myclip-skill-v0.3.0b2.zip</code>)</h3>
+          <p>Standalone portable skill bundle (<code>SKILL.md</code>, <code>manifest.json</code>, workflow &amp; MCP references) to invoke <code>myclip</code> from any video workspace.</p>
+          <p style="margin-top:8px;font-size:0.85rem;color:var(--muted);"><strong>Requirement:</strong> The portable agent skill requires an installed <code>myclip</code> engine (Option A) to execute clipping, rendering, and QA tools.</p>
         </article>
       </div>
       <div class="grid-2" style="margin-top:16px;">
@@ -97,7 +125,7 @@
 
     <section id="skill-mcp" class="section container">
       <h2>Portable Cross-Agent Skill &amp; Optional Local MCP</h2>
-      <p class="section-sub">Install the standalone skill once (via <code>myclip-skill-v0.3.0b1.zip</code> or CLI) so IDE agents can drive myclip from any video workspace without reading Python source code. Optionally enable stdio MCP tools with zero cloud servers.</p>
+      <p class="section-sub">Install the standalone skill once (via <code>myclip-skill-v0.3.0b2.zip</code> or CLI; requires an installed <code>myclip</code> engine) so IDE agents can drive myclip from other video workspaces without inspecting internal code. Optionally enable stdio MCP tools locally.</p>
       <div class="grid-2">
         <div class="terminal-card">
           <div class="terminal-bar">
@@ -407,7 +435,7 @@ myclip mcp --allow-dir "C:\YourVideosWorkspace"
         </article>
         <article class="card">
           <h3>What are the known beta limitations right now?</h3>
-          <p><strong>1)</strong> Controlled beta tests used synthetic HUD &amp; SAPI/English audio — real creator GTA/facecam/noisy Hinglish recordings have not been bundled or tested on-disk yet. <strong>2)</strong> CPU transcription + libx264 rendering takes multiple minutes on longer clips without CUDA/NVENC. <strong>3)</strong> In <code>pip</code> mode, long centered title pills can sit close to narrow top-right facecam insets. See <code>docs/BETA_VALIDATION.md</code>.</p>
+          <p><strong>1)</strong> Controlled verification used synthetic HUD &amp; SAPI/English fixtures &mdash; real creator GTA/facecam/noisy Hinglish recordings have not been supplied or executed locally yet. <strong>2)</strong> CPU transcription + libx264 encoding takes multiple minutes on longer streams without CUDA/NVENC hardware acceleration. <strong>3)</strong> <code>install.sh</code> on Linux/macOS and non-Antigravity vendor IDE binaries have format verification only, not live OS runs in this Windows workspace. See <code>docs/BETA_VALIDATION.md</code>.</p>
         </article>
         <article class="card">
           <h3>How are fonts, icons, and third-party licenses handled?</h3>
@@ -422,7 +450,7 @@ myclip mcp --allow-dir "C:\YourVideosWorkspace"
   </main>
 
   <footer class="footer container">
-    <span>myclip v0.3.0-beta &bull; MIT License &bull; Local-First Open Source</span>
+    <span>myclip v0.3.0b2 &bull; MIT License &bull; Local-First Open Source</span>
     <span><a href="../CHANGELOG.md" style="color:var(--cyan);text-decoration:none;">CHANGELOG</a> &bull; <a href="../docs/AGENT_GUIDE.md" style="color:var(--cyan);text-decoration:none;">AGENT_GUIDE</a> &bull; <a href="../docs/MCP_INTEGRATION.md" style="color:var(--cyan);text-decoration:none;">MCP</a> &bull; <a href="../docs/BETA_VALIDATION.md" style="color:var(--cyan);text-decoration:none;">BETA_VALIDATION</a></span>
   </footer>
 

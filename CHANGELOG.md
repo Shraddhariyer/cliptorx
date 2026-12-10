@@ -2,6 +2,23 @@
 
 All notable changes to `myclip` are documented in this file.
 
+## [0.3.0b2] - 2026-12-10 — Visual Collision Fixes, Pipeline Effect Closure & Release Polish
+
+### Fixed
+- **Unified Overlay Collision Engine (`branding.py`, `titlecard.py`, `frame.py`, `produce.py`):**
+  - Replaced independent overlay anchoring with unified layout-aware geometry solving (`resolve_title_placement`, `resolve_watermark_placement`, `resolve_lower_third_placement`, `resolve_cta_placement`) protecting PiP facecam boxes, mapped canvas HUD corners, caption bands, progress bars, and platform UI safe zones; automatically relocates, compacts, or omits conflicting optional overlays and logs exact coordinates/actions to `edl.json`.
+- **Accurate Source Timestamps & Resume Restoration (`pipeline.py`, `review.py`, `cli.py`, `produce.py`):**
+  - Eliminated `(0:00:00 -> 0:00:00)` resets in `PROJECT_SUMMARY.md` during post-run `myclip review`, `apply_review_adjustments`, and `rerender_clip`, while displaying original clip `Source Range` distinctly from edited output duration after jump cuts or trims.
+  - Restored original output folders and runtime data directory during `myclip resume`.
+- **Meaningful Offline Clip Titles & Deduplication (`highlights.py`, `review.py`):**
+  - Replaced generic `<folder> INSANE GAMING moment` repeats with clause/hook extraction from actual dialogue or factual signal/timestamp phrasing (`generate_clip_title`) plus project-wide deduplication (`dedupe_clip_titles`).
+- **Editing Effect Audit Closures (`schema.py`, `config.py`, `produce.py`, `editing.py`):**
+  - Wired `freeze_frames` / `freeze_hold_sec`, `slow_motion` / `speed_factor`, `cta_placement`, `audio_denoise`, `audio_compress`, and `bgm_ducking` into `JobSpec` and FFmpeg rendering.
+  - Fixed subtitle/caption timestamp drift (`.ass`, `.srt`, `.vtt`) under `speed_factor != 1.0` and `freeze_frames`, and bundled `platform_exports` into `publish/<clip>/platforms/`.
+- **Natural-Language & Privacy Hygiene (`schema.py`, `.gitignore`, `scripts/package_release.py`):**
+  - Improved `preserve_hud` matching (`"preserve important gameplay elements"`) and multi-platform prompt expansion (`"YouTube Shorts and Instagram Reels"`). Added `local_test_media/` exclusion to `.gitignore` and release packager.
+  - Finalized static landing page (`website/index.html`) with 6-step creator guide and two download options (`myclip-v0.3.0b2.zip` and `myclip-skill-v0.3.0b2.zip`).
+
 ## [0.3.0b1] - 2026-12-09 — Public Beta Release Candidate
 
 ### Added
