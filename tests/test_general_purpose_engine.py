@@ -302,3 +302,59 @@ def test_ten_general_purpose_nl_prompts_across_schema_cli_and_mcp(tmp_path, monk
     assert cfg3["preserve_full_frame"] is True
     assert Path(cfg3["_data_dir"]) == tmp_path
 
+
+def test_neutral_general_purpose_onboarding_defaults_and_local_media_exclusion(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(common, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+
+    # Neutral CreatorProfile never forces gaming/hinglish/hormozi defaults
+    neutral = creator.CreatorProfile(creator_name="Clara Study")
+    assert neutral.preferred_mode == "auto"
+    assert neutral.preferred_caption_language == "auto"
+    assert neutral.preferred_editing_style == "custom"
+    assert neutral.cap_preset == "pill"
+    assert neutral.default_aspect == "9:16"
+    assert neutral.min_score == 40
+
+    bgm = tmp_path / "lofi.mp3"
+    bgm.write_bytes(b"stub")
+
+    # CLI onboarding works non-interactively with neutral defaults + new audio/aspect/quality options
+    capsys.readouterr()
+    rc = cli.main([
+        "onboard", "--non-interactive", "--name", "Clara Study", "--youtube", "@ClaraStudy",
+        "--mode", "educational", "--language", "en", "--style", "educational",
+        "--aspect", "4:5", "--bgm", str(bgm), "--bgm-db", "-22.0", "--min-score", "50",
+        "--json",
+    ])
+    assert rc == 0
+    cli_ob = json.loads(capsys.readouterr().out)["profile"]
+    assert cli_ob["default_aspect"] == "4:5"
+    assert cli_ob["default_bgm_db"] == -22.0
+    assert cli_ob["min_score"] == 50
+
+    # MCP onboard_creator also defaults to neutral auto/custom/pill when mode/style omitted
+    srv = mcp_server.build_mcp_server(allowed_roots=[tmp_path], data_dir=tmp_path)
+    ob_tool = srv._tool_manager.get_tool("onboard_creator").fn
+    res = ob_tool(creator_name="Dr Patel", youtube="@DrPatel")
+    assert res["ok"] is True
+    assert res["profile"]["preferred_mode"] == "auto"
+    assert res["profile"]["preferred_editing_style"] == "custom"
+    assert res["profile"]["cap_preset"] == "pill"
+
+    # Verify per-project aspect override via NL overrides profile's default_aspect cleanly
+    spec_landscape = schema.job_spec_from_prompt(
+        "Use my usual style and export 16:9 landscape educational clips.",
+        profile="clara-study",
+        data_dir=tmp_path,
+    )
+    assert spec_landscape.editing.aspect == "16:9"
+    assert spec_landscape.clipping.min_score == 50
+
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import package_release
+    assert package_release.should_include(Path("local_test_media/podcasts/ep1.mp4")) is False
+    assert package_release.should_include(Path("local_test_media/education/lec1.mp4")) is False
+
+

@@ -239,16 +239,20 @@ def parser() -> argparse.ArgumentParser:
         pr_p.add_argument("--twitch", help="Twitch handle")
         pr_p.add_argument("--kick", help="Kick handle")
         pr_p.add_argument("--logo", help="path to creator logo PNG/JPG")
-        pr_p.add_argument("--mode", choices=list(schema.CONTENT_MODES), default="gaming")
-        pr_p.add_argument("--language", default="hinglish", help="preferred caption language")
+        pr_p.add_argument("--mode", choices=list(schema.CONTENT_MODES), default="auto")
+        pr_p.add_argument("--language", default="auto", help="preferred caption language")
         pr_p.add_argument("--style", dest="editing_style", choices=[
             "custom", "viral_gaming", "clean_gaming", "cinematic", "podcast",
             "educational", "storytelling", "funny_moments", "minimal", "high_energy",
-        ], default="viral_gaming")
-        pr_p.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS), default="hormozi")
+        ], default="custom")
+        pr_p.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS), default="pill")
         pr_p.add_argument("--min", dest="min_len", type=int, default=20)
         pr_p.add_argument("--max", dest="max_len", type=int, default=59)
         pr_p.add_argument("--platforms", default="youtube_shorts", help="comma-separated default export platforms")
+        pr_p.add_argument("--aspect", default="9:16", choices=list(config.ASPECT_DIMENSIONS), help="default aspect ratio")
+        pr_p.add_argument("--bgm", default=None, help="optional default background music audio path")
+        pr_p.add_argument("--bgm-db", dest="bgm_db", type=float, default=-24.0, help="default background music gain (dB)")
+        pr_p.add_argument("--min-score", dest="min_score", type=int, default=40, help="minimum highlight quality score (1-99)")
         pr_p.add_argument("--position", default="top-right", choices=["top-left", "top-right", "bottom-left", "bottom-right"])
         pr_p.add_argument("--opacity", type=float, default=0.75)
         pr_p.add_argument("--cta", help="optional default CTA text")
@@ -778,6 +782,10 @@ def main(argv: list[str] | None = None) -> int:
                 default_min_len=opts.min_len,
                 default_max_len=opts.max_len,
                 default_platforms=plats or ["youtube_shorts"],
+                default_aspect=opts.aspect,
+                default_bgm=opts.bgm or (existing.default_bgm if existing else None),
+                default_bgm_db=opts.bgm_db,
+                min_score=opts.min_score,
                 watermark_pos=opts.position,
                 watermark_opacity=opts.opacity,
                 cta_text=opts.cta or (existing.cta_text if existing else None),

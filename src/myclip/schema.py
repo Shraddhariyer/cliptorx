@@ -417,12 +417,15 @@ def job_spec_from_prompt(
     if "landscape" in low or "16:9" in low:
         aspect = "16:9"
         platforms.append("youtube_landscape")
+        explicit.add("aspect")
     elif "square" in low or "1:1" in low:
         aspect = "1:1"
         platforms.append("custom")
+        explicit.add("aspect")
     elif "4:5" in low:
         aspect = "4:5"
         platforms.append("instagram_reels")
+        explicit.add("aspect")
     else:
         if "youtube" in low or "short" in low:
             platforms.append("youtube_shorts")
@@ -637,6 +640,8 @@ def job_spec_from_prompt(
         "watermark_opacity": 0.75,
         "profile": profile,
         "export_platforms": platforms,
+        "aspect": aspect,
+        "min_score": min_score,
     }
     loaded_prof = creator.load_profile(profile, data_dir=data_dir) if profile else None
     merged_cfg, _ = creator.apply_creator_profile_nl(
@@ -709,7 +714,7 @@ def job_spec_from_prompt(
             clips=clips,
             min_len=int(merged_cfg.get("min_len", min_len)),
             max_len=int(merged_cfg.get("max_len", max_len)),
-            min_score=min_score,
+            min_score=int(min_score if min_score > 40 else merged_cfg.get("min_score", min_score)),
             quality_mode=quality_mode,
         ),
         transcription=TranscriptionConfig(
@@ -717,7 +722,7 @@ def job_spec_from_prompt(
             romanize=bool(merged_cfg.get("romanize", romanize)),
         ),
         editing=EditingConfig(
-            aspect=aspect,
+            aspect=str(merged_cfg.get("aspect", aspect)),
             layout=layout,
             game_preset=game_preset,
             preserve_hud=preserve_hud,
@@ -733,6 +738,8 @@ def job_spec_from_prompt(
             color_preset=color_preset,
             audio_denoise=audio_denoise,
             audio_compress=audio_compress,
+            bgm=merged_cfg.get("bgm"),
+            bgm_db=float(merged_cfg.get("bgm_db", -24.0)),
         ),
         branding=BrandingConfig(
             enabled=branding_enabled,

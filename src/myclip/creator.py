@@ -36,17 +36,29 @@ class CreatorProfile(BaseModel):
     creator_name: str = ""
     social_handles: dict[str, str] = Field(default_factory=dict)
     logo_path: str | None = None
-    preferred_mode: str = "gaming"
-    preferred_caption_language: str = "hinglish"
-    preferred_editing_style: str = "viral_gaming"
-    cap_preset: str = "hormozi"
+    preferred_mode: str = "auto"
+    preferred_caption_language: str = "auto"
+    preferred_editing_style: str = "custom"
+    cap_preset: str = "pill"
     default_min_len: int = Field(default=20, ge=3, le=300)
     default_max_len: int = Field(default=59, ge=5, le=600)
     default_platforms: list[str] = Field(default_factory=lambda: ["youtube_shorts"])
+    default_aspect: str = "9:16"
+    default_bgm: str | None = None
+    default_bgm_db: float = -24.0
+    min_score: int = Field(default=40, ge=1, le=99)
     watermark_pos: str = "top-right"
     watermark_opacity: float = Field(default=0.75, ge=0.1, le=1.0)
     cta_text: str | None = None
     brand_kit: str | None = None
+
+    @field_validator("default_aspect", mode="before")
+    @classmethod
+    def _clean_aspect(cls, value: Any) -> str:
+        norm = str(value or "9:16").strip()
+        if norm not in ("9:16", "4:5", "1:1", "16:9"):
+            raise ValueError(f"unsupported aspect ratio: {value!r}")
+        return norm
 
     @field_validator("slug", mode="before")
     @classmethod
@@ -76,9 +88,14 @@ class CreatorProfile(BaseModel):
             "min_len": int(self.default_min_len),
             "max_len": int(self.default_max_len),
             "export_platforms": list(self.default_platforms),
+            "aspect": self.default_aspect,
+            "bgm_db": float(self.default_bgm_db),
+            "min_score": int(self.min_score),
             "watermark_pos": self.watermark_pos,
             "watermark_opacity": float(self.watermark_opacity),
         }
+        if self.default_bgm:
+            out["bgm"] = self.default_bgm
         handles = {k: str(v).strip() for k, v in self.social_handles.items() if str(v).strip()}
         if handles:
             out["social_handles"] = handles
@@ -182,8 +199,8 @@ def list_profiles(data_dir: Path | None = None) -> list[dict[str, Any]]:
             out.append({
                 "slug": raw.get("slug", p.stem),
                 "creator_name": raw.get("creator_name", ""),
-                "preferred_mode": raw.get("preferred_mode", "gaming"),
-                "preferred_editing_style": raw.get("preferred_editing_style", "viral_gaming"),
+                "preferred_mode": raw.get("preferred_mode", "auto"),
+                "preferred_editing_style": raw.get("preferred_editing_style", "custom"),
                 "social_handles": raw.get("social_handles", {}),
                 "active": (raw.get("slug", p.stem) == active),
             })

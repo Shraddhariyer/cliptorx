@@ -229,18 +229,23 @@ def build_mcp_server(
         twitch: str | None = None,
         kick: str | None = None,
         logo_path: str | None = None,
-        preferred_mode: str = "gaming",
-        caption_language: str = "hinglish",
-        editing_style: str = "viral_gaming",
-        cap_preset: str = "hormozi",
+        preferred_mode: str = "auto",
+        caption_language: str = "auto",
+        editing_style: str = "custom",
+        cap_preset: str = "pill",
         min_len: int = 20,
         max_len: int = 59,
         platforms: list[str] | None = None,
+        aspect: str = "9:16",
+        bgm: str | None = None,
+        bgm_db: float = -24.0,
+        min_score: int = 40,
         watermark_pos: str = "top-right",
         set_default: bool = True,
     ) -> dict[str, Any]:
         """Save or update a reusable local creator profile without modifying repo source files."""
         resolved_logo = str(rt.validate_path(logo_path, must_exist=True)) if logo_path else None
+        resolved_bgm = str(rt.validate_path(bgm, must_exist=True)) if bgm else None
         handles = {
             k: v
             for k, v in (
@@ -264,6 +269,10 @@ def build_mcp_server(
             default_min_len=min_len,
             default_max_len=max_len,
             default_platforms=platforms or ["youtube_shorts"],
+            default_aspect=aspect,
+            default_bgm=resolved_bgm,
+            default_bgm_db=bgm_db,
+            min_score=min_score,
             watermark_pos=watermark_pos,
         )
         dest = creator.save_profile(prof, set_active=set_default, data_dir=rt.data_dir)
