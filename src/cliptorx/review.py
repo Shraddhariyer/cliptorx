@@ -515,7 +515,7 @@ def write_project_summary(
         range_note += f" of {clock(src_dur)}"
 
     lines = [
-        f"# myclip Project Summary — {src_meta.get('title') or src_meta.get('name') or project_dir.name}",
+        f"# Cliptorx Project Summary — {src_meta.get('title') or src_meta.get('name') or project_dir.name}",
         "",
         f"- **Output folder:** `{project_dir}`",
         f"- **Publish-ready folder:** `{project_dir / 'publish'}`",
@@ -582,7 +582,7 @@ def write_project_summary(
         lines += [
             "## Review Needed",
             "",
-            f"Run `myclip review \"{project_dir}\" --auto-fix` or specify `--fix move_captions_up,shrink_watermark` for: {', '.join(review_clips)}.",
+            f"Run `cliptorx review \"{project_dir}\" --auto-fix` or specify `--fix move_captions_up,shrink_watermark` for: {', '.join(review_clips)}.",
             "",
         ]
     else:

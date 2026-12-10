@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from myclip import cli, common, config, creator, frame, highlights, mcp_server, profiles, schema, transcribe
+from cliptorx import cli, common, config, creator, frame, highlights, mcp_server, profiles, schema, transcribe
 
 
 def _make_words(sentence: str, start_sec: float, wps: float = 2.2) -> list[dict]:

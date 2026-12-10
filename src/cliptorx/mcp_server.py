@@ -769,11 +769,17 @@ def serve_stdio(
     server.run(transport="stdio")
 
 
-if __name__ == "__main__":
+def cli_main(argv: list[str] | None = None) -> int:
+    """Console entry point for `cliptorx-mcp`."""
     import argparse
 
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(prog="cliptorx-mcp", description="Run local Cliptorx MCP server over stdio.")
     ap.add_argument("--allow-dir", action="append", default=[])
     ap.add_argument("--data-dir", default=None)
-    ns = ap.parse_args()
+    ns = ap.parse_args(argv)
     serve_stdio(allowed_roots=ns.allow_dir or None, data_dir=ns.data_dir)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(cli_main())

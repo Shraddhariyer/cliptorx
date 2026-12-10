@@ -12,6 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import (
+    __tagline__,
+    __version__,
     brains,
     branding,
     common,
@@ -72,9 +74,10 @@ def _common(p: argparse.ArgumentParser) -> None:
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="myclip",
-        description="Agent-first local AI video clipper: streams & videos in, vertical shorts out.",
+        prog="cliptorx",
+        description=f"Cliptorx v{__version__} — {__tagline__} Open-source local-first AI video clipping & editing engine.",
     )
+    p.add_argument("-V", "--version", action="version", version=f"cliptorx {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
 
     f = sub.add_parser("find", help="list top recent streams for a topic")
@@ -102,7 +105,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--count", type=int, default=5, help="with --find: how many streams")
     c.add_argument("--when", choices=["hour", "today", "week", "month"])
     c.add_argument("--search", help="with --find: exact YouTube search words")
-    c.add_argument("--out", help="custom output directory (default: ~/MyClip)")
+    c.add_argument("--out", help="custom output directory (default: ~/Cliptorx)")
     c.add_argument("--prompt", help="natural-language editing instruction compiled into JobSpec")
     c.add_argument("--mode", choices=list(schema.CONTENT_MODES), help="content clipping profile")
     c.add_argument("--save-job", help="write resolved JobSpec YAML/JSON to this path")
@@ -295,7 +298,7 @@ def parser() -> argparse.ArgumentParser:
     _output_flags(pr_miss)
 
     rsm = sub.add_parser("resume", help="resume a previously saved or interrupted job by job ID")
-    rsm.add_argument("job_id", help="job ID from `myclip status --json`")
+    rsm.add_argument("job_id", help="job ID from `cliptorx status --json`")
     _output_flags(rsm)
 
     cnl = sub.add_parser("cancel", help="request cancellation for a queued/running job")
@@ -312,7 +315,7 @@ def parser() -> argparse.ArgumentParser:
     lv.add_argument("--source", help="live URL, RTMP/HLS stream, or test video feed")
     lv.add_argument("--watch-dir", help="OBS recording / replay folder to watch")
     lv.add_argument("--trigger-file", help="path to hotkey/StreamDeck trigger file (touch to clip)")
-    lv.add_argument("--out", help="output folder for live clips (default: ~/MyClip/live)")
+    lv.add_argument("--out", help="output folder for live clips (default: ~/Cliptorx/live)")
     lv.add_argument("--pre", type=float, default=30.0, help="seconds of rolling history to include per clip")
     lv.add_argument("--segment-sec", type=int, default=5, help="rolling buffer segment length in seconds")
     lv.add_argument("--auto-spike", action="store_true", help="auto-trigger instant clips on reaction audio spikes")
@@ -340,26 +343,26 @@ def parser() -> argparse.ArgumentParser:
     _skill_scope_flags(sk_stat)
     _output_flags(sk_stat)
 
-    sk_inst = sk_sub.add_parser("install", help="install or upgrade the portable myclip skill bundle")
+    sk_inst = sk_sub.add_parser("install", help="install or upgrade the portable cliptorx skill bundle")
     _skill_scope_flags(sk_inst)
     sk_inst.add_argument("--with-mcp", action="store_true", help="also configure local stdio MCP entry safely")
     sk_inst.add_argument("--force", action="store_true", help="overwrite existing unmanaged skill directory")
     sk_inst.add_argument("--dry-run", action="store_true")
     _output_flags(sk_inst)
 
-    sk_rem = sk_sub.add_parser("remove", help="remove installed myclip skill and optional MCP entry")
+    sk_rem = sk_sub.add_parser("remove", help="remove installed cliptorx skill and optional MCP entry")
     _skill_scope_flags(sk_rem)
-    sk_rem.add_argument("--with-mcp", action="store_true", help="also remove myclip MCP entry from agent config")
+    sk_rem.add_argument("--with-mcp", action="store_true", help="also remove cliptorx MCP entry from agent config")
     sk_rem.add_argument("--dry-run", action="store_true")
     _output_flags(sk_rem)
 
-    sk_exp = sk_sub.add_parser("export-bundle", help="export standalone portable myclip-skill zip archive")
+    sk_exp = sk_sub.add_parser("export-bundle", help="export standalone portable cliptorx-skill zip archive")
     sk_exp.add_argument("--out", help="destination directory for exported skill zip")
     _output_flags(sk_exp)
 
-    mcp_p = sub.add_parser("mcp", help="run optional local MCP server over stdio")
+    mcp_p = sub.add_parser("mcp", help="run optional local cliptorx-mcp server over stdio")
     mcp_p.add_argument("--allow-dir", action="append", default=[], help="extra authorized workspace root directory")
-    mcp_p.add_argument("--data-dir", help="override MYCLIP_HOME data/output directory")
+    mcp_p.add_argument("--data-dir", help="override CLIPTORX_HOME data/output directory")
     return p
 
 
@@ -387,6 +390,8 @@ def doctor_report() -> dict:
     ok = tools["ffmpeg"] and tools["ffprobe"] and py_mods["cv2"] and py_mods["PIL"]
     return {
         "ok": ok,
+        "app": "Cliptorx",
+        "version": __version__,
         "tools": {**tools, "js_runtime": js},
         "python_modules": py_mods,
         "hardware": hw,
@@ -664,7 +669,7 @@ def main(argv: list[str] | None = None) -> int:
         if opts.command == "live":
             need("ffmpeg", "Install ffmpeg.")
             if not opts.source and not opts.watch_dir:
-                raise Problem("provide --source or --watch-dir for `myclip live`")
+                raise Problem("provide --source or --watch-dir for `cliptorx live`")
             cfg_live = config.load(data_dir=DATA_DIR)
             outdir = Path(opts.out).expanduser() if opts.out else live.live_default_outdir(DATA_DIR)
             trigger_p = Path(opts.trigger_file).expanduser() if opts.trigger_file else (outdir / "CLIP_NOW.txt")
@@ -973,7 +978,7 @@ def main(argv: list[str] | None = None) -> int:
             if not sources:
                 raise Problem("job spec has no inputs")
             if any(not media.is_local_source(s) for s in sources):
-                need("yt-dlp", "Run `myclip setup` first.")
+                need("yt-dlp", "Run `cliptorx setup` first.")
             cfg = spec.to_cfg()
             run_opts = SimpleNamespace(
                 topic=spec.clipping.topic,
@@ -1011,7 +1016,7 @@ def main(argv: list[str] | None = None) -> int:
             src = opts.source
             is_local = media.is_local_source(src)
             if not is_local:
-                need("yt-dlp", "Run `myclip setup` first.")
+                need("yt-dlp", "Run `cliptorx setup` first.")
             cfg = config.load({
                 "language": getattr(opts, "language", None),
                 "scan_model": getattr(opts, "scan_model", None),
@@ -1144,7 +1149,7 @@ def main(argv: list[str] | None = None) -> int:
         words = keywords_for(opts.topic, opts.keywords)
 
         if opts.command == "find":
-            need("yt-dlp", "Run `myclip setup` first.")
+            need("yt-dlp", "Run `cliptorx setup` first.")
             if not opts.topic and not opts.search:
                 raise Problem("provide --topic (or --search words)")
             found = discover.find(opts.topic, words, cfg, opts.count, opts.search, opts.cookies)
@@ -1160,7 +1165,7 @@ def main(argv: list[str] | None = None) -> int:
 
         urls = list(opts.urls)
         if opts.find:
-            need("yt-dlp", "Run `myclip setup` first.")
+            need("yt-dlp", "Run `cliptorx setup` first.")
             if not opts.topic:
                 raise Problem("--find requires --topic")
             found = discover.find(opts.topic, words, cfg, opts.count, opts.search, opts.cookies)
@@ -1172,7 +1177,7 @@ def main(argv: list[str] | None = None) -> int:
         urls = media.expand_inputs(urls)
 
         if any(not media.is_local_source(u) for u in urls):
-            need("yt-dlp", "Run `myclip setup` first.")
+            need("yt-dlp", "Run `cliptorx setup` first.")
 
         if spec and not opts.topic:
             opts.topic = spec.clipping.topic

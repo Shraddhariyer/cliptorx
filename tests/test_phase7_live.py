@@ -6,7 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from myclip import cli, common, config, live, transcribe
+from cliptorx import cli, common, config, live, transcribe
 
 
 def _make_ts_segment(path: Path, freq: int = 440, dur: float = 2.5, amp: float = 0.05) -> None:

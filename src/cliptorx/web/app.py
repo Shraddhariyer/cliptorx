@@ -1,4 +1,4 @@
-"""FastAPI backend for the myclip Local Web Studio."""
+"""FastAPI backend for the Cliptorx Local Web Studio."""
 
 from __future__ import annotations
 
@@ -158,13 +158,16 @@ def _decode_id(project_id: str) -> Path:
 
 def _allowed_roots(data_dir: Path) -> list[Path]:
     roots = [data_dir.resolve()]
-    if os.environ.get("MYCLIP_INCLUDE_LEGACY") == "1":
-        legacy = (Path.home() / "StreamClips").resolve()
-        try:
-            if legacy.exists() and legacy not in roots:
-                roots.append(legacy)
-        except OSError:
-            pass
+    inc_legacy = os.environ.get("CLIPTORX_INCLUDE_LEGACY") == "1" or os.environ.get("MYCLIP_INCLUDE_LEGACY") == "1"
+    is_default_home = data_dir.resolve() == (Path.home() / "Cliptorx").resolve()
+    for legacy_name, always_on_default in (("MyClip", True), ("StreamClips", False)):
+        if inc_legacy or (always_on_default and is_default_home):
+            legacy = (Path.home() / legacy_name).resolve()
+            try:
+                if legacy.exists() and legacy not in roots:
+                    roots.append(legacy)
+            except OSError:
+                pass
     return roots
 
 
@@ -320,7 +323,7 @@ def create_app(data_dir: Path | None = None):
     jobs = JobManager(workspace)
     template_path = Path(__file__).resolve().parent / "templates" / "index.html"
 
-    app = FastAPI(title="myclip Studio", version="0.1.0")
+    app = FastAPI(title="Cliptorx Studio", version="0.3.0b4")
 
     @app.middleware("http")
     async def origin_csrf_guard(request: Request, call_next):
@@ -746,5 +749,5 @@ def run_studio(host: str = "127.0.0.1", port: int = 8765, data_dir: Path | None 
     import uvicorn
 
     app = create_app(data_dir=data_dir)
-    print(f"\n  myclip Studio running at http://{host}:{port}\n", flush=True)
+    print(f"\n  Cliptorx Studio running at http://{host}:{port}\n", flush=True)
     uvicorn.run(app, host=host, port=port, log_level="warning")

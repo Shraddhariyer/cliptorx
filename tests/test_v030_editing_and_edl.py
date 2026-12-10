@@ -6,7 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from myclip import common, config, editing, effects, produce, schema, transcribe
+from cliptorx import common, config, editing, effects, produce, schema, transcribe
 
 
 def _synth_src(dest: Path, dur: float = 12.0) -> None:

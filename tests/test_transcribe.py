@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from myclip import transcribe
+from cliptorx import transcribe
 
 
 def test_merge_word_tokens_fixes_contractions_and_punctuation():

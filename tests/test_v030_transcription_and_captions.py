@@ -6,7 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from myclip import common, config, produce, subs, transcribe
+from cliptorx import common, config, produce, subs, transcribe
 
 
 def test_expanded_hinglish_domain_vocab_and_punctuation_restore():

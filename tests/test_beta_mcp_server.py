@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from myclip import cli, common, mcp_server
-from myclip.common import Problem
+from cliptorx import cli, common, mcp_server
+from cliptorx.common import Problem
 
 
 def _tool_payload(res):
@@ -164,7 +164,7 @@ def test_mcp_async_pipeline_edit_and_exports_via_registered_tools(tmp_path):
 
 
 @pytest.mark.skipif(
-    not os.environ.get("MYCLIP_LIVE_STDIO_MCP"),
+    not (os.environ.get("CLIPTORX_LIVE_STDIO_MCP") or os.environ.get("MYCLIP_LIVE_STDIO_MCP")),
     reason="Live stdio MCP subprocess IPC requires unsandboxed Windows JobObject/pipes; set MYCLIP_LIVE_STDIO_MCP=1",
 )
 def test_mcp_live_stdio_subprocess_roundtrip(tmp_path):
@@ -187,7 +187,7 @@ def test_mcp_live_stdio_subprocess_roundtrip(tmp_path):
     async def _exercise():
         params = StdioServerParameters(
             command=sys.executable,
-            args=["-m", "myclip", "mcp", "--allow-dir", str(ws), "--data-dir", str(data_dir)],
+            args=["-m", "cliptorx", "mcp", "--allow-dir", str(ws), "--data-dir", str(data_dir)],
             cwd=str(ws),
         )
         async with stdio_client(params) as (read_stream, write_stream):

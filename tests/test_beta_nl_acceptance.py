@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from myclip import cli, common, creator, highlights, schema, transcribe
-from myclip.common import probe, run
+from cliptorx import cli, common, creator, highlights, schema, transcribe
+from cliptorx.common import probe, run
 
 
 def _make_gta_hud_clip(path: Path, dur: float = 20.0, with_audio: bool = True) -> None:
@@ -145,7 +145,7 @@ def test_real_cli_execution_of_nl_prompts_silent_clean_and_watermark_delta(tmp_p
     raw_out = capsys.readouterr().out
     res1 = json.loads(raw_out)
     if not res1["results"][0]["clips"]:
-        from myclip import store
+        from cliptorx import store
         db = store.JobStore(data_dir=tmp_path)
         try:
             jid = res1["results"][0]["job_id"]

@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from myclip import branding, cli, common, config, effects, exports, produce, transcribe
+from cliptorx import branding, cli, common, config, effects, exports, produce, transcribe
 
 
 def _synth_video_and_bgm(tmp: Path) -> tuple[Path, Path, Path]:

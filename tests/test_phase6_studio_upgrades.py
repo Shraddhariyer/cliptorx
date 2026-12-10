@@ -7,8 +7,8 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from myclip import common, config, store, subs
-from myclip.web.app import (
+from cliptorx import common, config, store, subs
+from cliptorx.web.app import (
     BatchRerenderRequest,
     BrandKitRequest,
     TrimBoundariesRequest,

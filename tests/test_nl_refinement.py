@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from myclip import cli, common, mcp_server, review
-from myclip.common import probe, run
+from cliptorx import cli, common, mcp_server, review
+from cliptorx.common import probe, run
 
 
 def _make_sample_video_and_bgm(vid: Path, bgm: Path, dur: float = 28.0) -> None:
@@ -48,7 +48,7 @@ def test_real_ffmpeg_nl_refinement_bgm_removal_clean_extension_and_pruning(tmp_p
     monkeypatch.setattr(common, "DATA_DIR", tmp_path)
     monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
     monkeypatch.setattr(
-        "myclip.transcribe.scan",
+        "cliptorx.transcribe.scan",
         lambda *a, **kw: {
             "language": "en",
             "words": [
@@ -70,7 +70,7 @@ def test_real_ffmpeg_nl_refinement_bgm_removal_clean_extension_and_pruning(tmp_p
         },
     )
     monkeypatch.setattr(
-        "myclip.transcribe.transcribe",
+        "cliptorx.transcribe.transcribe",
         lambda *a, **kw: (
             [
                 {"s": 0.5, "e": 1.4, "w": "Here"},

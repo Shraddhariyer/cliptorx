@@ -6,7 +6,7 @@ import json
 
 import numpy as np
 
-from myclip import config, highlights, review
+from cliptorx import config, highlights, review
 
 
 def test_offline_clip_titles_use_real_dialogue_signals_and_avoid_generic_repeats(tmp_path):

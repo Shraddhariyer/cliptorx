@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
-from myclip import cli, common, config, pipeline, produce, qa, store, subs, transcribe
+from cliptorx import cli, common, config, pipeline, produce, qa, store, subs, transcribe
 
 
 def _make_clip(mp4: Path, dur: float = 3.0, silent: bool = False, size: str = "360x640") -> None:
@@ -79,7 +79,7 @@ def test_qa_verifier_measures_signals_black_frames_silences_and_source_integrity
         meta={"cap_y": 0.70},
     )
 
-    from myclip import media
+    from cliptorx import media
     fp = media.source_fingerprint(src)
     common.write_json(
         proj / "clips.json",

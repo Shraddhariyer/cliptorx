@@ -2,8 +2,8 @@
 
 import pytest
 
-from myclip import config
-from myclip.common import Problem
+from cliptorx import config
+from cliptorx.common import Problem
 
 
 def test_defaults_and_aspect_dimensions(tmp_path):

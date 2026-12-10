@@ -4,7 +4,7 @@ import subprocess
 
 import numpy as np
 
-from myclip import config, highlights, profiles, vision
+from cliptorx import config, highlights, profiles, vision
 
 
 def test_content_profiles_auto_detect_and_override(tmp_path):

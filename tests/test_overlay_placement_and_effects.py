@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from myclip import branding, config, produce, schema
-from myclip.common import probe, read_json, run
+from cliptorx import branding, config, produce, schema
+from cliptorx.common import probe, read_json, run
 
 
 def _make_sample_video(path: Path, dur: float = 4.0) -> None:

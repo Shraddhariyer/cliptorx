@@ -4,7 +4,7 @@ import subprocess
 
 import numpy as np
 
-from myclip import common, config, media, subs, transcribe
+from cliptorx import common, config, media, subs, transcribe
 
 
 def test_expand_inputs_directory_and_dedup(tmp_path):

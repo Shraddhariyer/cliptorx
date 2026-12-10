@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from myclip import common, config, highlights
+from cliptorx import common, config, highlights
 
 
 def test_quality_first_rejects_weak_filler_while_quantity_first_fills(tmp_path: Path):

@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from myclip import cli, skills
-from myclip.common import Problem
+from cliptorx import cli, skills
+from cliptorx.common import Problem
 
 
 def test_canonical_skill_bundle_and_safe_executable():
@@ -21,7 +21,7 @@ def test_canonical_skill_bundle_and_safe_executable():
 
     exe = skills.resolve_safe_executable()
     assert Path(exe["python"]).is_file()
-    assert exe["mcp_args"] == ["-m", "myclip", "mcp"]
+    assert exe["mcp_args"] == ["-m", "cliptorx", "mcp"]
 
 
 def test_version_compatibility_and_upgrade_detection():

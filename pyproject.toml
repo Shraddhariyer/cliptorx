@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "myclip"
-version = "0.3.0b3"
-description = "Open-source agent-first local AI stream & video clipper: Whisper transcription, multilingual captions, smart framing, branding, QA, and local Web Studio."
+name = "cliptorx"
+version = "0.3.0b4"
+description = "Cliptorx — Open-source, local-first, agent-powered video clipping and editing engine. Raw footage. Refined stories."
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10,<3.15"
@@ -41,7 +41,7 @@ studio = [
     "python-multipart>=0.0.9",
 ]
 web = [
-    "myclip[studio]",
+    "cliptorx[studio]",
 ]
 advanced = [
     "httpx>=0.27",
@@ -55,20 +55,27 @@ dev = [
     "ruff>=0.4",
 ]
 full = [
-    "myclip[studio,advanced,agent]",
+    "cliptorx[studio,advanced,agent]",
 ]
 all = [
-    "myclip[full,dev]",
+    "cliptorx[full,dev]",
 ]
 
+[project.urls]
+Homepage = "https://shraddhariyer.github.io/cliptorx/"
+Repository = "https://github.com/Shraddhariyer/cliptorx"
+Issues = "https://github.com/Shraddhariyer/cliptorx/issues"
+Changelog = "https://github.com/Shraddhariyer/cliptorx/blob/main/CHANGELOG.md"
+
 [project.scripts]
-myclip = "myclip.cli:main"
+cliptorx = "cliptorx.cli:main"
+cliptorx-mcp = "cliptorx.mcp_server:cli_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-myclip = ["web/templates/*.html", "web/static/*"]
+cliptorx = ["web/templates/*.html", "web/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

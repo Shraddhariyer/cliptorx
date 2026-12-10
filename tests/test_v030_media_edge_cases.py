@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from myclip import common, config, frame, media, pipeline, produce, subs, transcribe
+from cliptorx import common, config, frame, media, pipeline, produce, subs, transcribe
 
 
 def _ffmpeg(args: list[str]) -> None:

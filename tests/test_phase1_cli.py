@@ -3,8 +3,8 @@
 import json
 import subprocess
 
-from myclip import cli, common
-from myclip.common import write_json
+from cliptorx import cli, common
+from cliptorx.common import write_json
 
 
 def test_doctor_json_and_smoke_verify(capsys):

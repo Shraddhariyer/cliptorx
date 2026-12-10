@@ -62,10 +62,10 @@ def test_reproducible_release_zip_and_sha256(tmp_path: Path):
     assert any(n.endswith("/pyproject.toml") for n in names)
     assert any(n.endswith("/install.ps1") for n in names)
     assert any(n.endswith("/website/index.html") for n in names)
-    assert any(n.endswith("/src/myclip/cli.py") for n in names)
-    assert any(n.endswith("/src/myclip/creator.py") for n in names)
-    assert any(n.endswith("/src/myclip/editing.py") for n in names)
-    assert any(n.endswith("/src/myclip/review.py") for n in names)
+    assert any(n.endswith("/src/cliptorx/cli.py") for n in names)
+    assert any(n.endswith("/src/cliptorx/creator.py") for n in names)
+    assert any(n.endswith("/src/cliptorx/editing.py") for n in names)
+    assert any(n.endswith("/src/cliptorx/review.py") for n in names)
     # Exclude local environments, caches, profiles, brand-kits, settings, and generated video artifacts
     assert not any(
         "/.venv/" in n

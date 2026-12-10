@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from myclip import cli, common, config, media, pipeline, produce, review, transcribe
-from myclip.common import run
+from cliptorx import cli, common, config, media, pipeline, produce, review, transcribe
+from cliptorx.common import run
 
 
 def _make_speech_clip(path: Path, dur: float = 20.0) -> None:

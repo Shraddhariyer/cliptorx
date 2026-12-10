@@ -1,4 +1,4 @@
-"""Interactive / automated environment setup & smoke verification for myclip (stdlib-only)."""
+"""Interactive / automated environment setup & smoke verification for Cliptorx (stdlib-only)."""
 
 from __future__ import annotations
 
@@ -18,11 +18,12 @@ if IS_WIN:
     if winget_links.exists() and str(winget_links) not in os.environ.get("PATH", ""):
         os.environ["PATH"] = str(winget_links) + os.pathsep + os.environ.get("PATH", "")
 
-ENV_DIR = Path.home() / ".myclip"
+ENV_DIR = Path.home() / ".cliptorx"
 VENV = ENV_DIR / "venv"
 VENV_PY = VENV / ("Scripts/python.exe" if IS_WIN else "bin/python")
 MODELS = ENV_DIR / "models"
-DATA = Path(os.environ.get("MYCLIP_HOME", Path.home() / "MyClip"))
+_HOME_ENV = os.environ.get("CLIPTORX_HOME") or os.environ.get("MYCLIP_HOME")
+DATA = Path(_HOME_ENV) if _HOME_ENV else (Path.home() / "Cliptorx")
 
 PACKAGES = [
     "faster-whisper>=1.0",
@@ -96,7 +97,7 @@ def make_venv() -> None:
     if VENV_PY.exists():
         good("private Python env exists")
         return
-    print("Creating private Python env in ~/.myclip ...")
+    print("Creating private Python env in ~/.cliptorx ...")
     uv = shutil.which("uv")
     if uv:
         for version in ("3.14", "3.12", "3.11", None):
@@ -175,7 +176,7 @@ def verify_smoke() -> bool:
         from . import config, subs
 
         cfg = config.load({"cap_preset": "hormozi", "x264_preset": "ultrafast"}, data_dir=tmp)
-        subs.write([{"s": 0.1, "e": 0.7, "w": "MYCLIP"}, {"s": 0.7, "e": 1.2, "w": "OK"}], 1.4, ass, cfg)
+        subs.write([{"s": 0.1, "e": 0.7, "w": "CLIPTORX"}, {"s": 0.7, "e": 1.2, "w": "OK"}], 1.4, ass, cfg)
         proc = subprocess.run(
             [
                 "ffmpeg", "-y", "-v", "error", "-nostdin",
@@ -221,7 +222,7 @@ def main(args: list[str] | None = None) -> int:
                 profile = cand
 
     want_models = "--download-models" in argv
-    print(f"myclip setup (profile={profile})\n")
+    print(f"cliptorx setup (profile={profile})\n")
     if not check_tools():
         print("\nInstall the MISSING items above, open a new terminal, and run setup again.")
         return 1
@@ -238,7 +239,7 @@ def main(args: list[str] | None = None) -> int:
         print("  [skip]    model pre-download skipped (pass --download-models to pre-cache Whisper/YuNet)")
     make_data_dir()
     verify_smoke()
-    print("\nREADY. Run `myclip doctor --json` or `myclip studio --open`.")
+    print("\nREADY. Run `cliptorx doctor --json` or `cliptorx studio --open`.")
     return 0
 
 

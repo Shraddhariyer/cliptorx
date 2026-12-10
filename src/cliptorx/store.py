@@ -16,7 +16,7 @@ from .common import DATA_DIR
 def default_db_path(data_dir: Path | None = None) -> Path:
     d = data_dir or DATA_DIR
     d.mkdir(parents=True, exist_ok=True)
-    return d / "myclip.db"
+    return d / "cliptorx.db"
 
 
 class JobStore:

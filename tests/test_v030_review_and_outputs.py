@@ -6,8 +6,8 @@ import json
 
 from PIL import Image
 
-from myclip import cli, common, config, produce, qa, review, subs
-from myclip.common import probe, run, write_json
+from cliptorx import cli, common, config, produce, qa, review, subs
+from cliptorx.common import probe, run, write_json
 
 
 def _make_source_clip(path, duration: float = 4.0) -> None:

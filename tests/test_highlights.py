@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from myclip import config, highlights
+from cliptorx import config, highlights
 
 
 def test_parse_reply_handles_fences_prose_and_trailing_commas():

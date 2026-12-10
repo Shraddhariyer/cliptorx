@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from myclip import config, subs
+from cliptorx import config, subs
 
 
 def _ass_time_to_sec(txt: str) -> float:

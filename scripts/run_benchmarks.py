@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from myclip import common, config, pipeline
+from cliptorx import common, config, pipeline
 
 
 class _MEM_COUNTERS(ctypes.Structure):

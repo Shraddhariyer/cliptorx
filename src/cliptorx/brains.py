@@ -119,7 +119,7 @@ def _call_cli(cmd: list[str], stdin_text: str | None = None, cwd: str | None = N
 
 def _call_ollama(prompt: str, model: str | None = None) -> str:
     base = (os.environ.get("OLLAMA_HOST") or "http://127.0.0.1:11434").rstrip("/")
-    chosen_model = model or os.environ.get("MYCLIP_OLLAMA_MODEL") or "qwen2.5:7b"
+    chosen_model = model or os.environ.get("CLIPTORX_OLLAMA_MODEL") or os.environ.get("MYCLIP_OLLAMA_MODEL") or "qwen2.5:7b"
     payload = json.dumps({
         "model": chosen_model,
         "prompt": prompt,
@@ -145,7 +145,7 @@ def _call_openai(prompt: str, model: str | None = None) -> str:
     if not api_key:
         raise Problem("OPENAI_API_KEY is not set.")
     base = (os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
-    chosen_model = model or os.environ.get("MYCLIP_OPENAI_MODEL") or "gpt-4o-mini"
+    chosen_model = model or os.environ.get("CLIPTORX_OPENAI_MODEL") or os.environ.get("MYCLIP_OPENAI_MODEL") or "gpt-4o-mini"
     payload = json.dumps({
         "model": chosen_model,
         "messages": [

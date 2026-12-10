@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from myclip import common, transcribe
+from cliptorx import common, transcribe
 
 FIXTURE_WAV = Path(__file__).resolve().parent / "fixtures" / "speech_en.wav"
 

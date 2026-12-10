@@ -6,9 +6,9 @@ from pathlib import Path
 
 from fastapi.routing import APIRoute
 
-from myclip import cli, config, frame, media, produce, subs
-from myclip.common import probe, write_json
-from myclip.web.app import CaptionsUpdate, RerenderRequest, create_app
+from cliptorx import cli, config, frame, media, produce, subs
+from cliptorx.common import probe, write_json
+from cliptorx.web.app import CaptionsUpdate, RerenderRequest, create_app
 
 
 def _make_synthetic_video(dest: Path, duration: float = 6.0) -> Path:
@@ -136,7 +136,7 @@ def test_local_media_metadata_slice_rerender_and_studio_routes(tmp_path):
     # Verify FastAPI Web Studio endpoints cleanly
     app = create_app(data_dir=data_dir)
     home_html = _route_endpoint(app, "/", "GET").endpoint()
-    assert "myclip" in home_html.body.decode("utf-8")
+    assert "Cliptorx" in home_html.body.decode("utf-8")
 
     health = _route_endpoint(app, "/api/health", "GET").endpoint()
     assert health["ffmpeg"] is True

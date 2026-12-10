@@ -2,8 +2,8 @@
 
 import pytest
 
-from myclip import security
-from myclip.common import Problem
+from cliptorx import security
+from cliptorx.common import Problem
 
 
 @pytest.mark.parametrize(

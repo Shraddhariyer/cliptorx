@@ -33,10 +33,14 @@ def _add_winget_to_path() -> None:
 
 _add_winget_to_path()
 
-DATA_DIR = Path(os.environ.get("MYCLIP_HOME", Path.home() / "MyClip"))
+_HOME_ENV = os.environ.get("CLIPTORX_HOME") or os.environ.get("MYCLIP_HOME")
+DATA_DIR = Path(_HOME_ENV) if _HOME_ENV else (Path.home() / "Cliptorx")
+LEGACY_MYCLIP_DATA_DIR = Path.home() / "MyClip"
 CACHE_DIR = DATA_DIR / ".cache"
-ENV_DIR = Path.home() / ".myclip"
-MODELS_DIR = Path(os.environ["MYCLIP_MODELS_DIR"]) if os.environ.get("MYCLIP_MODELS_DIR") else (ENV_DIR / "models")
+ENV_DIR = Path.home() / ".cliptorx"
+_MODELS_ENV = os.environ.get("CLIPTORX_MODELS_DIR") or os.environ.get("MYCLIP_MODELS_DIR")
+MODELS_DIR = Path(_MODELS_ENV) if _MODELS_ENV else (ENV_DIR / "models")
+LEGACY_MYCLIP_MODELS_DIR = Path.home() / ".myclip" / "models"
 LEGACY_MODELS_DIR = Path.home() / ".streamclips" / "models"
 
 _print_lock = threading.Lock()
@@ -213,8 +217,8 @@ def _is_readable_dir(path: Path) -> bool:
 
 
 def model_path(relative: str) -> Path:
-    """Return preferred readable model path across MYCLIP_MODELS_DIR, DATA_DIR/models, or legacy cache."""
-    for base in (MODELS_DIR, DATA_DIR / "models", LEGACY_MODELS_DIR):
+    """Return preferred readable model path across CLIPTORX_MODELS_DIR, DATA_DIR/models, or legacy myclip/streamclips caches."""
+    for base in (MODELS_DIR, DATA_DIR / "models", LEGACY_MYCLIP_MODELS_DIR, LEGACY_MODELS_DIR):
         cand = base / relative
         if _is_readable_file(cand) or _is_readable_dir(cand):
             return cand

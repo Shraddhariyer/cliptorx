@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image, ImageDraw
 
-from myclip import branding, config, frame, produce
-from myclip.common import probe, run
+from cliptorx import branding, config, frame, produce
+from cliptorx.common import probe, run
 
 
 def _make_gameplay_with_hud(path, duration: float = 4.0) -> None:

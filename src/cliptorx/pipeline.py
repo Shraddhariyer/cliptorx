@@ -64,7 +64,7 @@ def process(source: str, opts, cfg: dict) -> dict:
         target_db_dir = cfg_data_dir or (DATA_DIR if str(DATA_DIR) != str(common.DATA_DIR) else common.DATA_DIR)
         db = store.JobStore(data_dir=target_db_dir)
     except PermissionError:
-        db = store.JobStore(db_path=work / "myclip.db")
+        db = store.JobStore(db_path=work / "cliptorx.db")
     try:
         db.create_job(
             source=source,

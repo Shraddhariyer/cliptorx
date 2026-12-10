@@ -11,8 +11,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import package_release  # noqa: E402
 
-from myclip import cli, common, config, creator, schema  # noqa: E402
-from myclip.common import Problem  # noqa: E402
+from cliptorx import cli, common, config, creator, schema  # noqa: E402
+from cliptorx.common import Problem  # noqa: E402
 
 
 def test_creator_profile_crud_missing_fields_and_security(tmp_path):
@@ -151,7 +151,7 @@ def test_cli_onboard_profile_and_dry_run(tmp_path, monkeypatch, capsys):
 
 
 def test_user_profiles_excluded_from_release_zip():
-    assert package_release.should_include(Path("src/myclip/creator.py")) is True
+    assert package_release.should_include(Path("src/cliptorx/creator.py")) is True
     assert package_release.should_include(Path("profiles/mygaming.json")) is False
     assert package_release.should_include(Path("brand-kits/default.json")) is False
     assert package_release.should_include(Path("settings.json")) is False

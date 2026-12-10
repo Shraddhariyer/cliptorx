@@ -1,6 +1,6 @@
 """Tests for Phase 1 hardware detection and Pydantic JobSpec schema + NL planner."""
 
-from myclip import hardware, schema
+from cliptorx import hardware, schema
 
 
 def test_detect_hardware_returns_complete_profile(tmp_path):
