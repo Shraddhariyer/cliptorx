@@ -33,7 +33,7 @@ All test media were downloaded from Wikimedia Commons with documented usage righ
    - Extracted release ZIP into an isolated `%TEMP%` customer directory and ran `powershell -ExecutionPolicy Bypass -File install.ps1 -Profile core` on Windows Python `3.14.4` without administrator privileges.
    - Completed in `1m 29s` (`exit code 0`), detecting `h264_qsv`, `h264_mf`, and `libx264` and passing the built-in smoke check.
 2. **Natural-Language Generation & Post-Render Refinement:**
-   - Executed end-to-end natural-language clipping commands across all categories via the extracted `.venv\Scripts\myclip.exe` binary (`MYCLIP_HOME=<workspace>\local_test_media\_user_out`).
+   - Executed end-to-end natural-language clipping commands across all categories via the extracted `.venv\Scripts\myclip.exe` binary (`MYCLIP_HOME=local_test_media/_user_out`).
    - Verified post-render natural-language refinements (`myclip rerender` / `myclip review --prompt` / MCP `edit_and_rerender_clip`) covering all 11 refinement intents:
      - Smaller captions (`cap_size` scaled `82 -> 67`)
      - Removing zoom effects (`punch_zoom=False`, `max_zooms=0`)
@@ -68,17 +68,17 @@ All benchmarks below were measured on Windows CPU inference + rendering (`Python
 
 ### Exact Output Directories Generated (Local, Git-Ignored)
 
-- `<workspace>\local_test_media\_user_out\out_podcast\2026-12-10\podcast\podcasts__fbi-podcast\publish\`
-- `<workspace>\local_test_media\_user_out\out_edu_long\2026-12-10\presentation\education__stanford-blockchain-lecture\publish\`
-- `<workspace>\local_test_media\_user_out\out_interview\2026-12-10\interview\interviews__linguist-interview\publish\`
-- `<workspace>\local_test_media\_user_out\out_hindi\2026-12-10\clips\general__hindi-wikimedians\publish\`
-- `<workspace>\local_test_media\_user_out\out_gaming_aa33\2026-12-10\gaming\gaming__aa33-gameplay\publish\`
-- `<workspace>\local_test_media\_user_out\out_gaming_8k\2026-12-10\clips\gaming__minetest-lava\publish\`
-- `<workspace>\local_test_media\_user_out\out_product\2026-12-10\product-review\product-reviews__gyro-exercise-demo\publish\`
-- `<workspace>\local_test_media\_user_out\out_vlogs_dir\2026-12-10\travel\vlogs__vlog-day2\publish\`
-- `<workspace>\local_test_media\_user_out\out_vlogs_dir\2026-12-10\travel\vlogs__vlog-day3\publish\`
-- `<workspace>\local_test_media\_user_out\out_fitness\2026-12-10\fitness\fitness__workout-sample\publish\`
-- `<workspace>\local_test_media\_user_out\out_resume_test\2026-12-10\podcast\podcasts__fbi-podcast\publish\`
+- `local_test_media/_user_out/out_podcast/2026-12-10/podcast/podcasts__fbi-podcast/publish/`
+- `local_test_media/_user_out/out_edu_long/2026-12-10/presentation/education__stanford-blockchain-lecture/publish/`
+- `local_test_media/_user_out/out_interview/2026-12-10/interview/interviews__linguist-interview/publish/`
+- `local_test_media/_user_out/out_hindi/2026-12-10/clips/general__hindi-wikimedians/publish/`
+- `local_test_media/_user_out/out_gaming_aa33/2026-12-10/gaming/gaming__aa33-gameplay/publish/`
+- `local_test_media/_user_out/out_gaming_8k/2026-12-10/clips/gaming__minetest-lava/publish/`
+- `local_test_media/_user_out/out_product/2026-12-10/product-review/product-reviews__gyro-exercise-demo/publish/`
+- `local_test_media/_user_out/out_vlogs_dir/2026-12-10/travel/vlogs__vlog-day2/publish/`
+- `local_test_media/_user_out/out_vlogs_dir/2026-12-10/travel/vlogs__vlog-day3/publish/`
+- `local_test_media/_user_out/out_fitness/2026-12-10/fitness/fitness__workout-sample/publish/`
+- `local_test_media/_user_out/out_resume_test/2026-12-10/podcast/podcasts__fbi-podcast/publish/`
 
 ---
 
