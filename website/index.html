@@ -3,523 +3,497 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cliptorx — Any video. Your AI. Your rules. | Raw footage. Refined stories.</title>
-  <meta name="description" content="Cliptorx is an open-source, local-first video clipping and editing engine that transforms long-form videos into publish-ready content using your existing AI agent." />
-  <meta property="og:title" content="Cliptorx — Raw footage. Refined stories." />
-  <meta property="og:description" content="Any video. Your AI. Your rules. Open-source, local-first video clipping and editing engine for your existing AI agent." />
+  <title>Cliptorx — Big stories. Little masterpieces. | Creative Local AI Video Studio</title>
+  <meta name="description" content="Turn your long videos into beautifully edited moments. Cliptorx is an open-source, local-first video clipping and editing engine powered by your AI agent." />
+  <meta property="og:title" content="Cliptorx — Big stories. Little masterpieces." />
+  <meta property="og:description" content="Turn your long videos into beautifully edited moments. Your footage, your AI, your creative freedom." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://shraddhariyer.github.io/cliptorx/" />
   <meta property="og:image" content="https://shraddhariyer.github.io/cliptorx/assets/social-preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="notice-banner" role="region" aria-label="Privacy notice">
-    100% Local-First Open Source &mdash; <strong>no video uploads happen here</strong>. Download Cliptorx, run on your own hardware, and keep full ownership of every frame.
+  <div class="studio-notice">
+    Static creative showcase &mdash; <strong>no video uploads happen here</strong>. Cliptorx runs 100% locally on your own computer.
   </div>
 
   <header class="topbar">
     <div class="container nav-inner">
       <a href="#top" class="brand" aria-label="Cliptorx Home">
-        <img src="./assets/icon.svg" alt="Cliptorx geometric logo" width="34" height="34" />
-        <span>Cliptor<span class="brand-x">x</span></span>
-        <span class="brand-ver">v0.3.0-beta.4</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M16 5H9C6.79 5 5 6.79 5 9V15C5 17.21 6.79 19 9 19H16" stroke="#DCD1F6" stroke-width="2.5" stroke-linecap="round"/>
+            <polygon points="11,8.5 18,12 11,15.5" fill="#F3C9B8"/>
+          </svg>
+        </span>
+        <span>Cliptorx</span>
       </a>
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#quickstart">Get Started</a>
-        <a href="#categories">19 Categories</a>
-        <a href="#demos">Real Outputs</a>
-        <a href="#layouts">Framing &amp; Captions</a>
-        <a href="#prompts">Prompts</a>
-        <a href="#skill-mcp">Skill &amp; MCP</a>
-        <a href="#benchmarks">Benchmarks</a>
-        <a href="#agents">IDE Agents</a>
-        <a href="#faq">FAQ</a>
+      <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="navLinks">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="3" y1="7" x2="21" y2="7"/>
+          <line x1="3" y1="12" x2="21" y2="12"/>
+          <line x1="3" y1="17" x2="21" y2="17"/>
+        </svg>
+      </button>
+      <nav class="nav-links" id="navLinks" aria-label="Primary navigation">
+        <a href="#how-it-works">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#showcase">Showcase</a>
+        <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/docs/AGENT_GUIDE.md" target="_blank" rel="noopener">Documentation</a>
         <a href="https://github.com/Shraddhariyer/cliptorx" target="_blank" rel="noopener">GitHub</a>
+        <a href="#download" class="nav-cta">Download</a>
       </nav>
     </div>
   </header>
 
   <main id="top">
+    <!-- Hero Section -->
     <section class="hero container">
-      <div class="tagline-pill">Raw footage. Refined stories.</div>
-      <div class="meta-badges">
-        <span class="pill-badge">MIT Open Source</span>
-        <span class="pill-badge">Zero Subscriptions</span>
-        <span class="pill-badge">No Mandatory API Keys</span>
-        <span class="pill-badge">CPU &amp; GPU Ready</span>
-      </div>
-      <h1>Any video. <span>Your AI.</span> Your rules.</h1>
-      <p class="hero-sub">
-        Cliptorx is an open-source, local-first video clipping and editing engine that transforms long-form videos into publish-ready content using your existing AI agent.
-      </p>
-      <div class="hero-actions">
-        <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.4/cliptorx-v0.3.0b4.zip" class="btn primary" id="btn-download-app">Download Cliptorx (v0.3.0b4 ZIP)</a>
-        <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.4/cliptorx-skill-v0.3.0b4.zip" class="btn ghost" id="btn-download-skill">Download Portable Agent Skill</a>
-        <a href="https://github.com/Shraddhariyer/cliptorx" class="btn ghost" target="_blank" rel="noopener">View Source on GitHub</a>
-      </div>
-      <p style="font-size:0.83rem;color:var(--muted);margin:6px auto 22px;">
-        Prerelease tag: <a href="https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.4" style="color:var(--accent);text-decoration:none;"><code>v0.3.0-beta.4</code></a> &bull;
-        Verify integrity with <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.4/SHA256SUMS.txt" style="color:var(--accent);text-decoration:none;"><code>SHA256SUMS.txt</code></a> &bull;
-        Portable skill requires the installed <code>cliptorx</code> engine.
-      </p>
-
-      <div class="terminal-card">
-        <div class="terminal-bar">
-          <span>Natural-Language Instruction &rarr; Validated JobSpec &rarr; Local Render + Automated QA</span>
-          <button class="copy-btn" type="button" data-copy="Analyse this video, detect the content style automatically, preserve complete explanations and visual context, add clean readable captions, and export only clips genuinely worth publishing.">Copy Prompt</button>
+      <div class="hero-header">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> Cliptorx v0.3.0-beta.4 &bull; MIT Open Source &bull; Zero Subscriptions</div>
+        <h1 class="hero-title">Big stories.<br /><span class="serif-accent">Little masterpieces.</span></h1>
+        <p class="hero-sub">
+          Turn your long videos into beautifully edited moments. Your footage, your AI, your creative freedom.
+        </p>
+        <div class="hero-actions">
+          <a href="#download" class="btn btn-primary">Download Cliptorx</a>
+          <a href="https://github.com/Shraddhariyer/cliptorx" class="btn btn-secondary" target="_blank" rel="noopener">Explore GitHub</a>
         </div>
-        <pre><code>"Analyse this video, detect the content style automatically, preserve complete explanations and visual context, add clean readable captions, and export only clips genuinely worth publishing."</code></pre>
-      </div>
-    </section>
-
-    <section id="quickstart" class="section container">
-      <h2>Three Steps from Raw Video to Publish-Ready Clips</h2>
-      <p class="section-sub">No cloud queues, no forced watermarks, and no monthly minute caps. Cliptorx runs Faster-Whisper, OpenCV/YuNet framing, FFmpeg mastering, and deterministic QA checks directly on your machine.</p>
-      <div class="grid-3">
-        <article class="card">
-          <div class="step-num">1</div>
-          <h3>Download &amp; Install Locally</h3>
-          <p>Extract <code>cliptorx-v0.3.0b4.zip</code> (or <code>git clone</code>) and run the non-admin installer: <code>.\install.ps1 -Profile core</code> on Windows or <code>bash ./install.sh --profile core</code> on Linux/macOS.</p>
-        </article>
-        <article class="card">
-          <div class="step-num">2</div>
-          <h3>Open Your Existing AI Agent</h3>
-          <p>Open the folder in Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Copilot, or OpenCode&mdash;or install the portable <code>cliptorx</code> skill once across all workspaces.</p>
-        </article>
-        <article class="card">
-          <div class="step-num">3</div>
-          <h3>Describe Your Edit &amp; Publish</h3>
-          <p>Point at any local video, folder, or stream URL, describe your desired clips in plain English, refine post-render if needed, and collect verified MP4s + metadata in <code>publish/</code>.</p>
-        </article>
       </div>
 
-      <div class="grid-2" style="margin-top:18px;">
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Windows PowerShell (Non-Admin &bull; Live-Verified on Python 3.14)</span>
-            <button class="copy-btn" type="button" data-copy="powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile core">Copy</button>
+      <!-- Creative Editing Workspace Hero Preview -->
+      <div class="hero-stage" aria-label="Illustrative video editing workspace preview">
+        <div class="stage-topbar">
+          <div class="stage-label">
+            <span class="stage-badge">Illustrative Studio Preview</span>
+            <span>Long-form 16:9 source &rarr; 3 vertical reels</span>
           </div>
-          <pre><code>powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile core
-.\.venv\Scripts\cliptorx.exe doctor --json
-.\.venv\Scripts\cliptorx.exe clip .\lecture.mp4 --prompt "Create 3 educational shorts preserving slides" --json</code></pre>
-        </div>
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Linux &amp; macOS (Bash &bull; Python 3.10&ndash;3.14)</span>
-            <button class="copy-btn" type="button" data-copy="bash ./install.sh --profile core">Copy</button>
+          <div class="stage-controls">
+            <span class="floating-pill"><span class="dot-sage"></span> Auto-Framing</span>
+            <span class="floating-pill"><span class="dot-peach"></span> Captions Sync</span>
+            <span class="floating-pill"><span class="dot-blue"></span> -14 LUFS</span>
           </div>
-          <pre><code>bash ./install.sh --profile core
-./.venv/bin/cliptorx doctor --json
-./.venv/bin/cliptorx clip ./podcast.mp4 --prompt "Find the most insightful moments" --json</code></pre>
         </div>
-      </div>
 
-      <div class="grid-2" style="margin-top:16px;" id="downloads">
-        <article class="card">
-          <h3>Application Archive (<code>cliptorx-v0.3.0b4.zip</code>)</h3>
-          <p>Complete Python engine (<code>src/cliptorx</code>), Faster-Whisper + FFmpeg editing pipeline, 19 content profiles, creator branding, Web Studio, installers, and full test suite.</p>
-          <p style="margin-top:10px;"><a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.4/cliptorx-v0.3.0b4.zip" style="color:var(--accent);font-weight:700;text-decoration:none;">Download cliptorx-v0.3.0b4.zip &rarr;</a></p>
-        </article>
-        <article class="card">
-          <h3>Portable Agent Skill (<code>cliptorx-skill-v0.3.0b4.zip</code>)</h3>
-          <p>Lightweight cross-IDE skill bundle (<code>SKILL.md</code>, <code>manifest.json</code>, workflow &amp; <code>cliptorx-mcp</code> setup guides) to drive Cliptorx from any media folder.</p>
-          <p style="margin-top:10px;"><a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.4/cliptorx-skill-v0.3.0b4.zip" style="color:var(--accent);font-weight:700;text-decoration:none;">Download cliptorx-skill-v0.3.0b4.zip &rarr;</a></p>
-        </article>
-      </div>
-    </section>
-
-    <section id="categories" class="section container">
-      <h2>Universal Video Intelligence Across 19 Content Categories</h2>
-      <p class="section-sub">Cliptorx is a general-purpose editing engine&mdash;not a single-niche clipper. Highlight scoring, speaker tracking, caption styling, zoom restraint, and framing adapt automatically to your footage, falling back safely to conservative general editing when content is mixed.</p>
-      <div class="grid-3">
-        <article class="card">
-          <h3>Podcasts &amp; Interviews</h3>
-          <p>Detects insightful statements, opinions, and complete Q&amp;A turns without requiring loud volume spikes; tracks active speakers or stacks dual speakers (<code>duo</code> / <code>crop</code>) with diarized subtitle colors.</p>
-        </article>
-        <article class="card">
-          <h3>Education, Lectures &amp; Tutorials</h3>
-          <p>Preserves presentation slides, code, diagrams, and lecturer insets completely uncropped inside <code>blur</code> framing while keeping full conceptual explanations intact.</p>
-        </article>
-        <article class="card">
-          <h3>Vlogs, Travel &amp; Storytelling</h3>
-          <p>Balances visual scene progression with narrative hooks, soft fade transitions, subtle color grading, and unobtrusive <code>minimal</code> or <code>cinematic</code> subtitles.</p>
-        </article>
-        <article class="card">
-          <h3>Fitness, Cooking &amp; Product Demos</h3>
-          <p>Prevents tight face-crops from slicing off exercise posture, hands, ingredients, or hardware demonstrations, and selects strong visual highlights even in silent footage.</p>
-        </article>
-        <article class="card">
-          <h3>Business, Webinars &amp; Comedy</h3>
-          <p>Protects comedic setup-and-punchline pauses (`jump_cuts=false`), executive takeaways, custom brand kits, lower-thirds, and optional overlay-free <code>clean.mp4</code> masters.</p>
-        </article>
-        <article class="card">
-          <h3>Gaming, Sports &amp; Livestreams</h3>
-          <p>Separates facecams via <code>stack</code> or HUD-preserving <code>pip</code>, normalizes multilingual Hinglish terminology, and offers optional rolling-buffer live stream / OBS folder clipping.</p>
-        </article>
-      </div>
-      <div class="category-chips" aria-label="Supported content profiles">
-        <span class="cat-chip">Podcast</span>
-        <span class="cat-chip">Interview</span>
-        <span class="cat-chip">Educational</span>
-        <span class="cat-chip">Tutorial</span>
-        <span class="cat-chip">Presentation</span>
-        <span class="cat-chip">Webinar</span>
-        <span class="cat-chip">Vlog</span>
-        <span class="cat-chip">Travel</span>
-        <span class="cat-chip">Storytelling</span>
-        <span class="cat-chip">Comedy</span>
-        <span class="cat-chip">Business</span>
-        <span class="cat-chip">Product Review</span>
-        <span class="cat-chip">Fitness</span>
-        <span class="cat-chip">Cooking</span>
-        <span class="cat-chip">News &amp; Discussion</span>
-        <span class="cat-chip">Sports</span>
-        <span class="cat-chip">Gaming</span>
-        <span class="cat-chip">Livestream</span>
-        <span class="cat-chip">Reaction &amp; General</span>
-      </div>
-    </section>
-
-    <section id="demos" class="section container">
-      <h2>Verified Real-World Output Previews (Licensed Open Media)</h2>
-      <p class="section-sub">Actual <code>1080x1920</code> frames rendered locally by Cliptorx on CPU (`Tech QA: 100`, `-14 LUFS`), demonstrating collision-free branding, uncropped slide preservation, and natural-language post-render refinement.</p>
-      <div class="grid-3">
-        <article class="card demo-card">
-          <img src="./assets/demo-podcast.jpg" alt="Rendered 9:16 FBI podcast clip showing collision-avoided YouTube and Instagram handles, title card, uncropped video, and pill captions" class="demo-frame" loading="lazy" />
-          <h3>Podcast + Post-Render NL Branding</h3>
-          <p>12.6-minute podcast clipped, refined via natural language to smaller <code>pill</code> captions, extended by <code>+2.0s</code>, and stamped with multi-handle social badges clear of the title pill.</p>
-          <div class="demo-license">Source: <em>Inside the FBI Podcast</em> (U.S. Federal Government &mdash; Public Domain, Wikimedia Commons).</div>
-        </article>
-        <article class="card demo-card">
-          <img src="./assets/demo-lecture.jpg" alt="Rendered 9:16 Stanford lecture clip preserving full 16:9 presentation slide and top-right webcam inset" class="demo-frame" loading="lazy" />
-          <h3>39.2-Minute University Slide Lecture</h3>
-          <p>Processed end-to-end on CPU in <code>270.57s</code> (<code>1.28 GB</code> peak RAM). Full-frame <code>blur</code> layout preserves every slide diagram and corner speaker inset uncropped.</p>
-          <div class="demo-license">Source: <em>Abuse on the blockchain &ndash; Guest lecture at Stanford University</em> by Molly White (2022), <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> via Wikimedia Commons.</div>
-        </article>
-        <article class="card demo-card">
-          <img src="./assets/demo-vlog.jpg" alt="Rendered 9:16 two-person field vlog clip with title pill and clean lower-third highlight caption" class="demo-frame" loading="lazy" />
-          <h3>Multi-Video Field Vlog Directory</h3>
-          <p>Batch-ingested folder of 1080p field vlogs rendered into individual publish packages (<code>final.mp4</code>, <code>clean.mp4</code>, <code>.srt</code>, thumbnail, hashtags, and QA sheet).</p>
-          <div class="demo-license">Source: <em>CBP Super Bowl LII Countdown Video Blog Day 3</em> (U.S. Government &mdash; Public Domain, Wikimedia Commons).</div>
-        </article>
-      </div>
-    </section>
-
-    <section id="layouts" class="section container">
-      <h2>Interactive Framing &amp; Caption Studio Previews</h2>
-      <p class="section-sub">Preview how Cliptorx adapts <code>9:16</code>, <code>4:5</code>, <code>1:1</code>, and <code>16:9</code> compositions and zero-overlap ASS subtitle presets while preventing collisions between faces, slides, captions, and creator watermarks.</p>
-
-      <div class="layout-showcase" style="margin-bottom:20px;">
-        <div class="preset-buttons" role="group" aria-label="Framing layout modes">
-          <button class="layout-btn active" type="button" aria-pressed="true" data-layout="duo">Podcast / Interview Duo</button>
-          <button class="layout-btn" type="button" aria-pressed="false" data-layout="blur">Lectures / Fitness Full-Frame</button>
-          <button class="layout-btn" type="button" aria-pressed="false" data-layout="crop">Active-Speaker Smart Crop</button>
-          <button class="layout-btn" type="button" aria-pressed="false" data-layout="stack">Presenter / Gaming Stack</button>
-        </div>
-        <div class="before-after">
+        <div class="stage-grid">
           <div>
-            <div style="font-size:0.75rem;color:var(--muted);margin-bottom:6px;text-align:center;">RAW SOURCE (16:9 / 8K / Portrait)</div>
-            <div class="source-16x9">
-              <div style="display:flex;justify-content:space-between;">
-                <span class="hud-tag">SLIDES / UI SAFE</span>
-                <span class="hud-tag">SAFE ZONE</span>
+            <div class="raw-canvas">
+              <div class="raw-frame">
+                <div class="raw-frame-inner">
+                  <div class="raw-frame-top">
+                    <span>RAW_EPISODE_04.MP4 &bull; 16:9</span>
+                    <span>00:42:18</span>
+                  </div>
+                  <div class="raw-subjects">
+                    <div class="subject-card">
+                      <div class="subject-avatar" style="background:var(--lavender);"></div>
+                      Host
+                    </div>
+                    <div class="subject-card">
+                      <div class="subject-avatar" style="background:var(--peach);"></div>
+                      Guest
+                    </div>
+                  </div>
+                  <div class="raw-caption-bar">"Here is the exact moment everything clicked..."</div>
+                </div>
               </div>
-              <div style="text-align:center;font-size:0.78rem;color:var(--muted);">Long-Form Podcast / Lecture / Vlog</div>
-              <div class="cam-inset">SPEAKER</div>
+
+              <div class="timeline-box">
+                <div class="timeline-meta">
+                  <span>TIMELINE &amp; WAVEFORM</span>
+                  <span>3 HIGHLIGHTS SELECTED</span>
+                </div>
+                <div class="waveform-track" aria-hidden="true">
+                  <div class="playhead"></div>
+                  <div class="wave-bar" style="height:28%"></div>
+                  <div class="wave-bar" style="height:44%"></div>
+                  <div class="wave-bar hi-lav" style="height:76%"></div>
+                  <div class="wave-bar hi-lav" style="height:92%"></div>
+                  <div class="wave-bar hi-lav" style="height:68%"></div>
+                  <div class="wave-bar" style="height:30%"></div>
+                  <div class="wave-bar" style="height:22%"></div>
+                  <div class="wave-bar hi-sage" style="height:82%"></div>
+                  <div class="wave-bar hi-sage" style="height:95%"></div>
+                  <div class="wave-bar hi-sage" style="height:70%"></div>
+                  <div class="wave-bar" style="height:35%"></div>
+                  <div class="wave-bar" style="height:25%"></div>
+                  <div class="wave-bar hi-peach" style="height:88%"></div>
+                  <div class="wave-bar hi-peach" style="height:74%"></div>
+                  <div class="wave-bar" style="height:40%"></div>
+                  <div class="wave-bar" style="height:24%"></div>
+                </div>
+                <div class="highlight-markers">
+                  <span class="marker-chip marker-lav">01 &bull; Opening Hook (36s)</span>
+                  <span class="marker-chip marker-sage">02 &bull; Core Insight (41s)</span>
+                  <span class="marker-chip marker-peach">03 &bull; Q&amp;A Payoff (29s)</span>
+                </div>
+              </div>
             </div>
           </div>
-          <div class="arrow-sep" aria-hidden="true">&rarr;</div>
-          <div class="phone-preview">
-            <div style="font-size:0.75rem;color:var(--muted);">REFINED STORY (9:16)</div>
-            <div class="phone-screen">
-              <div class="phone-title">KEY TAKEAWAY</div>
-              <div class="phone-wm"><span class="wm-dot wm-yt"></span>@Channel <span class="wm-dot wm-ig"></span>@creator</div>
-              <div class="layout-pane" id="layoutPreviewPane"></div>
-              <div class="phone-progress"><div class="phone-progress-fill"></div></div>
+
+          <div class="clips-output">
+            <div class="mini-reel sage">
+              <div class="reel-head"><span>9:16</span><span>01</span></div>
+              <div class="reel-title">Why Systems Scale</div>
+              <div class="reel-caption">CLEAR <span>IDEAS</span></div>
+            </div>
+            <div class="mini-reel featured">
+              <div class="reel-head"><span>9:16</span><span>02</span></div>
+              <div class="reel-title">The Turning Point</div>
+              <div class="reel-caption"><span>EXACT</span> MOMENT</div>
+            </div>
+            <div class="mini-reel peach">
+              <div class="reel-head"><span>9:16</span><span>03</span></div>
+              <div class="reel-title">Reader Q&amp;A</div>
+              <div class="reel-caption">FULL <span>ANSWER</span></div>
             </div>
           </div>
-          <p class="preset-desc" id="layoutDesc" style="width:100%;">Podcast &amp; Interview Duo Split: stacks two speakers vertically with balanced headroom and speaker-colored captions.</p>
         </div>
       </div>
+    </section>
 
-      <div class="caption-showcase">
-        <div class="preset-buttons" id="presetButtons" role="group" aria-label="Caption style presets">
-          <button class="preset-btn active" type="button" aria-pressed="true" data-preset="pill">Pill Card (Podcast / Talk)</button>
-          <button class="preset-btn" type="button" aria-pressed="false" data-preset="minimal">Minimal Editorial (Lecture)</button>
-          <button class="preset-btn" type="button" aria-pressed="false" data-preset="cinematic">Cinematic Subtitle (Travel)</button>
-          <button class="preset-btn" type="button" aria-pressed="false" data-preset="hormozi">Hormozi Active Pop</button>
-          <button class="preset-btn" type="button" aria-pressed="false" data-preset="mrbeast">MrBeast High-Contrast</button>
-          <button class="preset-btn" type="button" aria-pressed="false" data-preset="karaoke">Karaoke Word Sweep</button>
-        </div>
-        <div class="phone-preview">
-          <div class="phone-screen">
-            <div class="phone-title">RAW FOOTAGE. REFINED STORIES.</div>
-            <div class="phone-wm"><span class="wm-dot wm-yt"></span>@CliptorxDemo <span class="wm-dot wm-ig"></span>@studio</div>
-            <div class="phone-caption style-pill" id="previewCaption">
-              <span>CLEAR</span> <span class="active">IDEAS</span> <span>TRAVEL</span> <span>FAST</span>
+    <!-- Interactive Transformation Section -->
+    <section id="features" class="section section-alt">
+      <div class="container">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> Interactive Transformation</div>
+        <h2 class="section-title">From raw recording to <span class="serif-accent">publish-ready</span> story.</h2>
+        <p class="section-lead">Static demonstration using genuine Cliptorx outputs rendered locally—no videos are uploaded or processed online.</p>
+
+        <div class="transform-shell">
+          <div class="transform-tabs" role="tablist" aria-label="Cliptorx transformation stages">
+            <button class="tab-pill active" type="button" role="tab" aria-selected="true" data-transform="highlights">Highlight Detection</button>
+            <button class="tab-pill" type="button" role="tab" aria-selected="false" data-transform="reframe">Intelligent Reframing</button>
+            <button class="tab-pill" type="button" role="tab" aria-selected="false" data-transform="captions">Captions &amp; Silence</button>
+            <button class="tab-pill" type="button" role="tab" aria-selected="false" data-transform="branding">Branding &amp; Exports</button>
+          </div>
+
+          <div class="transform-grid">
+            <div class="transform-visual">
+              <img id="transformImg" class="transform-real-img" src="./assets/demo-podcast.jpg" alt="Real rendered 9:16 FBI podcast clip with title card and pill captions" />
             </div>
-            <div class="phone-progress"><div class="phone-progress-fill"></div></div>
+            <div class="transform-info">
+              <h3 id="transformTitle">Multimodal Highlight Detection</h3>
+              <p id="transformDesc">Combines acoustic energy, conversational Q&amp;A cues, optical motion, scene cuts, and chat spikes—scoring quiet insightful moments alongside high-energy action.</p>
+              <ul class="transform-bullets" id="transformBullets">
+                <li>Preserves setup questions and complete answers instead of cutting mid-thought.</li>
+                <li>Supports silent visual highlights (demos, gameplay, fitness) via OpenCV motion deltas.</li>
+                <li>Quality-first gating avoids padding weak filler clips.</li>
+              </ul>
+            </div>
           </div>
-          <p class="preset-desc" id="presetDesc">Dark translucent rounded pill card behind speech so captions stay readable over slides, cameras, or dynamic motion.</p>
         </div>
       </div>
     </section>
 
-    <section id="prompts" class="section container">
-      <h2>Natural-Language Creation &amp; Post-Render Refinement Prompts</h2>
-      <p class="section-sub">Copy any prompt directly into your IDE coding agent or pass to <code>cliptorx clip &lt;video&gt; --prompt "..."</code> and <code>cliptorx rerender &lt;project&gt; &lt;clip&gt; --prompt "..."</code>.</p>
-      <div class="grid-2">
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Podcast Insights</span>
-            <button class="copy-btn" type="button" data-copy="Find the most insightful moments from this two-hour podcast and create professional short videos.">Copy</button>
-          </div>
-          <pre><code>Find the most insightful moments from this two-hour podcast and create professional short videos.</code></pre>
-        </div>
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Interview Q&amp;A Preservation</span>
-            <button class="copy-btn" type="button" data-copy="Turn this interview into clips while preserving the questions and complete answers.">Copy</button>
-          </div>
-          <pre><code>Turn this interview into clips while preserving the questions and complete answers.</code></pre>
-        </div>
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>University Lecture (Preserve Slides)</span>
-            <button class="copy-btn" type="button" data-copy="Create educational shorts from this lecture without cutting important explanations and preserve the presentation slides.">Copy</button>
-          </div>
-          <pre><code>Create educational shorts from this lecture without cutting important explanations and preserve the presentation slides.</code></pre>
-        </div>
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Cinematic Travel &amp; Vlogs</span>
-            <button class="copy-btn" type="button" data-copy="Create cinematic travel reels with subtle transitions and minimal captions.">Copy</button>
-          </div>
-          <pre><code>Create cinematic travel reels with subtle transitions and minimal captions.</code></pre>
-        </div>
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Fitness &amp; Product Demos (Full Frame)</span>
-            <button class="copy-btn" type="button" data-copy="Create fitness reels while keeping the person's entire body visible, including moments when nobody is speaking.">Copy</button>
-          </div>
-          <pre><code>Create fitness reels while keeping the person's entire body visible, including moments when nobody is speaking.</code></pre>
-        </div>
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Post-Render Refinement &amp; Pruning</span>
-            <button class="copy-btn" type="button" data-copy="Make the captions smaller, remove unnecessary zoom effects, add my YouTube @MyChannel and Instagram @myhandle handles, extend the ending by 3 seconds, and generate a clean version without captions.">Copy</button>
-          </div>
-          <pre><code>Make the captions smaller, remove unnecessary zoom effects, add my YouTube @MyChannel and Instagram @myhandle handles, extend the ending by 3 seconds, and generate a clean version without captions.</code></pre>
-        </div>
-      </div>
-    </section>
+    <!-- Content Categories Bento -->
+    <section class="section">
+      <div class="container">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> 19 Content Profiles</div>
+        <h2 class="section-title">Tailored pacing for <span class="serif-accent">every</span> kind of creator.</h2>
+        <p class="section-lead">One unified engine adapts framing, caption density, and highlight weights to your footage—never forcing a single niche style onto unrelated videos.</p>
 
-    <section id="skill-mcp" class="section container">
-      <h2>Portable Agent Skill, Local MCP (<code>cliptorx-mcp</code>) &amp; Creator Branding</h2>
-      <p class="section-sub">Install the standalone skill once across 7 IDE agents, expose 15+ workspace-sandboxed stdio MCP tools via <code>cliptorx-mcp</code>, save multiple reusable creator brand kits, or edit visually in the loopback Web Studio (<code>cliptorx studio</code>). Existing <code>myclip</code> profiles and job databases migrate automatically.</p>
-      <div class="grid-2">
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Install Portable Skill Across IDE Agents</span>
-            <button class="copy-btn" type="button" data-copy="cliptorx skill install --agent antigravity,claude,codex,cursor,gemini,copilot,opencode --scope user">Copy</button>
-          </div>
-          <pre><code># Install portable skill globally (backs up existing configs)
-cliptorx skill install --agent antigravity,claude,codex,cursor,gemini,copilot,opencode --scope user
+        <div class="bento-grid">
+          <article class="bento-card bg-lavender bento-7">
+            <span class="bento-tag">Podcasts &amp; Interviews</span>
+            <div class="bento-row">
+              <div>
+                <h3>Keep the question and the payoff</h3>
+                <p>Tracks active speakers or stacks two hosts cleanly (<code>duo</code> / <code>crop</code>) with diarized speaker colors and zero zoom spam.</p>
+              </div>
+              <img src="./assets/demo-podcast.jpg" alt="Podcast clip preview" class="bento-thumb" loading="lazy" />
+            </div>
+          </article>
 
-# Or register optional local stdio MCP server (cliptorx-mcp):
-cliptorx skill install --agent antigravity --scope project --with-mcp</code></pre>
-        </div>
-        <div class="terminal-card">
-          <div class="terminal-bar">
-            <span>Optional Local MCP Server &amp; Creator Profiles</span>
-            <button class="copy-btn" type="button" data-copy='pip install -e ".[agent]" && cliptorx-mcp --allow-dir .'>Copy</button>
-          </div>
-          <pre><code># Save reusable creator branding locally (neverforced watermarks)
-cliptorx onboard --name "StudioName" --youtube "@StudioYT" --instagram "@studio.ig" --mode auto
+          <article class="bento-card bg-peach bento-5">
+            <span class="bento-tag">Education &amp; Webinars</span>
+            <div class="bento-row">
+              <div>
+                <h3>Slides &amp; diagrams intact</h3>
+                <p>Full-frame <code>blur</code> framing keeps lectures, code, and corner webcams uncropped.</p>
+              </div>
+              <img src="./assets/demo-lecture.jpg" alt="Lecture clip preview" class="bento-thumb" loading="lazy" />
+            </div>
+          </article>
 
-# Start workspace-confined stdio MCP server (no network port opened)
-pip install -e ".[agent]"
-cliptorx-mcp --allow-dir ./videos</code></pre>
+          <article class="bento-card bg-sage bento-4">
+            <span class="bento-tag">Travel, Vlogs &amp; Storytelling</span>
+            <h3>Cinematic restraint</h3>
+            <p>Soft fades, clean lower-third subtitles, and narrative continuity without jarring cuts.</p>
+          </article>
+
+          <article class="bento-card bg-blue bento-4">
+            <span class="bento-tag">Fitness, Cooking &amp; Product</span>
+            <h3>Full-frame subjects</h3>
+            <p>Preserves posture, hands, ingredients, and product demos—even during dialogue-free segments.</p>
+          </article>
+
+          <article class="bento-card bg-white bento-4">
+            <span class="bento-tag">Gaming, Sports &amp; Comedy</span>
+            <h3>HUD-safe &amp; punchline-ready</h3>
+            <p>Separates facecams cleanly via <code>stack</code> / <code>pip</code>, normalizes Hinglish slang, and protects comedic pauses.</p>
+          </article>
         </div>
       </div>
     </section>
 
-    <section id="benchmarks" class="section container">
-      <h2>Hardware Requirements, Install Profiles &amp; Measured Benchmarks</h2>
-      <p class="section-sub">Minimum: 4-core CPU, 4 GB RAM, 2 GB free disk, Python 3.10&ndash;3.14, FFmpeg 6+. Recommended: 8+ cores or NVIDIA CUDA GPU (<code>h264_nvenc</code> / QuickSync <code>h264_qsv</code>), 8+ GB RAM. All measurements below were executed on CPU-only Windows 11 (Python 3.14.4, Faster-Whisper <code>int8</code>, FFmpeg 8.1).</p>
+    <!-- How It Works -->
+    <section id="how-it-works" class="section section-alt">
+      <div class="container">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> Three-Step Workflow</div>
+        <h2 class="section-title">Simple enough for a <span class="serif-accent">five-minute</span> start.</h2>
+        <p class="section-lead">Download once, describe what you want to your existing AI agent, and collect verified exports locally.</p>
 
-      <div class="table-wrap" style="margin-bottom:20px;">
-        <table>
-          <thead>
-            <tr>
-              <th>Install Profile</th>
-              <th>Included Capabilities</th>
-              <th>Packages</th>
-              <th>Measured Venv Size</th>
-              <th>Clean Setup Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><code>core</code> (default)</td>
-              <td>CLI, Faster-Whisper, OpenCV/YuNet framing, Captions, Branding, QA, SQLite</td>
-              <td>42</td>
-              <td><code>481.6 MB</code></td>
-              <td>89 &ndash; 143s</td>
-            </tr>
-            <tr>
-              <td><code>studio</code></td>
-              <td>Core + Loopback FastAPI Web Studio (<code>127.0.0.1:8765</code>)</td>
-              <td>53</td>
-              <td><code>488.3 MB</code></td>
-              <td>103.1s</td>
-            </tr>
-            <tr>
-              <td><code>agent</code></td>
-              <td>Core + Optional Local Stdio MCP Server (<code>cliptorx-mcp</code>, <code>mcp&gt;=1.2,&lt;3</code>)</td>
-              <td>59</td>
-              <td><code>522.1 MB</code></td>
-              <td>111.1s</td>
-            </tr>
-            <tr>
-              <td><code>full</code></td>
-              <td>Core + Studio + Agent MCP + HTTP/Advanced + Ruff &amp; Pytest</td>
-              <td>68</td>
-              <td><code>528.0 MB</code></td>
-              <td>106.6s</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+        <div class="steps-grid">
+          <article class="step-card">
+            <div class="step-num">01.</div>
+            <h3>Download</h3>
+            <p>Install Cliptorx on your computer with non-admin <code>install.ps1</code> (Windows) or <code>install.sh</code> (macOS/Linux).</p>
+            <div class="step-visual">cliptorx doctor --json &rarr; FFmpeg + Faster-Whisper ready</div>
+          </article>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Real-World CPU Acceptance Workload</th>
-              <th>Source Duration</th>
-              <th>Total Time</th>
-              <th>Peak RAM</th>
-              <th>Technical QA</th>
-              <th>Verified Outcome</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>University Slide Lecture (1080p CC BY 3.0)</td>
-              <td>39.2m (2354.1s)</td>
-              <td>270.57s</td>
-              <td>1283.9 MB</td>
-              <td>2 / 2 Pass (100)</td>
-              <td>Slides &amp; corner speaker webcam preserved 100% uncropped via <code>blur</code></td>
-            </tr>
-            <tr>
-              <td>Podcast Episode + Interrupted Job Resume (720p PD)</td>
-              <td>12.6m (754.8s)</td>
-              <td>151.82s (71.17s resume)</td>
-              <td>811.5 MB</td>
-              <td>2 / 2 Pass (100)</td>
-              <td><code>cliptorx resume</code> reused cached transcript (<code>0.05s</code>) without re-transcribing</td>
-            </tr>
-            <tr>
-              <td>8K Gameplay (<code>7680x4320</code>) &amp; 1080p Silent Product Demo</td>
-              <td>19.6s &ndash; 104.3s</td>
-              <td>62.93s &ndash; 70.84s</td>
-              <td>535 &ndash; 1155.7 MB</td>
-              <td>3 / 3 Pass (100)</td>
-              <td>OpenCV visual highlight selection &amp; 8K downscale with zero OOM</td>
-            </tr>
-            <tr>
-              <td>Multilingual Portrait (<code>720x1280</code>) &amp; Multi-File Vlog Folder</td>
-              <td>39.2s &ndash; 115.3s</td>
-              <td>101.87s &ndash; 221.93s</td>
-              <td>922 &ndash; 1217.0 MB</td>
-              <td>3 / 3 Pass (100)</td>
-              <td>Whisper <code>small</code> code-switch recovery &amp; batch folder ingestion</td>
-            </tr>
-          </tbody>
-        </table>
+          <article class="step-card">
+            <div class="step-num">02.</div>
+            <h3>Describe</h3>
+            <p>Give your video and editing instructions in plain language to your IDE AI agent or CLI.</p>
+            <div class="step-visual">"Create 3 podcast shorts with clean pill captions."</div>
+          </article>
+
+          <article class="step-card">
+            <div class="step-num">03.</div>
+            <h3>Create</h3>
+            <p>Receive edited clips, clean masters, <code>.srt</code>/<code>.vtt</code> captions, thumbnails, and QA reports locally.</p>
+            <div class="step-visual">publish/01_hook/final.mp4 &bull; Tech QA: 100</div>
+          </article>
+        </div>
       </div>
     </section>
 
-    <section id="agents" class="section container">
-      <h2>IDE Agent &amp; OS Compatibility Disclosure</h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Environment / IDE Agent</th>
-              <th>Integration Mechanism</th>
-              <th>Verification Level</th>
-              <th>Honest Scope Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Windows 11 + Python 3.14 CLI</td>
-              <td><code>install.ps1</code>, <code>cliptorx</code> CLI, Faster-Whisper, FFmpeg</td>
-              <td class="tag-verified">Live Executed End-to-End</td>
-              <td>Clean-room ZIP install, 10 real CC/PD videos, resume, NL refinement &amp; 116+ tests verified</td>
-            </tr>
-            <tr>
-              <td>Google Antigravity</td>
-              <td><code>.agents/skills/cliptorx/SKILL.md</code> + <code>GEMINI.md</code> + <code>cliptorx-mcp</code></td>
-              <td class="tag-verified">Live Executed in IDE</td>
-              <td>Skill discovery, natural-language clipping, visual contact-sheet review &amp; live stdio MCP roundtrip</td>
-            </tr>
-            <tr>
-              <td>Linux (Ubuntu CI) &amp; macOS</td>
-              <td><code>install.sh</code> + GitHub Actions Python 3.10 / 3.12 / 3.14 matrix</td>
-              <td>CI &amp; Script Verified</td>
-              <td>Automated Ubuntu CI workflow configured; macOS installer structurally verified</td>
-            </tr>
-            <tr>
-              <td>Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode</td>
-              <td><code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>.cursor/rules/cliptorx.mdc</code>, <code>cliptorx skill install</code></td>
-              <td>Format &amp; Installer Verified</td>
-              <td>Skill bundles &amp; non-destructive JSON/TOML MCP merging unit-tested across all 7 targets</td>
-            </tr>
-          </tbody>
-        </table>
+    <!-- Interactive Editing Playground -->
+    <section class="section">
+      <div class="container">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> Editing Playground</div>
+        <h2 class="section-title">Try caption styles, framing, and <span class="serif-accent">aspect ratios</span>.</h2>
+        <p class="section-lead">Preview how Cliptorx composes vertical, square, and landscape exports with zero-overlap captions and optional creator watermarks.</p>
+
+        <div class="playground">
+          <div class="pg-controls">
+            <div>
+              <div class="pg-group-title">Caption Style</div>
+              <div class="pg-pills">
+                <button class="pg-btn active" type="button" data-pg-caption="pill">Pill</button>
+                <button class="pg-btn" type="button" data-pg-caption="minimal">Minimal</button>
+                <button class="pg-btn" type="button" data-pg-caption="cinematic">Cinematic</button>
+                <button class="pg-btn" type="button" data-pg-caption="hormozi">Hormozi</button>
+                <button class="pg-btn" type="button" data-pg-caption="mrbeast">MrBeast</button>
+                <button class="pg-btn" type="button" data-pg-caption="karaoke">Karaoke</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="pg-group-title">Aspect Ratio</div>
+              <div class="pg-pills">
+                <button class="pg-btn active" type="button" data-pg-ratio="9-16">9:16 Vertical</button>
+                <button class="pg-btn" type="button" data-pg-ratio="4-5">4:5 Feed</button>
+                <button class="pg-btn" type="button" data-pg-ratio="1-1">1:1 Square</button>
+                <button class="pg-btn" type="button" data-pg-ratio="16-9">16:9 Wide</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="pg-group-title">Framing Strategy</div>
+              <div class="pg-pills">
+                <button class="pg-btn active" type="button" data-pg-frame="duo">Duo Split</button>
+                <button class="pg-btn" type="button" data-pg-frame="blur">Full-Frame Blur</button>
+                <button class="pg-btn" type="button" data-pg-frame="crop">Speaker Crop</button>
+                <button class="pg-btn" type="button" data-pg-frame="stack">Webcam Stack</button>
+              </div>
+            </div>
+
+            <div>
+              <label class="pg-toggle">
+                <input type="checkbox" id="pgWmToggle" checked />
+                Show optional creator watermark (@studio)
+              </label>
+            </div>
+          </div>
+
+          <div class="pg-stage">
+            <div class="pg-canvas ratio-9-16" id="pgCanvas">
+              <div class="pg-wm" id="pgWm">@studio</div>
+              <div class="pg-frame-box" id="pgFrameBox">
+                <strong>Podcast Duo Split</strong>
+                <span>Speaker 1 (top) + Speaker 2 (bottom)</span>
+              </div>
+              <div class="pg-caption style-pill" id="pgCaption">
+                GREAT <span class="hl">STORIES</span> LAND CLEANLY
+              </div>
+              <div class="pg-timeline-mini"><div class="pg-timeline-fill"></div></div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section id="faq" class="section container">
-      <h2>Privacy, Security, Troubleshooting &amp; Open-Source Contribution</h2>
-      <div class="grid-2">
-        <article class="card">
-          <h3>Privacy &amp; Security Guarantees</h3>
-          <p>Cliptorx runs locally with zero telemetry, zero mandatory cloud accounts, safe argument-list subprocess execution (never <code>shell=True</code>), SSRF-guarded remote ingestion, workspace-confined MCP paths, and SHA-256 verified source immutability.</p>
-        </article>
-        <article class="card">
-          <h3>Known Beta Limitations (<code>v0.3.0-beta.4</code>)</h3>
-          <p><strong>1)</strong> Use <code>--model small</code>, <code>medium</code>, or <code>large-v3</code> plus <code>--vocab</code> for non-English speech or proper nouns (<code>tiny</code> loses phonetic accuracy on languages like Estonian). <strong>2)</strong> Pure conversational Hindi/Tamil studio recordings and live multi-camera podcasts merit testing with your own footage. <strong>3)</strong> CPU encoding takes ~1&ndash;4.5 minutes per long video without GPU encoders.</p>
-        </article>
-        <article class="card">
-          <h3>Troubleshooting &amp; Upgrading from <code>myclip</code></h3>
-          <p>Run <code>cliptorx doctor --json</code> to check Python, FFmpeg, Whisper caches, and encoders. Upgrading from <code>myclip</code>? Existing settings, creator profiles, brand kits, cached models, and SQLite job state migrate automatically (or via <code>cliptorx migrate --json</code>) without deleting old files.</p>
-        </article>
-        <article class="card">
-          <h3>Contribute to Cliptorx (MIT License)</h3>
-          <p>Cliptorx is community-driven MIT open source. Browse issues, add content profiles or caption styles, run <code>ruff check src tests scripts</code> and <code>pytest -v</code>, and open a pull request following <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener" style="color:var(--accent);">CONTRIBUTING.md</a>.</p>
-        </article>
+    <!-- Conversational Natural-Language Editing Section -->
+    <section class="section section-alt">
+      <div class="container">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> Creative Director Mode</div>
+        <h2 class="section-title">Edit by <span class="serif-accent">conversation</span>, not manual keyframes.</h2>
+        <p class="section-lead">Describe your creative intent in plain English. Cliptorx compiles it into a validated editing specification without touching your original media.</p>
+
+        <div class="director-box">
+          <div class="prompt-bubble">
+            <span class="bento-tag">Creator Instruction</span>
+            <p class="prompt-text">"Turn this podcast into engaging shorts. Keep the important explanations, add clean captions and use my usual branding."</p>
+            <div>
+              <button class="btn btn-primary copy-btn" type="button" data-copy="Turn this podcast into engaging shorts. Keep the important explanations, add clean captions and use my usual branding.">Copy Prompt</button>
+            </div>
+          </div>
+
+          <div class="decision-list">
+            <div class="decision-item">
+              <span><strong>Content Profile:</strong> Podcast &amp; Discourse Scoring</span>
+              <span class="decision-chip">mode: podcast</span>
+            </div>
+            <div class="decision-item">
+              <span><strong>Explanation Guard:</strong> Preserve setup &amp; full answers</span>
+              <span class="decision-chip">jump_cuts: false</span>
+            </div>
+            <div class="decision-item">
+              <span><strong>Captions:</strong> Non-overlapping crisp pill subtitles</span>
+              <span class="decision-chip">cap_preset: pill</span>
+            </div>
+            <div class="decision-item">
+              <span><strong>Branding:</strong> Recall saved creator handles safely</span>
+              <span class="decision-chip">profile: active</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Real Outputs Showcase -->
+    <section id="showcase" class="section">
+      <div class="container">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> Verified Real Outputs</div>
+        <h2 class="section-title">Actual clips rendered <span class="serif-accent">locally</span> on CPU.</h2>
+        <p class="section-lead">Every frame below was generated by the Cliptorx engine from licensed open media (`Tech QA: 100`, `-14 LUFS`, `1080x1920`). Source files remained byte-for-byte untouched.</p>
+
+        <div class="showcase-grid">
+          <article class="showcase-card">
+            <div class="showcase-img-wrap">
+              <img src="./assets/demo-podcast.jpg" alt="Rendered 9:16 FBI podcast clip" loading="lazy" />
+            </div>
+            <div class="showcase-meta">
+              <span class="meta-pill">Podcast</span>
+              <span class="meta-pill">Blur + Pill</span>
+              <span class="meta-pill">Tech QA: 100</span>
+            </div>
+            <h3>12.6-Minute Podcast &amp; NL Refinement</h3>
+            <p>Processed in 151.82s (71.17s on interrupted resume). Refined via natural language to smaller captions, +2.0s extension, and collision-free social badges.</p>
+            <div class="attribution">Source: <em>Inside the FBI Podcast</em> (Public Domain, Wikimedia Commons).</div>
+          </article>
+
+          <article class="showcase-card">
+            <div class="showcase-img-wrap">
+              <img src="./assets/demo-lecture.jpg" alt="Rendered 9:16 Stanford lecture clip" loading="lazy" />
+            </div>
+            <div class="showcase-meta">
+              <span class="meta-pill">Education</span>
+              <span class="meta-pill">Full-Frame Blur</span>
+              <span class="meta-pill">Tech QA: 100</span>
+            </div>
+            <h3>39.2-Minute University Slide Lecture</h3>
+            <p>Processed in 270.57s (1283.9 MB peak RAM). Preserves 100% of presentation slides, diagrams, and the top-right lecturer webcam uncropped.</p>
+            <div class="attribution">Source: <em>Abuse on the blockchain</em> by Molly White (CC BY 3.0, Wikimedia Commons).</div>
+          </article>
+
+          <article class="showcase-card">
+            <div class="showcase-img-wrap">
+              <img src="./assets/demo-vlog.jpg" alt="Rendered 9:16 two-person vlog clip" loading="lazy" />
+            </div>
+            <div class="showcase-meta">
+              <span class="meta-pill">Travel / Vlog</span>
+              <span class="meta-pill">Minimal Captions</span>
+              <span class="meta-pill">Tech QA: 100</span>
+            </div>
+            <h3>Multi-Video Field Vlog Directory</h3>
+            <p>Batch-ingested folder of 1080p field vlogs rendered into individual publish packages (<code>final.mp4</code>, <code>clean.mp4</code>, <code>.srt</code>, thumbnail, and QA sheets).</p>
+            <div class="attribution">Source: <em>CBP Super Bowl LII Countdown Day 3</em> (Public Domain, Wikimedia Commons).</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy & Open Source -->
+    <section class="section section-alt">
+      <div class="container">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> Privacy &amp; Open Source</div>
+        <h2 class="section-title">Local-first by design. <span class="serif-accent">Yours</span> forever.</h2>
+        <p class="section-lead">Cliptorx is MIT-licensed open-source software. No accounts, no subscriptions, and no mandatory cloud APIs.</p>
+
+        <div class="privacy-grid">
+          <article class="privacy-card">
+            <h3>Zero Uploads &amp; Zero Telemetry</h3>
+            <p>Faster-Whisper transcription, OpenCV framing, FFmpeg rendering, SQLite checkpointing, and the optional Web Studio (<code>127.0.0.1</code>) run strictly on your own machine.</p>
+          </article>
+          <article class="privacy-card">
+            <h3>Compatible with Your Existing AI Agent</h3>
+            <p>Works with Google Antigravity, Claude Code, OpenAI Codex, Cursor, Gemini CLI, GitHub Copilot, and OpenCode—plus 100% offline <code>--brain heuristic</code> or local Ollama. (Third-party IDE agents may have their own usage terms.)</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download Section -->
+    <section id="download" class="section">
+      <div class="container">
+        <div class="download-panel">
+          <div>
+            <div class="eyebrow" style="color:var(--peach);"><span class="eyebrow-dot" style="background:var(--peach);"></span> Public Beta &bull; v0.3.0-beta.4</div>
+            <h2>Start clipping locally in minutes.</h2>
+            <p>Download the standalone Cliptorx engine or the portable cross-agent skill (which requires the installed Cliptorx engine).</p>
+            <div class="download-actions">
+              <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.4/cliptorx-v0.3.0b4.zip" class="btn btn-ivory">Download Cliptorx ZIP</a>
+              <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.4/cliptorx-skill-v0.3.0b4.zip" class="btn btn-outline-ivory">Portable Agent Skill ZIP</a>
+              <a href="https://github.com/Shraddhariyer/cliptorx" class="btn btn-outline-ivory" target="_blank" rel="noopener">GitHub Repository</a>
+            </div>
+            <div class="doc-links">
+              <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/docs/INSTALLATION.md" target="_blank" rel="noopener">Installation Docs</a>
+              <a href="https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.4" target="_blank" rel="noopener">Release Notes</a>
+              <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/docs/REAL_WORLD_ACCEPTANCE.md" target="_blank" rel="noopener">Acceptance Report</a>
+              <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.4/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a>
+            </div>
+          </div>
+
+          <div class="checksum-box">
+            <strong>Verified SHA-256 Checksums (v0.3.0b4)</strong>
+            <div style="margin-top:8px;">cliptorx-v0.3.0b4.zip</div>
+            <code>c3ae7da3ea5e313e15757f65b59b965ebbd3b2fdabbd4e4f8beb9cf54f6ce88a</code>
+            <div>cliptorx-skill-v0.3.0b4.zip</div>
+            <code>020b65634c31047054e2389ae02983baf699e92d9f000488c96867ace11a9745</code>
+          </div>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="footer container">
-    <span><strong>Cliptorx</strong> v0.3.0b4 (<code>v0.3.0-beta.4</code>) &bull; Raw footage. Refined stories. &bull; MIT License</span>
-    <span>
-      <a href="https://github.com/Shraddhariyer/cliptorx" target="_blank" rel="noopener">GitHub</a> &bull;
-      <a href="https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.4" target="_blank" rel="noopener">Releases</a> &bull;
-      <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a> &bull;
-      <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/docs/AGENT_GUIDE.md" target="_blank" rel="noopener">Agent Guide</a> &bull;
-      <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/docs/MCP_INTEGRATION.md" target="_blank" rel="noopener">MCP</a> &bull;
-      <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/docs/REAL_WORLD_ACCEPTANCE.md" target="_blank" rel="noopener">Acceptance Report</a>
-    </span>
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span><strong>Cliptorx</strong> v0.3.0-beta.4 &bull; Raw footage. Refined stories. &bull; MIT License</span>
+      <div class="footer-links">
+        <a href="https://github.com/Shraddhariyer/cliptorx" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/docs/AGENT_GUIDE.md" target="_blank" rel="noopener">Documentation</a>
+        <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+        <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      </div>
+    </div>
   </footer>
 
   <script src="./app.js"></script>
