@@ -1,134 +1,78 @@
-// Mobile Navigation Toggle
-const navToggle = document.getElementById("navToggle");
-const navLinks = document.getElementById("navLinks");
-if (navToggle && navLinks) {
-  navToggle.addEventListener("click", () => {
-    const isOpen = navLinks.classList.toggle("open");
-    navToggle.setAttribute("aria-expanded", String(isOpen));
-  });
-  navLinks.querySelectorAll("a").forEach((link) => {
-    link.addEventListener("click", () => {
-      navLinks.classList.remove("open");
-      navToggle.setAttribute("aria-expanded", "false");
-    });
-  });
-}
+const PRESET_INFO = {
+  pill: "Dark translucent rounded pill card behind speech so captions stay readable over slides, cameras, or dynamic motion.",
+  minimal: "Clean editorial lower-third typography designed for interviews, lectures, and documentaries.",
+  cinematic: "Un-uppercased film-grade subtitle styling (supports dual-language native + English lines).",
+  hormozi: "Punchy uppercase active-word pop emphasis built for high-tempo vertical hooks.",
+  mrbeast: "Bold outline + hard drop shadow + dual-accent highlight for energetic creator reels.",
+  karaoke: "Smooth sequential word highlight synchronized to Faster-Whisper word timestamps."
+};
 
-// Interactive Transformation Section
-const TRANSFORM_DATA = {
-  highlights: {
-    title: "Multimodal Highlight Detection",
-    desc: "Combines acoustic energy, conversational Q&A cues, optical motion, scene cuts, and chat spikes—scoring quiet insightful moments alongside high-energy action.",
-    img: "./assets/demo-podcast.jpg",
-    alt: "Real rendered 9:16 FBI podcast clip with title card and pill captions",
-    bullets: [
-      "Preserves setup questions and complete answers instead of cutting mid-thought.",
-      "Supports silent visual highlights (demos, gameplay, fitness) via OpenCV motion deltas.",
-      "Quality-first gating avoids padding weak filler clips."
-    ]
+const LAYOUT_CONFIG = {
+  duo: {
+    desc: "Podcast & Interview Duo Split: stacks two speakers vertically with balanced headroom and speaker-colored captions.",
+    render: (el) => {
+      el.innerHTML = `<div class="pane-cam" style="height:50%">SPEAKER 1</div><div class="pane-cam" style="height:50%;border-color:var(--cyan);color:var(--cyan)">SPEAKER 2</div>`;
+    }
   },
-  reframe: {
-    title: "Intelligent Reframing & Speaker Tracking",
-    desc: "Adapts 16:9, 8K, or portrait sources into 9:16, 4:5, 1:1, or 16:9 using YuNet face detection, active-speaker crop, duo split, or full-frame blur.",
-    img: "./assets/demo-lecture.jpg",
-    alt: "Real rendered 9:16 Stanford lecture clip preserving full slide and corner webcam",
-    bullets: [
-      "Full-frame blur keeps presentation slides, hands, and posture 100% uncropped.",
-      "Active-speaker crop and duo split center speakers smoothly without jarring cuts.",
-      "Separate gaming stack and PiP layouts protect minimaps and HUDs."
-    ]
+  blur: {
+    desc: "Lectures, Fitness & Product Full-Frame Blur: keeps 100% of slides, diagrams, full-body posture, or product demos uncropped.",
+    render: (el) => {
+      el.innerHTML = `<div class="pane-game" style="height:100%;padding:12px;flex-direction:column;text-align:center"><div style="font-size:0.72rem;color:var(--accent);margin-bottom:6px">100% UNCROPPED</div><div>SLIDES / BODY / PRODUCT DEMO</div></div>`;
+    }
   },
-  captions: {
-    title: "Zero-Overlap Captions & Silence Removal",
-    desc: "Faster-Whisper word-level timestamps power 6 ASS presets, Hinglish Romanization, speaker colors, and optional jump-cut silence trimming.",
-    img: "./assets/demo-vlog.jpg",
-    alt: "Real rendered 9:16 vlog clip with clean lower-third highlight caption",
-    bullets: [
-      "Strict non-overlapping ASS Dialogue timing eliminates double-rendered flicker.",
-      "Automatic Hinglish code-switching recovery and custom creator glossaries.",
-      "Optional silence removal trims dead air while preserving breathing room."
-    ]
+  crop: {
+    desc: "Active-Speaker Smart Crop: centers and tracks the speaking subject smoothly across portrait 9:16, 4:5, or 1:1 exports.",
+    render: (el) => {
+      el.innerHTML = `<div class="pane-cam" style="height:100%;flex-direction:column;gap:6px"><div>ACTIVE SPEAKER TRACKING</div><div style="font-size:0.66rem;color:var(--muted)">YuNet Face + Voice Focus</div></div>`;
+    }
   },
-  branding: {
-    title: "Collision-Free Branding & Platform Exports",
-    desc: "Places vector social badges, logos, title cards, and CTAs clear of faces, captions, and HUDs—plus clean.mp4 masters, .srt/.vtt, and thumbnails.",
-    img: "./assets/demo-podcast.jpg",
-    alt: "Real rendered 9:16 podcast clip showing collision-avoided YouTube and Instagram handles",
-    bullets: [
-      "Unified collision planner relocates or resizes overlays before rendering.",
-      "Zero forced Cliptorx watermarks—branding is 100% creator-controlled.",
-      "Exports publish-ready folders with metadata, hashtags, and QA reports."
-    ]
+  stack: {
+    desc: "Presenter / Gaming Stack & PiP: separates webcam facecam from screen share or gameplay HUD with zero overlay collisions.",
+    render: (el) => {
+      el.innerHTML = `<div class="pane-cam" style="height:40%">PRESENTER CAM</div><div class="pane-game" style="height:60%">SCREEN / GAMEPLAY HUD</div>`;
+    }
   }
 };
 
-document.querySelectorAll(".tab-pill").forEach((btn) => {
+document.querySelectorAll(".preset-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-pill").forEach((b) => {
+    document.querySelectorAll(".preset-btn").forEach((b) => {
       b.classList.remove("active");
-      b.setAttribute("aria-selected", "false");
+      b.setAttribute("aria-pressed", "false");
     });
     btn.classList.add("active");
-    btn.setAttribute("aria-selected", "true");
-    const key = btn.dataset.transform;
-    const item = TRANSFORM_DATA[key];
-    if (!item) return;
-    document.getElementById("transformTitle").textContent = item.title;
-    document.getElementById("transformDesc").textContent = item.desc;
-    const img = document.getElementById("transformImg");
-    img.src = item.img;
-    img.alt = item.alt;
-    const ul = document.getElementById("transformBullets");
-    ul.innerHTML = item.bullets.map((b) => `<li>${b}</li>`).join("");
+    btn.setAttribute("aria-pressed", "true");
+    const preset = btn.dataset.preset;
+    const cap = document.getElementById("previewCaption");
+    if (cap) cap.className = "phone-caption style-" + preset;
+    const desc = document.getElementById("presetDesc");
+    if (desc) desc.textContent = PRESET_INFO[preset] || "";
   });
 });
 
-// Interactive Editing Playground
-const pgCanvas = document.getElementById("pgCanvas");
-const pgCaption = document.getElementById("pgCaption");
-const pgFrameBox = document.getElementById("pgFrameBox");
-const pgWm = document.getElementById("pgWm");
-const pgWmToggle = document.getElementById("pgWmToggle");
-
-const FRAME_LABELS = {
-  duo: ["Podcast Duo Split", "Speaker 1 (top) + Speaker 2 (bottom)"],
-  blur: ["Full-Frame Blur", "100% of slides, posture, or product preserved"],
-  crop: ["Active-Speaker Crop", "YuNet face + voice tracking centered"],
-  stack: ["Presenter / Gaming Stack", "Webcam top + main canvas bottom"]
-};
-
-document.querySelectorAll("[data-pg-caption]").forEach((btn) => {
+document.querySelectorAll(".layout-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll("[data-pg-caption]").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".layout-btn").forEach((b) => {
+      b.classList.remove("active");
+      b.setAttribute("aria-pressed", "false");
+    });
     btn.classList.add("active");
-    pgCaption.className = "pg-caption style-" + btn.dataset.pgCaption;
+    btn.setAttribute("aria-pressed", "true");
+    const mode = btn.dataset.layout;
+    const target = document.getElementById("layoutPreviewPane");
+    const desc = document.getElementById("layoutDesc");
+    if (target && LAYOUT_CONFIG[mode]) {
+      LAYOUT_CONFIG[mode].render(target);
+      if (desc) desc.textContent = LAYOUT_CONFIG[mode].desc;
+    }
   });
 });
 
-document.querySelectorAll("[data-pg-ratio]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll("[data-pg-ratio]").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    pgCanvas.className = "pg-canvas ratio-" + btn.dataset.pgRatio;
-  });
-});
-
-document.querySelectorAll("[data-pg-frame]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll("[data-pg-frame]").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    const info = FRAME_LABELS[btn.dataset.pgFrame] || FRAME_LABELS.duo;
-    pgFrameBox.innerHTML = `<strong>${info[0]}</strong><span>${info[1]}</span>`;
-  });
-});
-
-if (pgWmToggle && pgWm) {
-  pgWmToggle.addEventListener("change", () => {
-    pgWm.classList.toggle("hidden", !pgWmToggle.checked);
-  });
+const layoutPane = document.getElementById("layoutPreviewPane");
+if (layoutPane) {
+  LAYOUT_CONFIG.duo.render(layoutPane);
 }
 
-// Copy Prompt Buttons
 document.querySelectorAll(".copy-btn").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const text = btn.dataset.copy || "";
