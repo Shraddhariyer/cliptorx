@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -10,14 +11,20 @@ from typing import Any
 import yaml
 from PIL import Image, ImageDraw
 
-from . import produce, qa
+from . import creator, produce, qa, security
 from .common import Problem, clock, probe, read_json, run, write_json
 
 REVIEW_FIXES = (
     "move_captions_up",
+    "smaller_captions",
     "shrink_watermark",
     "preserve_hud",
     "reduce_zooms",
+    "professional_style",
+    "duo_speakers",
+    "preserve_slides",
+    "remove_bgm",
+    "generate_clean",
     "extend_end",
     "bgm_db_adjust",
 )
@@ -263,6 +270,9 @@ def apply_review_adjustments(
         if fix == "move_captions_up":
             cur_y = float(meta.get("cap_y") or base_cfg.get("cap_y") or 0.70)
             overrides["cap_y"] = round(max(0.45, cur_y - 0.08), 2)
+        elif fix == "smaller_captions":
+            cur_sz = int(meta.get("cap_size") or base_cfg.get("cap_size") or 82)
+            overrides["cap_size"] = max(44, int(round(cur_sz * 0.82)))
         elif fix == "shrink_watermark":
             cur_s = float(meta.get("watermark_scale") or base_cfg.get("watermark_scale") or 1.0)
             overrides["watermark_scale"] = round(max(0.55, cur_s * 0.78), 2)
@@ -271,7 +281,21 @@ def apply_review_adjustments(
             overrides["preserve_hud"] = True
         elif fix == "reduce_zooms":
             overrides["punch_zoom"] = False
-            overrides["max_zooms"] = 1
+            overrides["max_zooms"] = 0
+        elif fix == "professional_style":
+            overrides["editing_style"] = "minimal"
+            overrides["cap_preset"] = "pill"
+            overrides["punch_zoom"] = False
+            overrides["max_zooms"] = 0
+        elif fix == "duo_speakers":
+            overrides["layout"] = "duo"
+        elif fix == "preserve_slides":
+            overrides["layout"] = "blur"
+            overrides["preserve_full_frame"] = True
+        elif fix == "remove_bgm":
+            overrides["bgm"] = ""
+        elif fix == "generate_clean":
+            overrides["export_clean"] = True
         elif fix == "extend_end":
             cur_len = float(meta.get("length") or 0.0)
             if cur_len > 0:
@@ -572,3 +596,268 @@ def write_project_summary(
     summary_path = project_dir / "PROJECT_SUMMARY.md"
     summary_path.write_text("\n".join(lines), encoding="utf-8")
     return summary_path
+
+
+def parse_refinement_instruction(
+    prompt: str,
+    cur_meta: dict[str, Any] | None = None,
+    base_cfg: dict[str, Any] | None = None,
+    data_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Compile natural-language post-render refinement instructions into `rerender_clip` & prune actions."""
+    text = str(prompt or "").strip()
+    low = text.lower()
+    meta = cur_meta or {}
+    cfg = base_cfg or {}
+    overrides: dict[str, Any] = {}
+    notes: list[str] = []
+    extend_delta = 0.0
+    prune_weak = False
+    prune_min_score: int | None = None
+
+    if re.search(r"\b(?:captions?|subtitles?|text)\b[^.\n]{0,28}\b(?:smaller|tinier|reduce|shrink|smaller size)\b|\bsmaller\s+(?:captions?|subtitles?)\b", low):
+        cur_sz = int(meta.get("cap_size") or cfg.get("cap_size") or 82)
+        overrides["cap_size"] = max(44, int(round(cur_sz * 0.82)))
+        notes.append(f"Reduced cap_size to {overrides['cap_size']}")
+    elif re.search(r"\b(?:captions?|subtitles?|text)\b[^.\n]{0,28}\b(?:bigger|larger|increase)\b|\b(?:bigger|larger)\s+(?:captions?|subtitles?)\b", low):
+        cur_sz = int(meta.get("cap_size") or cfg.get("cap_size") or 82)
+        overrides["cap_size"] = min(120, int(round(cur_sz * 1.18)))
+        notes.append(f"Increased cap_size to {overrides['cap_size']}")
+
+    if re.search(r"\b(?:remove|disable|no|without|stop|drop)\b[^.\n]{0,28}\bzooms?\b", low):
+        overrides["punch_zoom"] = False
+        overrides["max_zooms"] = 0
+        notes.append("Disabled punch zoom effects")
+
+    if any(k in low for k in ("more professional", "make the editing professional", "less flashy", "calm editing", "cleaner edit")):
+        overrides["editing_style"] = "minimal"
+        overrides["cap_preset"] = "pill"
+        overrides["punch_zoom"] = False
+        overrides["max_zooms"] = 0
+        notes.append("Switched to restrained professional look (editing_style='minimal', cap_preset='pill', zero zoom bursts)")
+
+    if any(k in low for k in ("both speakers", "keep both", "side by side", "two speakers visible")):
+        overrides["layout"] = "duo"
+        notes.append("Switched layout to 'duo' to keep both speakers visible")
+    elif any(k in low for k in ("slides", "presentation", "diagrams", "entire body", "full body", "keep hands", "without cropping")):
+        overrides["layout"] = "blur"
+        overrides["preserve_full_frame"] = True
+        notes.append("Switched layout to 'blur' with preserve_full_frame=True")
+
+    if re.search(r"\b(?:remove|drop|disable|no|without|strip|mute)\b[^.\n]{0,28}\b(?:background\s+music|bgm|music)\b", low):
+        overrides["bgm"] = ""
+        notes.append("Removed background music track")
+
+    for raw_pos, norm_pos in (
+        ("top-left", "top-left"), ("top left", "top-left"),
+        ("top-right", "top-right"), ("top right", "top-right"),
+        ("bottom-left", "bottom-left"), ("bottom left", "bottom-left"),
+        ("bottom-right", "bottom-right"), ("bottom right", "bottom-right"),
+    ):
+        if raw_pos in low and any(k in low for k in ("watermark", "position", "handle", "logo", "move")):
+            overrides["watermark_pos"] = norm_pos
+            notes.append(f"Moved watermark_pos to '{norm_pos}'")
+            break
+
+    if re.search(r"(?:watermark|logo)[^.\n]{0,20}\b(?:smaller|shrink|subtle)\b|\bsmaller\s+watermark\b", low):
+        cur_s = float(meta.get("watermark_scale") or cfg.get("watermark_scale") or 1.0)
+        overrides["watermark_scale"] = round(max(0.55, cur_s * 0.78), 2)
+        notes.append(f"Scaled watermark to {overrides['watermark_scale']}")
+
+    new_handles: dict[str, str] = {}
+    for plat in ("youtube", "instagram", "tiktok", "twitch", "kick"):
+        m_h = re.search(rf"{plat}[^@\n]{{0,24}}(@[A-Za-z0-9_.-]+)", text, re.I)
+        if m_h:
+            new_handles[plat] = m_h.group(1)
+    if not new_handles and any(k in low for k in ("handles", "youtube", "instagram")) and any(k in low for k in ("add", "include", "show", "use")):
+        dd = data_dir or (Path(cfg["_data_dir"]) if cfg.get("_data_dir") else None)
+        prof = creator.load_profile(data_dir=dd)
+        if prof and prof.social_handles:
+            for plat in ("youtube", "instagram", "tiktok", "twitch", "kick"):
+                if plat in prof.social_handles and (plat in low or "handle" in low):
+                    new_handles[plat] = prof.social_handles[plat]
+    if new_handles:
+        merged_sh = dict(meta.get("social_handles") or cfg.get("social_handles") or {})
+        merged_sh.update(new_handles)
+        overrides["social_handles"] = merged_sh
+        notes.append(f"Added social handles: {', '.join(f'{k}={v}' for k, v in merged_sh.items())}")
+
+    if any(k in low for k in ("clean version", "without captions", "without caption", "no-caption version")):
+        overrides["export_clean"] = True
+        notes.append("Enabled clean.mp4 export without burned-in captions/overlays")
+
+    if any(k in low for k in ("extend", "complete explanation", "finish the sentence", "longer ending", "preserve the punchline")):
+        m_sec = re.search(r"\bby\s+(\d+(?:\.\d+)?)\s*(?:s|sec|seconds)\b", low)
+        extend_delta = min(8.0, max(1.0, float(m_sec.group(1)))) if m_sec else 4.0
+        notes.append(f"Extending clip duration by up to +{extend_delta:.1f}s")
+
+    if any(
+        k in low
+        for k in (
+            "not interesting enough",
+            "remove weak",
+            "drop weak",
+            "remove clips below",
+            "remove low",
+            "remove boring",
+        )
+    ):
+        prune_weak = True
+        m_sc = re.search(r"\b(?:below|under|<)\s*(\d{1,2})\b", low)
+        prune_min_score = int(m_sc.group(1)) if m_sc else None
+        notes.append(
+            f"Pruning clips below score {prune_min_score}"
+            if prune_min_score is not None
+            else "Pruning weak or lowest-scoring clip(s)"
+        )
+
+    return {
+        "overrides": overrides,
+        "extend_delta": extend_delta,
+        "prune_weak": prune_weak,
+        "prune_min_score": prune_min_score,
+        "notes": notes,
+    }
+
+
+def prune_clips(
+    project_dir: Path,
+    min_score: int | None = None,
+    drop_weakest: bool = False,
+    clip_ids: list[str] | None = None,
+    base_cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Remove weak or unwanted clips cleanly from `clips.json`, `publish/`, and `PROJECT_SUMMARY.md`."""
+    cj_path = project_dir / "clips.json"
+    clips_json = read_json(cj_path)
+    if not isinstance(clips_json, dict) or not isinstance(clips_json.get("clips"), list):
+        raise Problem(f"missing or invalid clips.json in {project_dir}")
+
+    clips = list(clips_json["clips"])
+    if not clips:
+        return {"ok": True, "removed": [], "kept": []}
+
+    explicit_drop = {str(x).strip() for x in (clip_ids or []) if str(x).strip()}
+    kept: list[dict[str, Any]] = []
+    removed: list[dict[str, Any]] = []
+
+    if explicit_drop:
+        for c in clips:
+            cid = str(c.get("id") or Path(str(c.get("file") or "")).stem)
+            (removed if cid in explicit_drop else kept).append(c)
+    else:
+        if min_score is not None:
+            thresh = int(min_score)
+            below = [c for c in clips if int(c.get("editorial_score") or c.get("score") or 0) < thresh]
+            for c in clips:
+                (removed if c in below else kept).append(c)
+        else:
+            below = [c for c in clips if int(c.get("editorial_score") or c.get("score") or 0) < 50]
+            if below and len(below) < len(clips):
+                for c in clips:
+                    (removed if c in below else kept).append(c)
+            elif drop_weakest and len(clips) > 1:
+                weakest = min(clips, key=lambda c: int(c.get("editorial_score") or c.get("score") or 0))
+                for c in clips:
+                    (removed if c is weakest else kept).append(c)
+            else:
+                kept = clips
+
+    pub_root = project_dir / "publish"
+    removed_ids: list[str] = []
+    for c in removed:
+        cid = str(c.get("id") or Path(str(c.get("file") or "")).stem)
+        removed_ids.append(cid)
+        if pub_root.is_dir():
+            pub_sub = security.safe_child(pub_root, _pub_folder_name(c))
+            if pub_sub.is_dir():
+                shutil.rmtree(pub_sub, ignore_errors=True)
+
+    clips_json["clips"] = kept
+    write_json(cj_path, clips_json)
+    qa_rep = qa.verify_project(project_dir, cfg=base_cfg, check_signals=True) if kept else {"passed": True, "clips": []}
+    populate_publish_folder(project_dir, kept, qa_report=qa_rep if kept else None)
+    cov = (clips_json.get("source") or {}).get("covered") or clips_json.get("covered") or [0.0, 0.0]
+    write_project_summary(
+        project_dir,
+        clips_json.get("source") or {"name": project_dir.name, "url": ""},
+        kept,
+        qa_report=qa_rep if kept else None,
+        cfg=base_cfg,
+        lo=float(cov[0] or 0.0) if len(cov) == 2 else 0.0,
+        hi=float(cov[1] or 0.0) if len(cov) == 2 else 0.0,
+    )
+    return {
+        "ok": True,
+        "removed": removed_ids,
+        "kept": [str(c.get("id") or "") for c in kept],
+    }
+
+
+def apply_refinement_instruction(
+    project_dir: Path,
+    prompt: str,
+    clip_id: str | None = None,
+    base_cfg: dict[str, Any] | None = None,
+    data_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Execute natural-language post-render edits or pruning without source modifications."""
+    cj_path = project_dir / "clips.json"
+    clips_json = read_json(cj_path)
+    if not isinstance(clips_json, dict) or not isinstance(clips_json.get("clips"), list):
+        raise Problem(f"missing or invalid clips.json in {project_dir}")
+
+    cfg = dict(base_cfg or {})
+    first_meta: dict[str, Any] = {}
+    if clips_json["clips"]:
+        first_cid = clip_id or str(clips_json["clips"][0].get("id") or "")
+        cap_f = project_dir / ".studio" / first_cid / "captions.json"
+        if cap_f.is_file():
+            first_meta = (read_json(cap_f, {}) or {}).get("meta") or {}
+
+    parsed = parse_refinement_instruction(prompt, cur_meta=first_meta, base_cfg=cfg, data_dir=data_dir)
+    pruned: dict[str, Any] | None = None
+    if parsed["prune_weak"]:
+        pruned = prune_clips(
+            project_dir,
+            min_score=parsed["prune_min_score"],
+            drop_weakest=True,
+            base_cfg=cfg,
+        )
+        clips_json = read_json(cj_path, {}) or clips_json
+
+    updated: list[dict[str, Any]] = []
+    if parsed["overrides"] or parsed["extend_delta"] > 0.0:
+        for c in clips_json.get("clips") or []:
+            cid = str(c.get("id") or Path(str(c.get("file") or "")).stem)
+            if clip_id and cid != clip_id:
+                continue
+            ov = dict(parsed["overrides"])
+            if parsed["extend_delta"] > 0.0:
+                cap_data = read_json(project_dir / ".studio" / cid / "captions.json", {}) or {}
+                c_meta = cap_data.get("meta") or {}
+                cur_len = float(c_meta.get("length") or c.get("seconds") or 0.0)
+                if cur_len > 0:
+                    ov["length"] = round(cur_len + parsed["extend_delta"], 2)
+            updated.append(produce.rerender_clip(project_dir, cid, ov, cfg))
+        refreshed = read_json(cj_path, {}) or clips_json
+        qa_rep = qa.verify_project(project_dir, cfg=cfg, check_signals=True)
+        populate_publish_folder(project_dir, refreshed.get("clips") or [], qa_report=qa_rep)
+        cov = (refreshed.get("source") or {}).get("covered") or refreshed.get("covered") or [0.0, 0.0]
+        write_project_summary(
+            project_dir,
+            refreshed.get("source") or {"name": project_dir.name, "url": ""},
+            refreshed.get("clips") or [],
+            qa_report=qa_rep,
+            cfg=cfg,
+            lo=float(cov[0] or 0.0) if len(cov) == 2 else 0.0,
+            hi=float(cov[1] or 0.0) if len(cov) == 2 else 0.0,
+        )
+
+    return {
+        "ok": True,
+        "notes": parsed["notes"],
+        "pruned": pruned,
+        "rerendered": [u["id"] for u in updated],
+        "overrides": parsed["overrides"],
+    }

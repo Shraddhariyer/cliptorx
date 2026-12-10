@@ -595,31 +595,68 @@ def build_mcp_server(
     @_safe_tool
     def edit_and_rerender_clip(
         project_dir: str,
-        clip_id: str,
+        clip_id: str | None = None,
+        prompt: str | None = None,
         cap_preset: str | None = None,
+        cap_size: int | None = None,
         layout: str | None = None,
+        editing_style: str | None = None,
+        punch_zoom: bool | None = None,
         title: str | None = None,
         watermark: str | None = None,
+        watermark_pos: str | None = None,
+        social_handles: dict[str, str] | None = None,
+        remove_bgm: bool = False,
+        export_clean: bool | None = None,
+        extend_sec: float | None = None,
         review_fixes: list[str] | None = None,
         fast: bool = False,
     ) -> dict[str, Any]:
-        """Re-render a clip from cached Studio state or apply bounded review adjustments."""
+        """Re-render clip(s) from cached Studio state, apply NL refinements/pruning, or run bounded review fixes."""
         pdir = rt.validate_path(project_dir, must_exist=True)
-        cid = security.validate_safe_id(clip_id, "clip_id")
+        cid = security.validate_safe_id(clip_id, "clip_id") if clip_id else None
         cfg = config.load(data_dir=rt.data_dir)
         with contextlib.redirect_stdout(sys.stderr):
+            if prompt:
+                ref = review.apply_refinement_instruction(pdir, prompt, clip_id=cid, base_cfg=cfg, data_dir=rt.data_dir)
+                return {"ok": True, "mode": "nl_refine", "refined": ref}
             if review_fixes:
+                if not cid:
+                    raise Problem("clip_id is required when applying review_fixes")
                 res = review.apply_review_adjustments(pdir, cid, review_fixes, cfg)
                 return {"ok": bool(res.get("ok", True)), "mode": "review_fixes", "result": res}
+            if not cid:
+                raise Problem("provide either clip_id or prompt")
             overrides: dict[str, Any] = {"fast": fast}
             if cap_preset:
                 overrides["cap_preset"] = cap_preset
+            if cap_size is not None:
+                overrides["cap_size"] = cap_size
             if layout:
                 overrides["layout"] = layout
+            if editing_style:
+                overrides["editing_style"] = editing_style
+            if punch_zoom is not None:
+                overrides["punch_zoom"] = punch_zoom
+                if not punch_zoom:
+                    overrides["max_zooms"] = 0
             if title is not None:
                 overrides["title"] = title
             if watermark is not None:
                 overrides["watermark"] = watermark
+            if watermark_pos:
+                overrides["watermark_pos"] = watermark_pos
+            if social_handles is not None:
+                overrides["social_handles"] = social_handles
+            if remove_bgm:
+                overrides["bgm"] = ""
+            if export_clean is not None:
+                overrides["export_clean"] = export_clean
+            if extend_sec is not None:
+                cap_meta = (read_json(pdir / ".studio" / cid / "captions.json", {}) or {}).get("meta") or {}
+                cur_len = float(cap_meta.get("length") or 0.0)
+                if cur_len > 0:
+                    overrides["length"] = round(cur_len + float(extend_sec), 2)
             res = produce.rerender_clip(pdir, cid, overrides, cfg)
         return {"ok": True, "mode": "rerender", "clip": res}
 

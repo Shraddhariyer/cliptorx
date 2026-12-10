@@ -740,12 +740,14 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
     studio_dir.mkdir(parents=True, exist_ok=True)
     studio_src = studio_dir / "src.mp4"
     if cfg.get("keep_src", True):
-        # Store trimmed source slice starting at active_offset for instant Studio re-renders
+        # Store trimmed source slice with up to 8s trailing headroom so "extend clip" refinements have real frames
+        tail_headroom = min(8.0, max(0.0, float(info.get("duration") or 0.0) - (active_offset + active_length)))
+        keep_dur = active_length + (tail_headroom if active_part == src_part else 0.0)
         if active_part == src_part and active_offset > 0.05:
             run(
                 [
                     "ffmpeg", "-y", "-v", "error", "-nostdin",
-                    "-ss", f"{active_offset:.3f}", "-t", f"{active_length:.3f}", "-i", str(active_part),
+                    "-ss", f"{active_offset:.3f}", "-t", f"{keep_dur:.3f}", "-i", str(active_part),
                     "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "192k", str(studio_src),
                 ],
@@ -841,13 +843,22 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
             "hashtags": pick.get("hashtags", []),
             "look": look,
             "cap_preset": cfg.get("cap_preset", "hormozi"),
+            "cap_size": int(cfg.get("cap_size", 82)),
             "cap_y": cfg.get("cap_y", 0.70),
             "cap_color": cfg.get("cap_color", "FFFFFF"),
             "cap_active": cfg.get("cap_active", "FFD400"),
             "title_style": cfg.get("title_style", "pill"),
             "layout": cfg.get("layout", "auto"),
+            "preserve_full_frame": bool(cfg.get("preserve_full_frame", False)),
+            "editing_style": str(cfg.get("editing_style") or "custom"),
+            "punch_zoom": bool(cfg.get("punch_zoom", False)),
+            "max_zooms": int(cfg.get("max_zooms", 3)),
+            "bgm": cfg.get("bgm"),
+            "bgm_db": float(cfg.get("bgm_db", -24.0)),
             "cam": list(ctx["cam"]) if ctx.get("cam") else None,
             "watermark": cfg.get("watermark"),
+            "watermark_pos": cfg.get("watermark_pos", "bottom-right"),
+            "social_handles": dict(cfg.get("social_handles") or {}),
             "spike_times": spike_times,
         },
     )
@@ -934,20 +945,46 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
         length = min(length, src_dur)
 
     cfg = dict(base_cfg)
+    style_changed = "editing_style" in overrides and overrides["editing_style"] and overrides["editing_style"] != meta.get("editing_style")
+    style_owned = {
+        "cap_preset", "color_preset", "jump_cuts", "punch_zoom", "max_zooms",
+        "zoom_intensity", "fade_io", "progress_bar", "speed_factor",
+        "audio_denoise", "audio_compress", "bgm_ducking", "lower_third",
+    }
+    nullable_keys = {"bgm", "watermark", "cta_text", "brand_kit"}
     for k in (
         "cap_preset", "cap_y", "cap_color", "cap_active", "cap_size", "cap_words",
-        "cap_upper", "title_style", "layout", "watermark", "watermark_pos",
-        "watermark_opacity", "watermark_mode", "watermark_scale", "punch_zoom",
-        "max_zooms", "zoom_intensity", "color_preset", "fade_io", "progress_bar",
-        "speed_factor", "freeze_frames", "freeze_hold_sec", "audio_denoise",
-        "audio_compress", "bgm_ducking", "brand_kit", "social_handles",
-        "cta_text", "cta_placement", "bgm_db", "loudness",
-        "game_preset", "preserve_hud", "editing_style",
+        "cap_upper", "title_style", "layout", "preserve_full_frame", "watermark",
+        "watermark_pos", "watermark_opacity", "watermark_mode", "watermark_scale",
+        "punch_zoom", "max_zooms", "zoom_intensity", "color_preset", "fade_io",
+        "progress_bar", "speed_factor", "freeze_frames", "freeze_hold_sec",
+        "audio_denoise", "audio_compress", "bgm_ducking", "brand_kit",
+        "social_handles", "cta_text", "cta_placement", "bgm", "bgm_db", "loudness",
+        "game_preset", "preserve_hud", "editing_style", "export_clean",
     ):
-        if k in overrides and overrides[k] is not None:
-            cfg[k] = overrides[k]
-        elif k in meta and meta[k] is not None:
+        if k in overrides:
+            if overrides[k] is None and k in nullable_keys:
+                cfg[k] = None
+            elif k == "bgm" and overrides[k] == "":
+                cfg[k] = None
+            elif overrides[k] is not None:
+                cfg[k] = overrides[k]
+        elif k in meta and meta[k] is not None and not (style_changed and k in style_owned):
             cfg[k] = meta[k]
+
+    # Mark overridden keys explicit so editing.apply_editing_style does not revert them
+    explicit = set(cfg.get("_explicit") or ())
+    if style_changed:
+        explicit -= style_owned
+    explicit.update(k for k in overrides if k != "editing_style" and k in cfg)
+    if overrides.get("editing_style") == "custom":
+        explicit.discard("editing_style")
+    cfg["_explicit"] = sorted(explicit)
+
+    # Refresh watermark string cleanly when social_handles were updated without explicit watermark string
+    if "social_handles" in overrides and "watermark" not in overrides:
+        sh = {k: str(v).strip() for k, v in (cfg.get("social_handles") or {}).items() if str(v).strip()}
+        cfg["watermark"] = "  •  ".join(f"{k.upper()}: {v}" for k, v in sh.items()) if sh else None
 
     title = overrides["title"] if "title" in overrides else meta.get("title")
     cam_override = overrides.get("cam", meta.get("cam"))
@@ -973,6 +1010,28 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
         spike_times=meta.get("spike_times"),
     )
 
+    clean_rel: str | None = None
+    if cfg.get("export_clean"):
+        clean_dest = outdir / "clean" / f"{clip_id}.mp4"
+        _render_from_source(
+            src,
+            0.0,
+            length,
+            words,
+            None,
+            work_tmp,
+            f"{clip_id}_clean",
+            clean_dest,
+            cfg,
+            memory,
+            forced_cam,
+            fast=bool(overrides.get("fast", False)),
+            spike_times=meta.get("spike_times"),
+            render_overlays=False,
+        )
+        clean_rel = f"clean/{clip_id}.mp4"
+        export_files.append(clean_dest)
+
     final_len = float(probe(dest).get("duration") or length)
     checks = outdir / "checks"
     checks.mkdir(exist_ok=True)
@@ -981,26 +1040,32 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
     except Problem:
         pass
 
+    applied_cfg = editing.apply_editing_style(cfg)
     meta.update({
         "title": title or "",
         "length": round(length, 3),
         "look": look,
-        "cap_preset": cfg.get("cap_preset"),
-        "cap_y": cfg.get("cap_y"),
-        "cap_color": cfg.get("cap_color"),
-        "cap_active": cfg.get("cap_active"),
-        "title_style": cfg.get("title_style"),
-        "layout": cfg.get("layout"),
+        "cap_preset": applied_cfg.get("cap_preset"),
+        "cap_size": int(applied_cfg.get("cap_size") or 82),
+        "cap_y": applied_cfg.get("cap_y"),
+        "cap_color": applied_cfg.get("cap_color"),
+        "cap_active": applied_cfg.get("cap_active"),
+        "title_style": applied_cfg.get("title_style"),
+        "layout": applied_cfg.get("layout"),
+        "preserve_full_frame": bool(applied_cfg.get("preserve_full_frame", False)),
+        "editing_style": str(applied_cfg.get("editing_style") or "custom"),
         "cam": list(forced_cam) if forced_cam else None,
-        "watermark": cfg.get("watermark"),
-        "watermark_pos": cfg.get("watermark_pos"),
-        "watermark_mode": cfg.get("watermark_mode"),
-        "watermark_scale": cfg.get("watermark_scale"),
-        "punch_zoom": cfg.get("punch_zoom"),
-        "max_zooms": cfg.get("max_zooms"),
-        "bgm_db": cfg.get("bgm_db"),
-        "game_preset": cfg.get("game_preset"),
-        "preserve_hud": cfg.get("preserve_hud"),
+        "watermark": applied_cfg.get("watermark"),
+        "watermark_pos": applied_cfg.get("watermark_pos"),
+        "watermark_mode": applied_cfg.get("watermark_mode"),
+        "watermark_scale": applied_cfg.get("watermark_scale"),
+        "social_handles": dict(applied_cfg.get("social_handles") or {}),
+        "punch_zoom": bool(applied_cfg.get("punch_zoom", False)),
+        "max_zooms": int(applied_cfg.get("max_zooms", 3)),
+        "bgm": applied_cfg.get("bgm"),
+        "bgm_db": applied_cfg.get("bgm_db"),
+        "game_preset": applied_cfg.get("game_preset"),
+        "preserve_hud": applied_cfg.get("preserve_hud"),
     })
     subs.save_captions_json(words, cap_file, meta=meta)
 
@@ -1012,11 +1077,17 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
                 c["title"] = title
                 c["look"] = look
                 c["seconds"] = round(final_len, 1)
+                if clean_rel:
+                    c["clean_file"] = clean_rel
                 if "caption" in overrides:
                     c["caption"] = overrides["caption"]
                 if "hashtags" in overrides:
                     c["hashtags"] = overrides["hashtags"]
         write_json(clips_meta_path, clips_json)
+        if (outdir / "publish").is_dir():
+            from . import review
+
+            review.populate_publish_folder(outdir, clips_json.get("clips") or [])
         if (outdir / "PROJECT_SUMMARY.md").is_file():
             from . import review
 
@@ -1025,7 +1096,7 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
                 outdir,
                 clips_json.get("source") or {"name": outdir.name, "url": ""},
                 clips_json.get("clips") or [],
-                cfg=cfg,
+                cfg=applied_cfg,
                 lo=float(cov[0] or 0.0) if len(cov) == 2 else 0.0,
                 hi=float(cov[1] or 0.0) if len(cov) == 2 else 0.0,
             )

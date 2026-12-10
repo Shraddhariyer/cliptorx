@@ -187,6 +187,7 @@ def parser() -> argparse.ArgumentParser:
     rev = sub.add_parser("review", help="generate visual QA review bundles or apply bounded review fixes")
     rev.add_argument("project_dir", help="project output directory containing clips.json / .studio/")
     rev.add_argument("--clip-id", help="optional single clip ID to review/fix")
+    rev.add_argument("--prompt", help="natural-language refinement instruction (e.g. 'Make the captions smaller')")
     rev.add_argument("--fix", help=f"comma-separated fixes: {', '.join(review.REVIEW_FIXES)}")
     rev.add_argument("--auto-fix", action="store_true", help="apply deterministic recommended fixes (bounded)")
     rev.add_argument("--max-attempts", type=int, default=2, help="maximum bounded auto-fix attempts per clip")
@@ -200,7 +201,19 @@ def parser() -> argparse.ArgumentParser:
     rr = sub.add_parser("rerender", help="re-render a clip from cached Studio state")
     rr.add_argument("folder", help="clip output directory containing .studio/")
     rr.add_argument("clip_id", help="clip stem ID (e.g. 01_mythpat-insane-moment)")
+    rr.add_argument("--prompt", help="natural-language edit instruction for this clip")
     rr.add_argument("--preset", dest="cap_preset", choices=list(config.CAPTION_PRESETS))
+    rr.add_argument("--cap-size", dest="cap_size", type=int, help="caption font size (e.g. 64)")
+    rr.add_argument("--style", dest="editing_style", choices=[
+        "custom", "viral_gaming", "clean_gaming", "cinematic", "podcast",
+        "educational", "storytelling", "funny_moments", "minimal", "high_energy",
+    ])
+    rr.add_argument("--no-zoom", dest="no_zoom", action="store_true", help="disable punch zoom bursts")
+    rr.add_argument("--no-bgm", dest="no_bgm", action="store_true", help="remove background music track")
+    rr.add_argument("--clean", dest="export_clean", action="store_true", help="also generate clean.mp4 without captions")
+    rr.add_argument("--watermark", help="watermark text")
+    rr.add_argument("--watermark-pos", dest="watermark_pos", choices=list(config.WATERMARK_POSITIONS))
+    rr.add_argument("--extend", dest="extend_sec", type=float, help="extend clip ending by N seconds (if headroom exists)")
     rr.add_argument("--title", help="new title bar text")
     rr.add_argument("--layout", choices=list(config.LAYOUT_MODES))
     rr.add_argument("--cam", help="facecam box x,y,w,h")
@@ -816,17 +829,51 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if rep["valid"] else 1
 
         if opts.command == "rerender":
-            cfg = config.load()
+            cfg = config.load(data_dir=_data_dir())
+            pdir = Path(opts.folder)
+            if getattr(opts, "prompt", None):
+                ref = review.apply_refinement_instruction(
+                    pdir,
+                    opts.prompt,
+                    clip_id=opts.clip_id,
+                    base_cfg=cfg,
+                    data_dir=_data_dir(),
+                )
+                if json_out:
+                    _emit_json({"ok": True, "refined": ref}, True)
+                else:
+                    say(f"refined {opts.clip_id} ({'; '.join(ref['notes'])})", "good")
+                return 0
             overrides: dict = {"fast": opts.fast}
             if opts.cap_preset:
                 overrides["cap_preset"] = opts.cap_preset
+            if getattr(opts, "cap_size", None) is not None:
+                overrides["cap_size"] = opts.cap_size
+            if getattr(opts, "editing_style", None):
+                overrides["editing_style"] = opts.editing_style
+            if getattr(opts, "no_zoom", False):
+                overrides["punch_zoom"] = False
+                overrides["max_zooms"] = 0
+            if getattr(opts, "no_bgm", False):
+                overrides["bgm"] = ""
+            if getattr(opts, "export_clean", False):
+                overrides["export_clean"] = True
+            if getattr(opts, "watermark", None) is not None:
+                overrides["watermark"] = opts.watermark
+            if getattr(opts, "watermark_pos", None):
+                overrides["watermark_pos"] = opts.watermark_pos
+            if getattr(opts, "extend_sec", None):
+                cap_meta = (read_json(pdir / ".studio" / opts.clip_id / "captions.json", {}) or {}).get("meta") or {}
+                cur_len = float(cap_meta.get("length") or 0.0)
+                if cur_len > 0:
+                    overrides["length"] = round(cur_len + float(opts.extend_sec), 2)
             if opts.title is not None:
                 overrides["title"] = opts.title
             if opts.layout:
                 overrides["layout"] = opts.layout
             if opts.cam:
                 overrides["cam"] = [float(v) for v in opts.cam.split(",")]
-            res = produce.rerender_clip(Path(opts.folder), opts.clip_id, overrides, cfg)
+            res = produce.rerender_clip(pdir, opts.clip_id, overrides, cfg)
             if json_out:
                 _emit_json({"ok": True, "clip": res}, True)
             else:
@@ -863,6 +910,17 @@ def main(argv: list[str] | None = None) -> int:
             if not isinstance(clips_json, dict) or not isinstance(clips_json.get("clips"), list):
                 raise Problem(f"missing or invalid clips.json in {pdir}")
             cfg = config.load(data_dir=_data_dir())
+            refinement_res = None
+            if getattr(opts, "prompt", None):
+                need("ffmpeg", "Install ffmpeg.")
+                refinement_res = review.apply_refinement_instruction(
+                    pdir,
+                    opts.prompt,
+                    clip_id=opts.clip_id,
+                    base_cfg=cfg,
+                    data_dir=_data_dir(),
+                )
+                clips_json = read_json(pdir / "clips.json") or clips_json
             requested_fixes = [f.strip() for f in str(opts.fix or "").split(",") if f.strip()]
             packets = []
             fixes_applied = []
@@ -896,7 +954,7 @@ def main(argv: list[str] | None = None) -> int:
                 hi=float(cov[1] or 0.0) if len(cov) == 2 else 0.0,
             )
             if json_out:
-                _emit_json({"ok": True, "reviews": packets, "fixes": fixes_applied, "summary": str(summary_p)}, True)
+                _emit_json({"ok": True, "refined": refinement_res, "reviews": packets, "fixes": fixes_applied, "summary": str(summary_p)}, True)
             else:
                 say(f"reviewed {len(packets)} clip(s) -> {summary_p}", "good")
             return 0
