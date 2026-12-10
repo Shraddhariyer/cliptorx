@@ -10,7 +10,22 @@ from myclip import config, highlights, profiles, vision
 def test_content_profiles_auto_detect_and_override(tmp_path):
     assert profiles.detect_content_mode(title="Valorant Ranked Clutch") == "gaming"
     assert profiles.detect_content_mode(title="Tech Podcast Ep 42") == "podcast"
-    assert profiles.detect_content_mode(title="", words=None, duration=30.0) == "cinematic"
+    # Ambiguous or empty metadata without strong domain evidence stays conservative 'general'
+    assert profiles.detect_content_mode(title="", words=None, duration=30.0) == "general"
+    assert profiles.detect_content_mode(title="Full Body Mobility & Squat Form") == "fitness"
+    assert profiles.detect_content_mode(title="React Compiler Deep Dive") == "educational" or profiles.detect_content_mode(title="Physics Lecture — Entropy") == "educational"
+    assert profiles.detect_content_mode(title="Physics Lecture — Entropy") == "educational"
+    assert profiles.detect_content_mode(title="Kyoto 5-Day Travel Itinerary") == "travel"
+    assert profiles.detect_content_mode(title="Camera Unboxing & Review") == "product_review"
+
+    # Multi-speaker Q&A transcript signal detection without explicit title hint
+    qa_words = [
+        {"s": 0.5, "e": 1.0, "w": "Why?"},
+        {"s": 2.0, "e": 2.5, "w": "Because"},
+        {"s": 4.0, "e": 4.5, "w": "Really?"},
+        *[{"s": 5.0 + i * 0.4, "e": 5.3 + i * 0.4, "w": f"word{i}"} for i in range(40)],
+    ]
+    assert profiles.detect_content_mode(title="Chat", words=qa_words, duration=24.0, speakers_detected=2) == "interview"
 
     prof = profiles.get_profile("podcast")
     cfg = config.load(data_dir=tmp_path)

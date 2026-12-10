@@ -117,21 +117,24 @@ def process(source: str, opts, cfg: dict) -> dict:
             chat = transcribe.chat_speed(source, args, work, meta, cfg)
         db.save_checkpoint(job_id, "transcribed", {"language": heard["language"], "word_count": len(heard["words"])})
 
+        _check_cancel()
+        with watch.lap("vision"):
+            db.update_status(job_id, "running", stage="vision")
+            vis_src = meta["local_path"] if meta.get("is_local") else audio
+            visual = vision.analyze_video_signals(vis_src, total, lo, hi, mode=str(cfg.get("mode", "auto")))
+        spk_set = {w.get("spk") for w in (heard.get("words") or []) if w.get("spk")}
         profile = profiles.get_profile(
             cfg.get("mode", "auto"),
             title=meta["title"],
             topic=topic,
             words=heard["words"],
             duration=hi - lo,
+            visual=visual,
+            spike_db=spike_db,
+            speakers_detected=len(spk_set),
         )
         cfg = profiles.apply_profile_defaults(cfg, profile, explicit_keys=set(getattr(opts, "explicit_keys", []) or []))
-
-        _check_cancel()
-        with watch.lap("vision"):
-            emit_event("stage", stage="vision", mode=profile.name)
-            db.update_status(job_id, "running", stage="vision")
-            vis_src = meta["local_path"] if meta.get("is_local") else audio
-            visual = vision.analyze_video_signals(vis_src, total, lo, hi, mode=profile.name)
+        emit_event("stage", stage="vision", mode=profile.name)
         db.save_checkpoint(job_id, "analyzed", {"profile": profile.name})
 
         video = {

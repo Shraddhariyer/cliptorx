@@ -61,8 +61,8 @@ def analyze_video_signals(
     med_m = float(np.median(frame_motion)) + 0.04
     frame_cuts = (frame_motion > max(0.16, med_m * 3.0)).astype(np.float32)
 
-    # Configurable gaming/sports HUD zone detector: top 18% + bottom 18% strips
-    if mode in ("gaming", "sports"):
+    # Configurable corner HUD zone detector: top 18% + bottom 18% strips
+    if mode in ("gaming", "sports", "auto"):
         band_h = max(4, int(VIS_H * 0.18))
         top_diff = diffs[:, :band_h, :].mean(axis=(1, 2))
         bot_diff = diffs[:, VIS_H - band_h:, :].mean(axis=(1, 2))

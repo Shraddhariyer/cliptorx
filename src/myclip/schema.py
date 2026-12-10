@@ -14,8 +14,10 @@ from . import config, creator
 from .common import Problem
 
 CONTENT_MODES = (
-    "gaming", "podcast", "interview", "educational", "tutorial",
-    "vlog", "cinematic", "sports", "reaction", "livestream", "general", "auto",
+    "auto", "general", "podcast", "interview", "educational", "tutorial",
+    "vlog", "travel", "comedy", "storytelling", "business", "product_review",
+    "fitness", "cooking", "sports", "webinar", "presentation", "news",
+    "gaming", "livestream", "reaction", "cinematic",
 )
 
 PLATFORM_TARGETS = (
@@ -34,8 +36,10 @@ class SourceInput(BaseModel):
 
 class ClippingConfig(BaseModel):
     mode: Literal[
-        "gaming", "podcast", "interview", "educational", "tutorial",
-        "vlog", "cinematic", "sports", "reaction", "livestream", "general", "auto",
+        "auto", "general", "podcast", "interview", "educational", "tutorial",
+        "vlog", "travel", "comedy", "storytelling", "business", "product_review",
+        "fitness", "cooking", "sports", "webinar", "presentation", "news",
+        "gaming", "livestream", "reaction", "cinematic",
     ] = "auto"
     topic: str = "clips"
     focus: str | None = None

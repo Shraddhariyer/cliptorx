@@ -591,12 +591,17 @@ def plan(
     """Select framing layout for one clip -> (filtergraph [0:v]->[framed], look_name, seam_y)."""
     want = str(cfg.get("layout") or "auto")
     preset_key = str(cfg.get("game_preset") or "").strip().lower()
-    if want == "auto" and preset_key in GAME_LAYOUT_PRESETS and cfg.get("preserve_hud", True):
-        # Honor explicit game layout defaults when auto-selecting framing
-        want = str(GAME_LAYOUT_PRESETS[preset_key].get("default_layout") or "auto")
-
     sw, sh = info["width"], info["height"]
     W, H = int(cfg["width"]), int(cfg["height"])
+    mode_tag = str(cfg.get("profile_mode") or cfg.get("mode") or "").lower()
+    if want == "auto" and not (W > H):
+        if cfg.get("preserve_full_frame") or mode_tag in (
+            "educational", "tutorial", "webinar", "presentation", "fitness", "cooking", "product_review", "travel"
+        ):
+            want = "blur"
+        elif preset_key in GAME_LAYOUT_PRESETS and cfg.get("preserve_hud", True):
+            # Honor explicit game layout defaults when auto-selecting framing
+            want = str(GAME_LAYOUT_PRESETS[preset_key].get("default_layout") or "auto")
     memory["_last_avoid_rects"] = []
     memory["_last_layout_meta"] = {"face_rects": [], "hud_rects": [], "gameplay_rect": None, "look": want}
 
