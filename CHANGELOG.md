@@ -2,7 +2,18 @@
 
 All notable changes to `myclip` are documented in this file.
 
-## [0.3.0b2] - 2026-12-10 — Visual Collision Fixes, Pipeline Effect Closure & Release Polish
+## [0.3.0b2] - 2026-12-10 — Visual Collision Fixes, Universal Video Intelligence & Release Polish
+
+### Added & Changed (Universal Video Repositioning)
+- **General-Purpose 19-Category Intelligence (`profiles.py`, `vision.py`, `pipeline.py`, `frame.py`, `docs/CONTENT_CATEGORIES.md`):**
+  - Expanded unified `ContentProfile` taxonomy to Podcasts, Interviews, Educational, Tutorials, Webinars, Presentations, Vlogs, Travel, Comedy, Storytelling, Business/Marketing, Product Reviews, Fitness, Cooking, Sports, News/Discussions, Gaming, Livestreams, and Reaction.
+  - Upgraded `detect_content_mode(...)` with audio, visual (`hud_activity` in `auto` mode), speaker/face structure, and transcript cue fusion that falls back conservatively to `general` rather than assuming gaming.
+  - Added full-frame `preserve_full_frame` handling (`layout: blur`) in `frame.plan()` and `EditingConfig` so fitness posture, cooking hands, product demos, and lecture slides remain uncropped by default.
+- **Content-Aware Highlight Scoring (`highlights.py`):**
+  - Upgraded `heuristic_pick(...)` and `tidy(...)` to reward discourse cues (`_DISCOURSE_WORDS`), `profile_keywords`, lexical richness, preceding Q&A setup sentences, and dialogue-free visual demonstration moments in mixed timelines (`tests/test_general_purpose_engine.py`).
+- **Adaptive Prompt Compilation & Neutral Onboarding (`schema.py`, `creator.py`, `cli.py`, `mcp_server.py`):**
+  - Generalized `CreatorProfile`, CLI `onboard`, and MCP `onboard_creator` defaults to `auto` / `custom` / `pill` with optional `default_aspect`, `default_bgm`, `default_bgm_db`, and `min_score` overrides; fixed negative cut phrasing (`"without cutting ..."`), `"minimal captions"` priority over cinematic presets, and `"usual branding"` scoping.
+  - Repositioned static `website/`, `README.md`, `docs/AGENT_GUIDE.md`, and `.agents/skills/myclip/` equally around universal creators (`local_test_media/<category>/` directories excluded from Git and release ZIPs).
 
 ### Fixed
 - **Unified Overlay Collision Engine (`branding.py`, `titlecard.py`, `frame.py`, `produce.py`):**
