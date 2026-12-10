@@ -1,78 +1,93 @@
-const PRESET_INFO = {
-  pill: "Dark translucent rounded pill card behind speech so captions stay readable over slides, cameras, or dynamic motion.",
-  minimal: "Clean editorial lower-third typography designed for interviews, lectures, and documentaries.",
-  cinematic: "Un-uppercased film-grade subtitle styling (supports dual-language native + English lines).",
-  hormozi: "Punchy uppercase active-word pop emphasis built for high-tempo vertical hooks.",
-  mrbeast: "Bold outline + hard drop shadow + dual-accent highlight for energetic creator reels.",
-  karaoke: "Smooth sequential word highlight synchronized to Faster-Whisper word timestamps."
-};
-
-const LAYOUT_CONFIG = {
-  duo: {
-    desc: "Podcast & Interview Duo Split: stacks two speakers vertically with balanced headroom and speaker-colored captions.",
-    render: (el) => {
-      el.innerHTML = `<div class="pane-cam" style="height:50%">SPEAKER 1</div><div class="pane-cam" style="height:50%;border-color:var(--cyan);color:var(--cyan)">SPEAKER 2</div>`;
-    }
-  },
-  blur: {
-    desc: "Lectures, Fitness & Product Full-Frame Blur: keeps 100% of slides, diagrams, full-body posture, or product demos uncropped.",
-    render: (el) => {
-      el.innerHTML = `<div class="pane-game" style="height:100%;padding:12px;flex-direction:column;text-align:center"><div style="font-size:0.72rem;color:var(--accent);margin-bottom:6px">100% UNCROPPED</div><div>SLIDES / BODY / PRODUCT DEMO</div></div>`;
-    }
-  },
-  crop: {
-    desc: "Active-Speaker Smart Crop: centers and tracks the speaking subject smoothly across portrait 9:16, 4:5, or 1:1 exports.",
-    render: (el) => {
-      el.innerHTML = `<div class="pane-cam" style="height:100%;flex-direction:column;gap:6px"><div>ACTIVE SPEAKER TRACKING</div><div style="font-size:0.66rem;color:var(--muted)">YuNet Face + Voice Focus</div></div>`;
-    }
-  },
-  stack: {
-    desc: "Presenter / Gaming Stack & PiP: separates webcam facecam from screen share or gameplay HUD with zero overlay collisions.",
-    render: (el) => {
-      el.innerHTML = `<div class="pane-cam" style="height:40%">PRESENTER CAM</div><div class="pane-game" style="height:60%">SCREEN / GAMEPLAY HUD</div>`;
-    }
-  }
-};
-
-document.querySelectorAll(".preset-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".preset-btn").forEach((b) => {
-      b.classList.remove("active");
-      b.setAttribute("aria-pressed", "false");
-    });
-    btn.classList.add("active");
-    btn.setAttribute("aria-pressed", "true");
-    const preset = btn.dataset.preset;
-    const cap = document.getElementById("previewCaption");
-    if (cap) cap.className = "phone-caption style-" + preset;
-    const desc = document.getElementById("presetDesc");
-    if (desc) desc.textContent = PRESET_INFO[preset] || "";
+// Mobile navigation
+const navToggle = document.getElementById("navToggle");
+const navLinks = document.getElementById("navLinks");
+if (navToggle && navLinks) {
+  navToggle.addEventListener("click", () => {
+    const open = navLinks.classList.toggle("open");
+    navToggle.setAttribute("aria-expanded", String(open));
   });
-});
-
-document.querySelectorAll(".layout-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".layout-btn").forEach((b) => {
-      b.classList.remove("active");
-      b.setAttribute("aria-pressed", "false");
+  navLinks.querySelectorAll("a").forEach((a) => {
+    a.addEventListener("click", () => {
+      navLinks.classList.remove("open");
+      navToggle.setAttribute("aria-expanded", "false");
     });
-    btn.classList.add("active");
-    btn.setAttribute("aria-pressed", "true");
-    const mode = btn.dataset.layout;
-    const target = document.getElementById("layoutPreviewPane");
-    const desc = document.getElementById("layoutDesc");
-    if (target && LAYOUT_CONFIG[mode]) {
-      LAYOUT_CONFIG[mode].render(target);
-      if (desc) desc.textContent = LAYOUT_CONFIG[mode].desc;
-    }
   });
-});
-
-const layoutPane = document.getElementById("layoutPreviewPane");
-if (layoutPane) {
-  LAYOUT_CONFIG.duo.render(layoutPane);
 }
 
+// Manual prev/next nudge on hero sliding showcase
+const reelViewport = document.getElementById("reelViewport");
+const prevBtn = document.getElementById("reelPrev");
+const nextBtn = document.getElementById("reelNext");
+if (reelViewport && prevBtn && nextBtn) {
+  prevBtn.addEventListener("click", () => {
+    reelViewport.scrollBy({ left: -220, behavior: "smooth" });
+  });
+  nextBtn.addEventListener("click", () => {
+    reelViewport.scrollBy({ left: 220, behavior: "smooth" });
+  });
+}
+
+// 3-Stage Interactive Video Transformation (01 Input -> 02 Process -> 03 Output)
+document.querySelectorAll(".stage-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".stage-tab").forEach((t) => {
+      t.classList.remove("active");
+      t.setAttribute("aria-selected", "false");
+    });
+    document.querySelectorAll(".stage-view").forEach((v) => v.classList.remove("active"));
+    tab.classList.add("active");
+    tab.setAttribute("aria-selected", "true");
+    const target = document.getElementById("stage-" + tab.dataset.stage);
+    if (target) target.classList.add("active");
+  });
+});
+
+// Interactive Editing Playground
+const pgPhone = document.getElementById("pgPhone");
+const pgCap = document.getElementById("pgCap");
+const pgFrameArea = document.getElementById("pgFrameArea");
+const pgWm = document.getElementById("pgWm");
+const pgWmToggle = document.getElementById("pgWmToggle");
+
+const FRAME_DESC = {
+  duo: ["Podcast Duo Split", "Stacks 2 speakers cleanly"],
+  blur: ["Full-Frame Blur", "100% of slides/body preserved"],
+  crop: ["Active-Speaker Crop", "YuNet face + voice focus"],
+  stack: ["Webcam Stack / PiP", "Facecam + main feed"]
+};
+
+document.querySelectorAll("[data-pg-cap]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-pg-cap]").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    if (pgCap) pgCap.className = "pg-cap style-" + btn.dataset.pgCap;
+  });
+});
+
+document.querySelectorAll("[data-pg-ratio]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-pg-ratio]").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    if (pgPhone) pgPhone.className = "pg-phone ratio-" + btn.dataset.pgRatio;
+  });
+});
+
+document.querySelectorAll("[data-pg-frame]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-pg-frame]").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const info = FRAME_DESC[btn.dataset.pgFrame] || FRAME_DESC.duo;
+    if (pgFrameArea) pgFrameArea.innerHTML = `<strong style="color:var(--text)">${info[0]}</strong><span>${info[1]}</span>`;
+  });
+});
+
+if (pgWmToggle && pgWm) {
+  pgWmToggle.addEventListener("change", () => {
+    pgWm.classList.toggle("hidden", !pgWmToggle.checked);
+  });
+}
+
+// Copy Prompt buttons
 document.querySelectorAll(".copy-btn").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const text = btn.dataset.copy || "";
@@ -93,3 +108,21 @@ document.querySelectorAll(".copy-btn").forEach((btn) => {
     setTimeout(() => { btn.textContent = prev; }, 1600);
   });
 });
+
+// Subtle scroll-triggered reveals
+if ("IntersectionObserver" in window) {
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.classList.add("visible");
+          io.unobserve(e.target);
+        }
+      });
+    },
+    { threshold: 0.12 }
+  );
+  document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+} else {
+  document.querySelectorAll(".reveal").forEach((el) => el.classList.add("visible"));
+}
