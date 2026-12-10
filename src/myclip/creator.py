@@ -290,12 +290,29 @@ def apply_creator_profile_nl(
             low,
         )
     )
+    branding_only_req = bool(
+        re.search(r"\b(?:my|usual)\s+(?:creator\s+)?branding\b", low)
+        and not re.search(
+            r"\b(?:usual|creator)\s+(?:profile|style|mode|settings|preset)\b|\b(?:use|with|keep)\s+my\s+(?:profile|style|preset)\b",
+            low,
+        )
+    )
+    branding_keys = {
+        "social_handles", "watermark", "watermark_pos", "watermark_opacity",
+        "logo_path", "cta_text", "brand_kit",
+    }
     if prof is not None and (wants_usual or out.get("profile")):
         for k, v in prof.to_cfg_defaults().items():
+            if branding_only_req and k not in branding_keys:
+                continue
             if k not in explicit:
                 out[k] = v
         out["profile"] = prof.slug
-        notes.append(f"Applied creator profile '{prof.slug}'")
+        notes.append(
+            f"Applied creator branding '{prof.slug}'"
+            if branding_only_req
+            else f"Applied creator profile '{prof.slug}'"
+        )
 
     # Historical style recall: "same caption style as my previous/last project"
     if re.search(r"same\s+caption\s+style\s+as\s+(?:my\s+)?(?:previous|last)\s+project", low) or (
@@ -336,9 +353,12 @@ def apply_creator_profile_nl(
         if "cap_preset" not in explicit:
             out["cap_preset"] = "cinematic"
         notes.append("Shifted editing_style to 'cinematic'")
-    elif any(k in low for k in ("more minimal", "cleaner than usual", "less flashy")) and "editing_style" not in explicit:
+    elif any(k in low for k in ("more minimal", "professional and minimal", "cleaner than usual", "less flashy")) and "editing_style" not in explicit:
         cur_mode = str(out.get("mode") or "")
         out["editing_style"] = "clean_gaming" if cur_mode == "gaming" else "minimal"
+        if "cap_preset" not in explicit:
+            out["cap_preset"] = "minimal"
+        out["punch_zoom"] = False
         notes.append(f"Shifted editing_style to '{out['editing_style']}'")
     elif any(k in low for k in ("more energetic", "more hype", "more fast-paced")) and "editing_style" not in explicit:
         out["editing_style"] = "high_energy"

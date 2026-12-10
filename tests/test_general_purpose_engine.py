@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 
-from myclip import config, highlights, profiles
+from myclip import cli, common, config, creator, highlights, mcp_server, profiles, schema
 
 
 def _make_words(sentence: str, start_sec: float, wps: float = 2.2) -> list[dict]:
@@ -156,3 +159,146 @@ def test_uncertain_mixed_content_never_forces_gaming():
         speakers_detected=1,
     )
     assert mode == "general"
+
+
+def test_ten_general_purpose_nl_prompts_across_schema_cli_and_mcp(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(common, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    video = tmp_path / "sample.mp4"
+    video.write_bytes(b"stub")
+
+    prof = creator.CreatorProfile(
+        slug="multi_creator",
+        creator_name="Alex Talks",
+        social_handles={"youtube": "@AlexTalks", "instagram": "@alextalks"},
+        preferred_mode="gaming",
+        preferred_editing_style="viral_gaming",
+        cap_preset="hormozi",
+    )
+    creator.save_profile(prof, set_active=True, data_dir=tmp_path)
+
+    srv = mcp_server.build_mcp_server(allowed_roots=[tmp_path], data_dir=tmp_path)
+    create_job_tool = srv._tool_manager.get_tool("create_job_spec").fn
+
+    # 1. Podcast -> podcast style, pill captions, no gaming HUD/zooms
+    s1 = schema.job_spec_from_prompt(
+        "Find the most insightful moments from this two-hour podcast and create professional short videos.",
+        sources=[str(video)],
+        data_dir=tmp_path,
+    )
+    assert s1.clipping.mode == "podcast"
+    assert s1.editing.editing_style == "podcast"
+    assert s1.editing.cap_preset == "pill"
+    assert s1.editing.punch_zoom is False
+    assert s1.editing.preserve_hud is False
+
+    # 2. Interview -> preserves complete Q&A without cutting answers
+    s2 = schema.job_spec_from_prompt(
+        "Turn this interview into clips while preserving the questions and complete answers.",
+        sources=[str(video)],
+        data_dir=tmp_path,
+    )
+    assert s2.clipping.mode == "interview"
+    assert s2.editing.jump_cuts is False
+
+    # 3. Educational lecture -> full-frame blur preservation, no cutting explanations
+    s3 = schema.job_spec_from_prompt(
+        "Create educational shorts from this lecture without cutting important explanations.",
+        sources=[str(video)],
+        data_dir=tmp_path,
+    )
+    assert s3.clipping.mode == "educational"
+    assert s3.editing.jump_cuts is False
+    assert s3.editing.preserve_full_frame is True
+    assert s3.editing.layout == "blur"
+
+    # 4. Cinematic travel reels -> travel mode + cinematic style + minimal captions + fade_io
+    s4 = schema.job_spec_from_prompt(
+        "Create cinematic travel reels with subtle transitions and minimal captions.",
+        sources=[str(video)],
+        data_dir=tmp_path,
+    )
+    assert s4.clipping.mode == "travel"
+    assert s4.editing.editing_style == "cinematic"
+    assert s4.editing.cap_preset == "minimal"
+    assert s4.editing.fade_io is True
+    assert s4.editing.color_preset == "cinematic"
+    assert "instagram_reels" in s4.export.platforms
+
+    # 5. Comedy -> setup & punchline preserved without cutting
+    s5 = schema.job_spec_from_prompt(
+        "Find the funniest moments from this video without cutting the setup or punchline.",
+        sources=[str(video)],
+        data_dir=tmp_path,
+    )
+    assert s5.clipping.mode == "comedy"
+    assert s5.editing.jump_cuts is False
+    assert s5.editing.editing_style == "funny_moments"
+
+    # 6. Fitness reels -> full body kept visible via blur framing
+    s6 = schema.job_spec_from_prompt(
+        "Create fitness reels while keeping the person's entire body visible.",
+        sources=[str(video)],
+        data_dir=tmp_path,
+    )
+    assert s6.clipping.mode == "fitness"
+    assert s6.editing.preserve_full_frame is True
+    assert s6.editing.layout == "blur"
+    assert "instagram_reels" in s6.export.platforms
+
+    # 7. Gaming shorts -> energetic captions & HUD preserved
+    s7 = schema.job_spec_from_prompt(
+        "Create gaming shorts with energetic captions and preserve important gameplay elements.",
+        sources=[str(video)],
+        data_dir=tmp_path,
+    )
+    assert s7.clipping.mode == "gaming"
+    assert s7.editing.cap_preset == "hormozi"
+    assert s7.editing.preserve_hud is True
+
+    # 8. Auto-analysis -> leaves mode='auto', does not force gaming
+    s8 = schema.job_spec_from_prompt(
+        "Analyse this video and decide which editing style would suit it best.",
+        sources=[str(video)],
+        data_dir=tmp_path,
+    )
+    assert s8.clipping.mode == "auto"
+    assert s8.editing.editing_style == "custom"
+
+    # 9. Usual branding + more professional and minimal -> applies branding only, minimal style
+    s9 = schema.job_spec_from_prompt(
+        "Use my usual branding but make the editing more professional and minimal.",
+        sources=[str(video)],
+        data_dir=tmp_path,
+    )
+    assert s9.branding.social_handles == {"youtube": "@AlexTalks", "instagram": "@alextalks"}
+    assert s9.clipping.mode == "auto"
+    assert s9.editing.editing_style == "minimal"
+    assert s9.editing.cap_preset == "minimal"
+    assert s9.editing.punch_zoom is False
+
+    # 10. Publish-worthy strict quality gate via CLI --dry-run AND MCP create_job_spec
+    prompt_10 = "Generate only clips that are genuinely worth publishing."
+    capsys.readouterr()
+    rc = cli.main(["clip", str(video), "--prompt", prompt_10, "--dry-run", "--json"])
+    assert rc == 0
+    cli_job = json.loads(capsys.readouterr().out)["job"]
+    assert cli_job["clipping"]["quality_mode"] == "quality_first"
+    assert cli_job["clipping"]["min_score"] >= 52
+
+    mcp_res = create_job_tool(prompt=prompt_10, sources=[str(video)])
+    assert mcp_res["ok"] is True
+    assert mcp_res["job"]["clipping"]["quality_mode"] == cli_job["clipping"]["quality_mode"]
+    assert mcp_res["job"]["clipping"]["min_score"] == cli_job["clipping"]["min_score"]
+    # Also verify MCP compiles podcast prompt identically to CLI/schema
+    mcp_pod = create_job_tool(
+        prompt="Find the most insightful moments from this two-hour podcast and create professional short videos.",
+        sources=[str(video)],
+    )
+    assert mcp_pod["job"]["clipping"]["mode"] == "podcast"
+    assert mcp_pod["job"]["editing"]["cap_preset"] == "pill"
+    # Verify to_cfg() preserves preserve_full_frame through config.load
+    cfg3 = s3.to_cfg(data_dir=tmp_path)
+    assert cfg3["preserve_full_frame"] is True
+    assert Path(cfg3["_data_dir"]) == tmp_path
+

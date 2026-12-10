@@ -71,6 +71,7 @@ DEFAULTS: dict[str, Any] = {
     "layout": "auto",                # auto | stack | stack_bottom | pip | crop | duo | blur
     "game_preset": None,             # None | valorant | cs2 | bgmi | gta | minecraft
     "preserve_hud": True,            # prefer keeping gaming minimap/scoreboard HUD unobstructed
+    "preserve_full_frame": False,    # keep full body/slides/product/cooking station uncropped in auto layout
     "cam_share": 0.40,               # stack layout: top fraction allocated to facecam
     "big_face": 0.13,                # face width fraction classifying talking-head vs small cam
     "speaker_switch": True,          # switch between active speakers in multi-face crop mode

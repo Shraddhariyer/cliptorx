@@ -10,7 +10,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import config, creator
+from . import config, creator, profiles
 from .common import Problem
 
 CONTENT_MODES = (
@@ -82,6 +82,7 @@ class EditingConfig(BaseModel):
     layout: Literal["auto", "stack", "stack_bottom", "pip", "crop", "duo", "blur"] = "auto"
     game_preset: str | None = None
     preserve_hud: bool = True
+    preserve_full_frame: bool = False
     cam: tuple[float, float, float, float] | None = None
     cap_preset: Literal["hormozi", "karaoke", "pill", "minimal", "mrbeast", "cinematic", "none"] = "hormozi"
     cap_y: float = Field(default=0.70, ge=0.10, le=0.90)
@@ -221,6 +222,7 @@ class JobSpec(BaseModel):
             "layout": self.editing.layout,
             "game_preset": self.editing.game_preset,
             "preserve_hud": self.editing.preserve_hud,
+            "preserve_full_frame": self.editing.preserve_full_frame,
             "editing_style": self.editing.editing_style,
             "punch_zoom": self.editing.punch_zoom,
             "jump_cuts": self.editing.jump_cuts,
@@ -344,16 +346,47 @@ def job_spec_from_prompt(
     low = text.lower()
     explicit: set[str] = set()
 
-    # Mode detection
+    # Mode detection (respect explicit auto-analysis prompts; avoid assuming gaming)
+    wants_auto_mode = any(
+        k in low
+        for k in (
+            "decide which editing style",
+            "choose the best editing style",
+            "auto detect",
+            "auto-detect",
+            "automatically detect",
+            "suit it best",
+        )
+    )
     mode = "auto"
-    for candidate in (
-        "gaming", "podcast", "interview", "educational", "tutorial",
-        "vlog", "cinematic", "sports", "reaction", "livestream",
-    ):
-        if candidate in low or (candidate == "gaming" and ("stream" in low or "gameplay" in low)):
-            mode = candidate
-            explicit.add("mode")
-            break
+    if not wants_auto_mode:
+        mode_patterns: tuple[tuple[str, str], ...] = (
+            ("product_review", r"\b(?:product reviews?|product_review|unboxing|tech reviews?)\b"),
+            ("webinar", r"\b(?:webinars?|workshops?|townhalls?)\b"),
+            ("presentation", r"\b(?:presentations?|keynotes?|slides?)\b"),
+            ("tutorial", r"\b(?:tutorials?|walkthroughs?|how[- ]to)\b"),
+            ("educational", r"\b(?:educational|lectures?|lessons?|courses?|curriculum)\b"),
+            ("podcast", r"\b(?:podcasts?|podcasting)\b"),
+            ("interview", r"\b(?:interviews?|q\s*&\s*a)\b"),
+            ("fitness", r"\b(?:fitness|workouts?|gym|exercises?|yoga)\b"),
+            ("cooking", r"\b(?:cooking|recipes?|kitchen|baking)\b"),
+            ("travel", r"\b(?:travel|trips?|vacations?|destinations?)\b"),
+            ("comedy", r"\b(?:comedy|funniest|stand[- ]?up|sketches?|roasts?)\b"),
+            ("storytelling", r"\b(?:storytelling|storytime|narratives?)\b"),
+            ("business", r"\b(?:business|marketing|startups?|founders?)\b"),
+            ("news", r"\b(?:news|debates?|panel discussions?)\b"),
+            ("sports", r"\b(?:sports?|matches?|tournaments?)\b"),
+            ("vlog", r"\b(?:vlogs?|vlogging|daily life)\b"),
+            ("livestream", r"\b(?:livestreams?|live streams?)\b"),
+            ("reaction", r"\b(?:reactions?|reacting)\b"),
+            ("gaming", r"\b(?:gaming|gameplay|streams?|gta|valorant|cs2|bgmi|minecraft)\b"),
+            ("cinematic", r"\b(?:short films?|cinematic films?)\b"),
+        )
+        for candidate, pat in mode_patterns:
+            if re.search(pat, low):
+                mode = candidate
+                explicit.add("mode")
+                break
 
     # Clip count detection: e.g. "10 vertical shorts", "five entertaining GTA shorts", "5 clips"
     clips = 3
@@ -421,25 +454,35 @@ def job_spec_from_prompt(
                 explicit.add("romanize")
             break
 
-    cap_preset = "hormozi"
-    if "without caption" in low or "no caption" in low or "no subtitle" in low:
+    if "without caption" in low or "no caption" in low or "no subtitle" in low or "remove caption" in low:
         cap_preset = "none"
         explicit.add("cap_preset")
-    elif "cinematic" in low:
+    elif "minimal caption" in low or "minimal subtitle" in low:
+        cap_preset = "minimal"
+        explicit.add("cap_preset")
+    elif "karaoke" in low:
+        cap_preset = "karaoke"
+        explicit.add("cap_preset")
+    elif "mrbeast" in low or "mr beast" in low:
+        cap_preset = "mrbeast"
+        explicit.add("cap_preset")
+    elif "pill" in low:
+        cap_preset = "pill"
+        explicit.add("cap_preset")
+    elif "cinematic caption" in low or "cinematic subtitle" in low:
         cap_preset = "cinematic"
         explicit.add("cap_preset")
     elif "minimal" in low:
         cap_preset = "minimal"
         explicit.add("cap_preset")
-    elif "pill" in low:
-        cap_preset = "pill"
+    elif "cinematic" in low:
+        cap_preset = "cinematic"
         explicit.add("cap_preset")
-    elif "mrbeast" in low:
-        cap_preset = "mrbeast"
+    elif any(k in low for k in ("energetic caption", "animated", "hormozi")):
+        cap_preset = "hormozi"
         explicit.add("cap_preset")
-    elif "karaoke" in low:
-        cap_preset = "karaoke"
-        explicit.add("cap_preset")
+    else:
+        cap_preset = profiles.get_profile(mode).cap_preset if mode != "auto" else "pill"
 
     editing_style = "custom"
     for phrase, st_key in (
@@ -458,18 +501,38 @@ def job_spec_from_prompt(
             explicit.add("editing_style")
             break
 
-    # Framing & gaming HUD layout preferences
+    # Framing, HUD, and full-frame preservation preferences
+    preserve_full_frame = any(
+        k in low
+        for k in (
+            "entire body",
+            "full body",
+            "whole body",
+            "preserve the product",
+            "keep hands",
+            "slides visible",
+            "keep slides",
+            "diagrams",
+            "without cropping",
+            "no crop",
+        )
+    )
     layout = "auto"
     if "bottom facecam" in low or "facecam on bottom" in low or "facecam below" in low:
         layout = "stack_bottom"
+        explicit.add("layout")
     elif "picture in picture" in low or "picture-in-picture" in low or re.search(r"\bpip\b", low):
         layout = "pip"
+        explicit.add("layout")
     elif "gameplay" in low and ("facecam" in low or "webcam" in low or "face cam" in low):
         layout = "stack"
+        explicit.add("layout")
     elif "side by side" in low or "split" in low or "two speaker" in low:
         layout = "duo"
-    elif "blur" in low:
+        explicit.add("layout")
+    elif "blur" in low or preserve_full_frame:
         layout = "blur"
+        explicit.add("layout")
 
     game_preset = None
     for gp in ("valorant", "cs2", "bgmi", "gta", "minecraft"):
@@ -483,13 +546,41 @@ def job_spec_from_prompt(
     elif "timed watermark" in low:
         wm_mode = "timed"
 
-    jump_cuts = any(
-        k in low for k in ("silence", "dead air", "boring", "jump cut", "jump-cut", "pause")
+    no_cuts = any(
+        k in low
+        for k in (
+            "without cutting",
+            "don't cut",
+            "do not cut",
+            "keep complete",
+            "complete explanations",
+            "complete answers",
+            "without removing",
+        )
     )
-    punch_zoom = any(k in low for k in ("punch zoom", "zoom", "energetic", "hype"))
+    if no_cuts:
+        jump_cuts = False
+        explicit.add("jump_cuts")
+    else:
+        jump_cuts = any(
+            k in low for k in ("silence", "dead air", "boring", "jump cut", "jump-cut", "pause")
+        )
+        if jump_cuts:
+            explicit.add("jump_cuts")
+    no_zoom = any(k in low for k in ("no zoom", "without zoom", "minimal", "cinematic"))
+    punch_zoom = (not no_zoom) and any(k in low for k in ("punch zoom", "zoom", "energetic", "hype"))
     freeze_frames = "freeze frame" in low or "freeze moment" in low
     slow_motion = "slow motion" in low or "slow-mo" in low or "slowmo" in low
     speed_ramps = "speed ramp" in low or "speed up" in low
+    fade_io = (
+        any(k in low for k in ("subtle transition", "fade", "smooth transition", "cinematic"))
+        or mode in ("travel", "cinematic", "vlog", "storytelling")
+    )
+    color_preset: Literal["none", "vibrant", "cinematic", "clean"] = (
+        "cinematic"
+        if (editing_style == "cinematic" or mode in ("travel", "cinematic"))
+        else ("clean" if mode in ("educational", "tutorial", "presentation", "product_review", "cooking") else "none")
+    )
     audio_denoise = True if ("noise reduction" in low or "denoise" in low or "clean audio" in low) else None
     audio_compress = True if ("compress" in low or "vocal level" in low) else None
     if editing_style == "custom" and "suitable editing effects" in low and mode == "gaming":
@@ -556,6 +647,47 @@ def job_spec_from_prompt(
         data_dir=data_dir,
     )
     resolved_handles = dict(merged_cfg.get("social_handles") or {})
+    final_mode = str(merged_cfg.get("mode", mode))
+    final_style = str(merged_cfg.get("editing_style", editing_style))
+    final_cap = str(merged_cfg.get("cap_preset", cap_preset))
+    mode_style_map = {
+        "podcast": "podcast",
+        "interview": "podcast",
+        "news": "podcast",
+        "business": "podcast",
+        "educational": "educational",
+        "tutorial": "educational",
+        "webinar": "educational",
+        "presentation": "educational",
+        "product_review": "educational",
+        "comedy": "funny_moments",
+        "storytelling": "storytelling",
+        "travel": "cinematic",
+        "cinematic": "cinematic",
+        "vlog": "storytelling",
+        "fitness": "minimal",
+        "cooking": "minimal",
+        "sports": "high_energy",
+        "reaction": "high_energy",
+        "gaming": "viral_gaming",
+        "livestream": "viral_gaming",
+    }
+    if final_style == "custom" and final_mode not in ("auto", "general") and not wants_auto_mode:
+        final_style = mode_style_map.get(final_mode, "custom")
+    if "cap_preset" not in explicit and final_cap == "pill" and final_mode not in ("auto", "general") and not merged_cfg.get("profile"):
+        final_cap = profiles.get_profile(final_mode).cap_preset
+    if not preserve_full_frame and final_mode not in ("auto", "general"):
+        preserve_full_frame = bool(profiles.get_profile(final_mode).preserve_full_frame)
+        if preserve_full_frame and layout == "auto":
+            layout = "blur"
+    final_punch_zoom = bool(merged_cfg.get("punch_zoom", punch_zoom))
+    if final_style in ("minimal", "cinematic", "podcast", "educational"):
+        final_punch_zoom = False
+    preserve_hud = (
+        bool(re.search(r"(?:preserve|keep)\b.{0,28}\b(?:gameplay|hud|ui|minimap)", low))
+        or bool(game_preset)
+        or final_mode in ("gaming", "sports")
+    )
     resolved_wm_pos = str(merged_cfg.get("watermark_pos") or "top-right").replace("-", "_")
     branding_enabled = (
         bool(resolved_handles)
@@ -569,8 +701,8 @@ def job_spec_from_prompt(
         profile=merged_cfg.get("profile") or profile,
         inputs=[{"source": s} for s in (sources or [])],
         clipping=ClippingConfig(
-            mode=merged_cfg.get("mode", mode),
-            topic=merged_cfg.get("mode", mode) if merged_cfg.get("mode", mode) != "auto" else "clips",
+            mode=final_mode,
+            topic=final_mode if final_mode != "auto" else "clips",
             focus=text,
             prompt=text,
             target_platform=platform,
@@ -588,17 +720,17 @@ def job_spec_from_prompt(
             aspect=aspect,
             layout=layout,
             game_preset=game_preset,
-            preserve_hud=(
-                bool(re.search(r"(?:preserve|keep)\b.{0,28}\b(?:gameplay|hud|ui|minimap)", low))
-                or bool(game_preset)
-            ),
-            cap_preset=str(merged_cfg.get("cap_preset", cap_preset)),
-            editing_style=str(merged_cfg.get("editing_style", editing_style)),
-            jump_cuts=jump_cuts,
-            punch_zoom=punch_zoom,
+            preserve_hud=preserve_hud,
+            preserve_full_frame=preserve_full_frame,
+            cap_preset=final_cap,
+            editing_style=final_style,
+            jump_cuts=bool(merged_cfg.get("jump_cuts", jump_cuts)),
+            punch_zoom=final_punch_zoom,
             freeze_frames=freeze_frames,
             slow_motion=slow_motion,
             speed_ramps=speed_ramps,
+            fade_io=fade_io,
+            color_preset=color_preset,
             audio_denoise=audio_denoise,
             audio_compress=audio_compress,
         ),
