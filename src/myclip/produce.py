@@ -859,6 +859,7 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
             "watermark": cfg.get("watermark"),
             "watermark_pos": cfg.get("watermark_pos", "bottom-right"),
             "social_handles": dict(cfg.get("social_handles") or {}),
+            "export_clean": bool(cfg.get("export_clean", False)),
             "spike_times": spike_times,
         },
     )
@@ -1066,6 +1067,7 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
         "bgm_db": applied_cfg.get("bgm_db"),
         "game_preset": applied_cfg.get("game_preset"),
         "preserve_hud": applied_cfg.get("preserve_hud"),
+        "export_clean": bool(applied_cfg.get("export_clean", False)),
     })
     subs.save_captions_json(words, cap_file, meta=meta)
 

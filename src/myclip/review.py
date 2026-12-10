@@ -800,6 +800,8 @@ def apply_refinement_instruction(
     clip_id: str | None = None,
     base_cfg: dict[str, Any] | None = None,
     data_dir: Path | None = None,
+    extra_overrides: dict[str, Any] | None = None,
+    extend_sec: float | None = None,
 ) -> dict[str, Any]:
     """Execute natural-language post-render edits or pruning without source modifications."""
     cj_path = project_dir / "clips.json"
@@ -816,6 +818,13 @@ def apply_refinement_instruction(
             first_meta = (read_json(cap_f, {}) or {}).get("meta") or {}
 
     parsed = parse_refinement_instruction(prompt, cur_meta=first_meta, base_cfg=cfg, data_dir=data_dir)
+    merged_overrides = dict(parsed["overrides"])
+    if extra_overrides:
+        merged_overrides.update(extra_overrides)
+    effective_extend = float(extend_sec) if (extend_sec is not None and float(extend_sec) > 0.0) else float(parsed["extend_delta"] or 0.0)
+    if extend_sec is not None and float(extend_sec) > 0.0 and float(extend_sec) != float(parsed["extend_delta"] or 0.0):
+        parsed["notes"].append(f"Extended clip ending by +{float(extend_sec):.1f}s")
+
     pruned: dict[str, Any] | None = None
     if parsed["prune_weak"]:
         pruned = prune_clips(
@@ -827,21 +836,34 @@ def apply_refinement_instruction(
         clips_json = read_json(cj_path, {}) or clips_json
 
     updated: list[dict[str, Any]] = []
-    if parsed["overrides"] or parsed["extend_delta"] > 0.0:
+    # Only skip re-render when only non-rendering fast flags were provided without actual changes
+    meaningful_ov = {k: v for k, v in merged_overrides.items() if k != "fast"}
+    if meaningful_ov or effective_extend > 0.0:
         for c in clips_json.get("clips") or []:
             cid = str(c.get("id") or Path(str(c.get("file") or "")).stem)
             if clip_id and cid != clip_id:
                 continue
-            ov = dict(parsed["overrides"])
-            if parsed["extend_delta"] > 0.0:
+            ov = dict(merged_overrides)
+            if effective_extend > 0.0:
                 cap_data = read_json(project_dir / ".studio" / cid / "captions.json", {}) or {}
                 c_meta = cap_data.get("meta") or {}
                 cur_len = float(c_meta.get("length") or c.get("seconds") or 0.0)
                 if cur_len > 0:
-                    ov["length"] = round(cur_len + parsed["extend_delta"], 2)
+                    ov["length"] = round(cur_len + effective_extend, 2)
             updated.append(produce.rerender_clip(project_dir, cid, ov, cfg))
         refreshed = read_json(cj_path, {}) or clips_json
         qa_rep = qa.verify_project(project_dir, cfg=cfg, check_signals=True)
+        qa_by_id = {str(item.get("id") or ""): item for item in qa_rep.get("clips") or [] if isinstance(item, dict)}
+        for u in updated:
+            uid = str(u.get("id") or "")
+            cm = next((c for c in refreshed.get("clips") or [] if str(c.get("id") or "") == uid), None)
+            if cm is not None:
+                q_item = qa_by_id.get(uid)
+                if q_item:
+                    cm["technical_qa_score"] = q_item.get("score")
+                    cm["qa"] = {"passed": bool(q_item.get("passed")), "score": q_item.get("score")}
+                generate_clip_review(project_dir, cm, cfg=cfg, qa_report=q_item)
+        write_json(cj_path, refreshed)
         populate_publish_folder(project_dir, refreshed.get("clips") or [], qa_report=qa_rep)
         cov = (refreshed.get("source") or {}).get("covered") or refreshed.get("covered") or [0.0, 0.0]
         write_project_summary(
@@ -859,5 +881,5 @@ def apply_refinement_instruction(
         "notes": parsed["notes"],
         "pruned": pruned,
         "rerendered": [u["id"] for u in updated],
-        "overrides": parsed["overrides"],
+        "overrides": merged_overrides,
     }

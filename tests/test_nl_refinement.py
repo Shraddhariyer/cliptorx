@@ -126,6 +126,21 @@ def test_real_ffmpeg_nl_refinement_bgm_removal_clean_extension_and_pruning(tmp_p
     pub_sub = pdir / "publish" / review._pub_folder_name(clips[0])
     assert (pub_sub / "clean.mp4").is_file(), "clean.mp4 must be published when added during refinement"
     assert (pub_sub / "final.mp4").is_file()
+    rev_json = pdir / "review" / first_id / "review.json"
+    assert rev_json.is_file()
+    assert rev_json.stat().st_mtime >= (pdir / clips[0]["file"]).stat().st_mtime - 0.1
+
+    # 1b. Combining --prompt with explicit --extend merges both cleanly
+    rc2b = cli.main([
+        "rerender", str(pdir), first_id,
+        "--prompt", "Make captions smaller",
+        "--extend", "2.0",
+        "--fast", "--json",
+    ])
+    assert rc2b == 0
+    _ = json.loads(capsys.readouterr().out)
+    ext_cli_dur = float(probe(pdir / clips[0]["file"])["duration"])
+    assert ext_cli_dur > orig_sec + 1.5, f"expected combined --prompt + --extend > {orig_sec + 1.5}s, got {ext_cli_dur}s"
 
     # 2. Extend clip genuinely longer using preserved lookahead headroom via MCP tool
     srv = mcp_server.build_mcp_server(allowed_roots=[tmp_path], data_dir=tmp_path)

@@ -831,19 +831,6 @@ def main(argv: list[str] | None = None) -> int:
         if opts.command == "rerender":
             cfg = config.load(data_dir=_data_dir())
             pdir = Path(opts.folder)
-            if getattr(opts, "prompt", None):
-                ref = review.apply_refinement_instruction(
-                    pdir,
-                    opts.prompt,
-                    clip_id=opts.clip_id,
-                    base_cfg=cfg,
-                    data_dir=_data_dir(),
-                )
-                if json_out:
-                    _emit_json({"ok": True, "refined": ref}, True)
-                else:
-                    say(f"refined {opts.clip_id} ({'; '.join(ref['notes'])})", "good")
-                return 0
             overrides: dict = {"fast": opts.fast}
             if opts.cap_preset:
                 overrides["cap_preset"] = opts.cap_preset
@@ -862,17 +849,32 @@ def main(argv: list[str] | None = None) -> int:
                 overrides["watermark"] = opts.watermark
             if getattr(opts, "watermark_pos", None):
                 overrides["watermark_pos"] = opts.watermark_pos
-            if getattr(opts, "extend_sec", None):
-                cap_meta = (read_json(pdir / ".studio" / opts.clip_id / "captions.json", {}) or {}).get("meta") or {}
-                cur_len = float(cap_meta.get("length") or 0.0)
-                if cur_len > 0:
-                    overrides["length"] = round(cur_len + float(opts.extend_sec), 2)
             if opts.title is not None:
                 overrides["title"] = opts.title
             if opts.layout:
                 overrides["layout"] = opts.layout
             if opts.cam:
                 overrides["cam"] = [float(v) for v in opts.cam.split(",")]
+            if getattr(opts, "prompt", None):
+                ref = review.apply_refinement_instruction(
+                    pdir,
+                    opts.prompt,
+                    clip_id=opts.clip_id,
+                    base_cfg=cfg,
+                    data_dir=_data_dir(),
+                    extra_overrides=overrides,
+                    extend_sec=getattr(opts, "extend_sec", None),
+                )
+                if json_out:
+                    _emit_json({"ok": True, "refined": ref}, True)
+                else:
+                    say(f"refined {opts.clip_id} ({'; '.join(ref['notes'])})", "good")
+                return 0
+            if getattr(opts, "extend_sec", None):
+                cap_meta = (read_json(pdir / ".studio" / opts.clip_id / "captions.json", {}) or {}).get("meta") or {}
+                cur_len = float(cap_meta.get("length") or 0.0)
+                if cur_len > 0:
+                    overrides["length"] = round(cur_len + float(opts.extend_sec), 2)
             res = produce.rerender_clip(pdir, opts.clip_id, overrides, cfg)
             if json_out:
                 _emit_json({"ok": True, "clip": res}, True)
