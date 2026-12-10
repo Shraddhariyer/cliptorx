@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Non-admin one-command installer for myclip (Linux & macOS).
+# Non-admin one-command installer for Cliptorx (Linux & macOS).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,7 +24,7 @@ case "$PROFILE" in
   *) echo "Invalid profile '$PROFILE'. Choose: core, studio, advanced, agent, full"; exit 1 ;;
 esac
 
-echo "=== myclip Installer (Unix | Profile: $PROFILE) ==="
+echo "=== Cliptorx Installer (Unix | Profile: $PROFILE) ==="
 
 find_python() {
   for cmd in python3.14 python3.13 python3.12 python3.11 python3.10 python3; do
@@ -60,7 +60,7 @@ if [ "$PROFILE" != "core" ]; then
   EXTRAS="[$PROFILE]"
 fi
 
-echo "Installing myclip$EXTRAS ..."
+echo "Installing cliptorx$EXTRAS ..."
 "$VENV_PY" -m pip install --upgrade pip --disable-pip-version-check --retries 8 --timeout 60 -q
 if ! "$VENV_PY" -m pip install -e "$ROOT$EXTRAS" --disable-pip-version-check --retries 8 --timeout 60 -q; then
   echo "[ERROR] Package installation failed. Retry with:"
@@ -75,12 +75,12 @@ if ! command -v deno >/dev/null 2>&1 && ! command -v node >/dev/null 2>&1; then
   echo "[WARN] deno or node not found (only needed for YouTube URLs)."
 fi
 
-"$VENV_PY" -m myclip doctor
+"$VENV_PY" -m cliptorx doctor
 if [ "$DOWNLOAD_MODELS" -eq 1 ]; then
-  "$VENV_PY" -m myclip setup --current-env --profile "$PROFILE" --download-models
+  "$VENV_PY" -m cliptorx setup --current-env --profile "$PROFILE" --download-models
 fi
 if [ "$SKIP_VERIFY" -eq 0 ]; then
-  "$VENV_PY" -m myclip setup --verify-smoke
+  "$VENV_PY" -m cliptorx setup --verify-smoke
 fi
 
 echo ""

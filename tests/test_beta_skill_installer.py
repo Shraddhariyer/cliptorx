@@ -65,12 +65,12 @@ def test_skill_install_status_upgrade_and_remove_across_all_agents(tmp_path, cap
     assert rc_proj == 0
     capsys.readouterr()
 
-    # Preserve existing non-myclip MCP server entries cleanly!
+    # Preserve existing non-cliptorx MCP server entries cleanly!
     claude_data = json.loads(claude_mcp.read_text(encoding="utf-8"))
     assert "other_tool" in claude_data["mcpServers"]
-    assert "myclip" in claude_data["mcpServers"]
+    assert "cliptorx-mcp" in claude_data["mcpServers"]
     codex_toml = (codex_dir / "config.toml").read_text(encoding="utf-8")
-    assert "[mcp_servers.git]" in codex_toml and "[mcp_servers.myclip]" in codex_toml
+    assert "[mcp_servers.git]" in codex_toml and "[mcp_servers.cliptorx-mcp]" in codex_toml
 
     # Detect installations & verify compatibility + executable metadata
     rc_st = cli.main([
@@ -80,10 +80,10 @@ def test_skill_install_status_upgrade_and_remove_across_all_agents(tmp_path, cap
     assert rc_st == 0
     st = json.loads(capsys.readouterr().out)
     user_rows = [r for r in st["installations"] if r["scope"] == "user"]
-    assert all(r["installed"] and r["managed_by_myclip"] and r["compatibility"]["compatible"] for r in user_rows)
+    assert all(r["installed"] and r["managed_by_cliptorx"] and r["compatibility"]["compatible"] for r in user_rows)
 
     # Refuse overwriting unmanaged skill folder unless --force is passed
-    unmanaged = fake_proj / ".cursor" / "skills" / "myclip"
+    unmanaged = fake_proj / ".cursor" / "skills" / "cliptorx"
     unmanaged.mkdir(parents=True)
     (unmanaged / "SKILL.md").write_text("custom", encoding="utf-8")
     with pytest.raises(Problem):
@@ -97,9 +97,9 @@ def test_skill_install_status_upgrade_and_remove_across_all_agents(tmp_path, cap
     ])
     assert rc_rm == 0
     capsys.readouterr()
-    assert not (fake_proj / ".claude" / "skills" / "myclip").exists()
+    assert not (fake_proj / ".claude" / "skills" / "cliptorx").exists()
     assert "other_tool" in json.loads(claude_mcp.read_text(encoding="utf-8"))["mcpServers"]
-    assert "myclip" not in json.loads(claude_mcp.read_text(encoding="utf-8"))["mcpServers"]
+    assert "cliptorx-mcp" not in json.loads(claude_mcp.read_text(encoding="utf-8"))["mcpServers"]
 
 
 def test_export_standalone_portable_skill_zip(tmp_path, capsys):
@@ -110,7 +110,7 @@ def test_export_standalone_portable_skill_zip(tmp_path, capsys):
     assert zp.is_file() and Path(res["sha256_file"]).is_file()
     with zipfile.ZipFile(zp, "r") as zf:
         names = zf.namelist()
-    assert "myclip/SKILL.md" in names
-    assert "myclip/references/AGENT_WORKFLOWS.md" in names
-    assert "myclip/references/MCP_SETUP.md" in names
+    assert "cliptorx/SKILL.md" in names
+    assert "cliptorx/references/AGENT_WORKFLOWS.md" in names
+    assert "cliptorx/references/MCP_SETUP.md" in names
     assert not any(skills.INSTALL_MARKER in n for n in names)

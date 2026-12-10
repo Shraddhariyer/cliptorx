@@ -1,0 +1,13 @@
+---
+description: Agent-first instructions for operating and developing Cliptorx in Cursor
+globs: "**/*"
+alwaysApply: true
+---
+
+# Cliptorx Cursor Rule
+
+- Canonical instructions live in `docs/AGENT_GUIDE.md` and `.agents/skills/cliptorx/SKILL.md`.
+- Always check `cliptorx doctor --json` before running video jobs.
+- Convert natural-language clipping requests into validated YAML/JSON `JobSpec` files (`src/cliptorx/schema.py`) and execute with `cliptorx run job.yaml --json` or `cliptorx clip <src> --prompt "..." --json`.
+- Verify actual generated files with `cliptorx validate <outdir> --json` before reporting completion.
+- Run `pytest -v` and `ruff check src tests` before finalizing repository edits.

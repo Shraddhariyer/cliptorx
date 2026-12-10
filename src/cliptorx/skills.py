@@ -26,7 +26,9 @@ SUPPORTED_AGENTS = (
     "opencode",
 )
 
-INSTALL_MARKER = ".myclip-install.json"
+INSTALL_MARKER = ".cliptorx-install.json"
+LEGACY_INSTALL_MARKER = ".myclip-install.json"
+MCP_SERVER_KEY = "cliptorx-mcp"
 
 
 @dataclass(frozen=True)
@@ -45,8 +47,8 @@ AGENT_SPECS: dict[str, AgentTargetSpec] = {
     "antigravity": AgentTargetSpec(
         name="antigravity",
         display_name="Google Antigravity",
-        user_skill_rel=".gemini/antigravity/skills/myclip",
-        project_skill_rel=".agents/skills/myclip",
+        user_skill_rel=".gemini/antigravity/skills/cliptorx",
+        project_skill_rel=".agents/skills/cliptorx",
         user_mcp_rel=".gemini/antigravity/mcp_config.json",
         project_mcp_rel=".agents/mcp_config.json",
         mcp_format="json_mcpServers",
@@ -55,8 +57,8 @@ AGENT_SPECS: dict[str, AgentTargetSpec] = {
     "claude": AgentTargetSpec(
         name="claude",
         display_name="Claude Code",
-        user_skill_rel=".claude/skills/myclip",
-        project_skill_rel=".claude/skills/myclip",
+        user_skill_rel=".claude/skills/cliptorx",
+        project_skill_rel=".claude/skills/cliptorx",
         user_mcp_rel=".claude.json",
         project_mcp_rel=".mcp.json",
         mcp_format="json_mcpServers_stdio",
@@ -65,18 +67,18 @@ AGENT_SPECS: dict[str, AgentTargetSpec] = {
     "codex": AgentTargetSpec(
         name="codex",
         display_name="OpenAI Codex",
-        user_skill_rel=".codex/skills/myclip",
-        project_skill_rel=".agents/skills/myclip",
+        user_skill_rel=".codex/skills/cliptorx",
+        project_skill_rel=".agents/skills/cliptorx",
         user_mcp_rel=".codex/config.toml",
         project_mcp_rel=".codex/config.toml",
         mcp_format="toml_codex",
-        docs_note="Uses .agents/skills/ or $CODEX_HOME/skills/ and [mcp_servers.myclip] in config.toml.",
+        docs_note="Uses .agents/skills/ or $CODEX_HOME/skills/ and [mcp_servers.cliptorx-mcp] in config.toml.",
     ),
     "cursor": AgentTargetSpec(
         name="cursor",
         display_name="Cursor",
-        user_skill_rel=".cursor/skills/myclip",
-        project_skill_rel=".cursor/skills/myclip",
+        user_skill_rel=".cursor/skills/cliptorx",
+        project_skill_rel=".cursor/skills/cliptorx",
         user_mcp_rel=".cursor/mcp.json",
         project_mcp_rel=".cursor/mcp.json",
         mcp_format="json_mcpServers_stdio",
@@ -85,8 +87,8 @@ AGENT_SPECS: dict[str, AgentTargetSpec] = {
     "gemini": AgentTargetSpec(
         name="gemini",
         display_name="Gemini CLI",
-        user_skill_rel=".gemini/skills/myclip",
-        project_skill_rel=".gemini/skills/myclip",
+        user_skill_rel=".gemini/skills/cliptorx",
+        project_skill_rel=".gemini/skills/cliptorx",
         user_mcp_rel=".gemini/settings.json",
         project_mcp_rel=".gemini/settings.json",
         mcp_format="json_mcpServers",
@@ -95,8 +97,8 @@ AGENT_SPECS: dict[str, AgentTargetSpec] = {
     "copilot": AgentTargetSpec(
         name="copilot",
         display_name="GitHub Copilot / VS Code",
-        user_skill_rel=".copilot/skills/myclip",
-        project_skill_rel=".github/skills/myclip",
+        user_skill_rel=".copilot/skills/cliptorx",
+        project_skill_rel=".github/skills/cliptorx",
         user_mcp_rel=None,
         project_mcp_rel=".vscode/mcp.json",
         mcp_format="json_vscode_servers",
@@ -105,8 +107,8 @@ AGENT_SPECS: dict[str, AgentTargetSpec] = {
     "opencode": AgentTargetSpec(
         name="opencode",
         display_name="OpenCode",
-        user_skill_rel=".config/opencode/skills/myclip",
-        project_skill_rel=".opencode/skills/myclip",
+        user_skill_rel=".config/opencode/skills/cliptorx",
+        project_skill_rel=".opencode/skills/cliptorx",
         user_mcp_rel=".config/opencode/opencode.json",
         project_mcp_rel="opencode.json",
         mcp_format="json_opencode",
@@ -116,28 +118,28 @@ AGENT_SPECS: dict[str, AgentTargetSpec] = {
 
 
 def canonical_skill_source(root: Path | None = None) -> Path:
-    """Locate canonical `.agents/skills/myclip` bundle inside repo or packaged root."""
+    """Locate canonical `.agents/skills/cliptorx` bundle inside repo or packaged root."""
     candidates: list[Path] = []
     if root is not None:
-        candidates.append(Path(root) / ".agents" / "skills" / "myclip")
+        candidates.append(Path(root) / ".agents" / "skills" / "cliptorx")
     pkg_parent = Path(__file__).resolve().parents[2]
-    candidates.append(pkg_parent / ".agents" / "skills" / "myclip")
+    candidates.append(pkg_parent / ".agents" / "skills" / "cliptorx")
     candidates.append(Path(__file__).resolve().parent / "bundled_skill")
     for c in candidates:
         if (c / "SKILL.md").is_file():
             return c
-    raise Problem("portable myclip skill bundle (.agents/skills/myclip/SKILL.md) not found")
+    raise Problem("portable Cliptorx skill bundle (.agents/skills/cliptorx/SKILL.md) not found")
 
 
 def resolve_safe_executable() -> dict[str, Any]:
-    """Resolve verified local Python & `myclip` executable paths safely without shell interpolation."""
+    """Resolve verified local Python, `cliptorx`, and `cliptorx-mcp` executable paths safely."""
     py_path = Path(sys.executable).resolve()
     py_exe = str(py_path)
     scripts_dir = py_path.parent
     exe_candidates = [
-        scripts_dir / ("myclip.exe" if os.name == "nt" else "myclip"),
+        scripts_dir / ("cliptorx.exe" if os.name == "nt" else "cliptorx"),
     ]
-    which_hit = shutil.which("myclip")
+    which_hit = shutil.which("cliptorx")
     if which_hit:
         exe_candidates.append(Path(which_hit).resolve())
 
@@ -149,28 +151,31 @@ def resolve_safe_executable() -> dict[str, Any]:
                 cli_exe = resolved
                 break
 
+    mcp_exe_cand = scripts_dir / ("cliptorx-mcp.exe" if os.name == "nt" else "cliptorx-mcp")
+    mcp_exe = str(mcp_exe_cand.resolve()) if mcp_exe_cand.is_file() else shutil.which("cliptorx-mcp")
+
     return {
         "python": py_exe,
         "cli": cli_exe,
+        "mcp_binary": mcp_exe,
         "mcp_command": py_exe,
-        "mcp_args": ["-m", "myclip", "mcp"],
-        "cli_display": cli_exe or f'"{py_exe}" -m myclip',
+        "mcp_args": ["-m", "cliptorx", "mcp"],
+        "cli_display": cli_exe or f'"{py_exe}" -m cliptorx',
     }
 
 
 def _parse_ver(raw: str) -> tuple[int, int, int, int]:
-    """Parse version like `0.3.0`, `0.3.0b1`, `0.3.0-beta` -> comparable tuple."""
-    m = re.match(r"^\s*v?(\d+)\.(\d+)\.(\d+)(?:(?:a|b|rc|-?beta|-?alpha)(\d*))?", str(raw or "0.0.0"), re.I)
+    """Parse version like `0.3.0`, `0.3.0b4`, `0.3.0-beta.4` -> comparable tuple."""
+    m = re.match(r"^\s*v?(\d+)\.(\d+)\.(\d+)(?:(?:a|b|rc|-?beta\.?|-?alpha\.?)(\d*))?", str(raw or "0.0.0"), re.I)
     if not m:
         return (0, 0, 0, 0)
     tail = m.group(0).lower()
-    # Final releases sort >= pre-releases of same x.y.z
     pre_flag = 0 if any(t in tail for t in ("a", "b", "rc", "alpha", "beta")) else 1
     return (int(m.group(1)), int(m.group(2)), int(m.group(3)), pre_flag)
 
 
 def check_version_compatibility(installed_ver: str | None, package_ver: str = __version__) -> dict[str, Any]:
-    """Compare installed skill version against the running `myclip` package version."""
+    """Compare installed skill version against the running `cliptorx` package version."""
     if not installed_ver:
         return {"compatible": False, "upgrade_needed": True, "reason": "unversioned or legacy installation"}
     iv = _parse_ver(installed_ver)
@@ -195,7 +200,7 @@ def _agent_base_dir(agent: str, scope: str, home: Path, project_dir: Path) -> tu
     if scope == "user":
         if agent == "codex" and os.environ.get("CODEX_HOME"):
             codex_base = Path(os.environ["CODEX_HOME"]).expanduser()
-            return codex_base / "skills" / "myclip", codex_base / "config.toml"
+            return codex_base / "skills" / "cliptorx", codex_base / "config.toml"
         skill_p = home / spec.user_skill_rel
         mcp_p = (home / spec.user_mcp_rel) if spec.user_mcp_rel else None
         return skill_p, mcp_p
@@ -210,15 +215,15 @@ def _inspect_mcp_registered(mcp_path: Path | None, fmt: str) -> bool:
     try:
         raw = mcp_path.read_text(encoding="utf-8", errors="ignore")
         if fmt == "toml_codex":
-            return bool(re.search(r"^\s*\[mcp_servers\.myclip\]", raw, re.M))
+            return bool(re.search(rf"^\s*\[mcp_servers\.{re.escape(MCP_SERVER_KEY)}\]", raw, re.M))
         data = json.loads(raw)
         if not isinstance(data, dict):
             return False
         if fmt == "json_vscode_servers":
-            return "myclip" in (data.get("servers") or {})
+            return MCP_SERVER_KEY in (data.get("servers") or {})
         if fmt == "json_opencode":
-            return "myclip" in ((data.get("mcp") or {}).get("servers") or {})
-        return "myclip" in (data.get("mcpServers") or {})
+            return MCP_SERVER_KEY in ((data.get("mcp") or {}).get("servers") or {})
+        return MCP_SERVER_KEY in (data.get("mcpServers") or {})
     except Exception:
         return False
 
@@ -229,7 +234,7 @@ def detect_installations(
     home: Path | None = None,
     project_dir: Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Detect existing myclip skill and MCP registrations across supported IDE agents."""
+    """Detect existing Cliptorx skill and MCP registrations across supported IDE agents."""
     home_p = (home or Path.home()).resolve()
     proj_p = (project_dir or Path.cwd()).resolve()
     chosen = list(agents or SUPPORTED_AGENTS)
@@ -243,10 +248,11 @@ def detect_installations(
         for sc in scopes:
             skill_dir, mcp_file = _agent_base_dir(agent, sc, home_p, proj_p)
             marker_p = skill_dir / INSTALL_MARKER
+            legacy_marker_p = skill_dir / LEGACY_INSTALL_MARKER
             skill_md = skill_dir / "SKILL.md"
-            marker = read_json(marker_p, {}) if marker_p.is_file() else {}
+            marker = read_json(marker_p, {}) if marker_p.is_file() else (read_json(legacy_marker_p, {}) if legacy_marker_p.is_file() else {})
             installed = skill_md.is_file()
-            managed = marker_p.is_file()
+            managed = marker_p.is_file() or legacy_marker_p.is_file()
             inst_ver = marker.get("version") if isinstance(marker, dict) else None
             compat = check_version_compatibility(inst_ver, __version__) if installed else None
             mcp_ok = _inspect_mcp_registered(mcp_file, spec.mcp_format)
@@ -256,7 +262,7 @@ def detect_installations(
                 "scope": sc,
                 "skill_dir": str(skill_dir),
                 "installed": installed,
-                "managed_by_myclip": managed,
+                "managed_by_cliptorx": managed,
                 "installed_version": inst_ver,
                 "compatibility": compat,
                 "executable_recorded": marker.get("cli_display") if isinstance(marker, dict) else None,
@@ -280,20 +286,19 @@ def _upsert_mcp_config(
             shutil.copy2(mcp_path, bak)
     if fmt == "toml_codex":
         raw = mcp_path.read_text(encoding="utf-8") if mcp_path.is_file() else ""
-        # Replace existing [mcp_servers.myclip] section or append cleanly
         clean = re.sub(
-            r"(?ms)^\[mcp_servers\.myclip\]\r?\n(?:(?!\[).*(?:\r?\n|$))*",
+            rf"(?ms)^\[mcp_servers\.{re.escape(MCP_SERVER_KEY)}\]\r?\n(?:(?!\[).*(?:\r?\n|$))*",
             "",
             raw,
         ).rstrip()
         toml_args = json.dumps(args)
         toml_cmd = json.dumps(command)
-        block = f"[mcp_servers.myclip]\ncommand = {toml_cmd}\nargs = {toml_args}\n"
+        block = f"[mcp_servers.{MCP_SERVER_KEY}]\ncommand = {toml_cmd}\nargs = {toml_args}\n"
         new_raw = (clean + "\n\n" + block).lstrip()
         if not dry_run:
             mcp_path.parent.mkdir(parents=True, exist_ok=True)
             mcp_path.write_text(new_raw, encoding="utf-8")
-        return {"path": str(mcp_path), "updated": True, "format": fmt}
+        return {"path": str(mcp_path), "updated": True, "format": fmt, "server_key": MCP_SERVER_KEY}
 
     data: dict[str, Any] = {}
     if mcp_path.is_file():
@@ -304,21 +309,21 @@ def _upsert_mcp_config(
 
     if fmt == "json_vscode_servers":
         servers = data.setdefault("servers", {})
-        servers["myclip"] = {"type": "stdio", "command": command, "args": args}
+        servers[MCP_SERVER_KEY] = {"type": "stdio", "command": command, "args": args}
     elif fmt == "json_opencode":
         mcp_blk = data.setdefault("mcp", {})
         servers = mcp_blk.setdefault("servers", {})
-        servers["myclip"] = {"command": command, "args": args, "enabled": True}
+        servers[MCP_SERVER_KEY] = {"command": command, "args": args, "enabled": True}
     elif fmt == "json_mcpServers_stdio":
         servers = data.setdefault("mcpServers", {})
-        servers["myclip"] = {"type": "stdio", "command": command, "args": args}
+        servers[MCP_SERVER_KEY] = {"type": "stdio", "command": command, "args": args}
     else:
         servers = data.setdefault("mcpServers", {})
-        servers["myclip"] = {"command": command, "args": args}
+        servers[MCP_SERVER_KEY] = {"command": command, "args": args}
 
     if not dry_run:
         write_json(mcp_path, data)
-    return {"path": str(mcp_path), "updated": True, "format": fmt}
+    return {"path": str(mcp_path), "updated": True, "format": fmt, "server_key": MCP_SERVER_KEY}
 
 
 def _remove_mcp_entry(mcp_path: Path | None, fmt: str, dry_run: bool = False) -> bool:
@@ -327,7 +332,7 @@ def _remove_mcp_entry(mcp_path: Path | None, fmt: str, dry_run: bool = False) ->
     if fmt == "toml_codex":
         raw = mcp_path.read_text(encoding="utf-8")
         new_raw = re.sub(
-            r"(?ms)^\[mcp_servers\.myclip\]\r?\n(?:(?!\[).*(?:\r?\n|$))*",
+            rf"(?ms)^\[mcp_servers\.{re.escape(MCP_SERVER_KEY)}\]\r?\n(?:(?!\[).*(?:\r?\n|$))*",
             "",
             raw,
         ).strip() + "\n"
@@ -341,11 +346,11 @@ def _remove_mcp_entry(mcp_path: Path | None, fmt: str, dry_run: bool = False) ->
         return False
     removed = False
     if fmt == "json_vscode_servers" and isinstance(data.get("servers"), dict):
-        removed = data["servers"].pop("myclip", None) is not None
+        removed = data["servers"].pop(MCP_SERVER_KEY, None) is not None
     elif fmt == "json_opencode" and isinstance((data.get("mcp") or {}).get("servers"), dict):
-        removed = data["mcp"]["servers"].pop("myclip", None) is not None
+        removed = data["mcp"]["servers"].pop(MCP_SERVER_KEY, None) is not None
     elif isinstance(data.get("mcpServers"), dict):
-        removed = data["mcpServers"].pop("myclip", None) is not None
+        removed = data["mcpServers"].pop(MCP_SERVER_KEY, None) is not None
     if removed and not dry_run:
         write_json(mcp_path, data)
     return removed
@@ -361,7 +366,7 @@ def install_skill(
     dry_run: bool = False,
     source_root: Path | None = None,
 ) -> dict[str, Any]:
-    """Install or upgrade the portable myclip skill bundle cleanly for requested IDE agents."""
+    """Install or upgrade the portable Cliptorx skill bundle cleanly for requested IDE agents."""
     if scope not in ("user", "project"):
         raise Problem("scope must be 'user' or 'project'")
     chosen = list(agents or SUPPORTED_AGENTS)
@@ -378,13 +383,13 @@ def install_skill(
     for agent in chosen:
         spec = AGENT_SPECS[agent]
         skill_dir, mcp_file = _agent_base_dir(agent, scope, home_p, proj_p)
-        # Never self-copy if project skill source IS the exact same directory!
         same_path = src_bundle.resolve() == skill_dir.resolve()
         if skill_dir.exists() and not same_path:
             marker = skill_dir / INSTALL_MARKER
-            if not marker.is_file() and not force:
+            legacy_marker = skill_dir / LEGACY_INSTALL_MARKER
+            if not marker.is_file() and not legacy_marker.is_file() and not force:
                 raise Problem(
-                    f"{skill_dir} exists without myclip install marker; pass --force to replace safely"
+                    f"{skill_dir} exists without cliptorx install marker; pass --force to replace safely"
                 )
         if not dry_run and not same_path:
             skill_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -394,7 +399,7 @@ def install_skill(
             write_json(
                 skill_dir / INSTALL_MARKER,
                 {
-                    "name": "myclip",
+                    "name": "cliptorx",
                     "version": __version__,
                     "agent": agent,
                     "scope": scope,
@@ -406,7 +411,7 @@ def install_skill(
             write_json(
                 skill_dir / INSTALL_MARKER,
                 {
-                    "name": "myclip",
+                    "name": "cliptorx",
                     "version": __version__,
                     "agent": agent,
                     "scope": scope,
@@ -452,7 +457,7 @@ def remove_skill(
     dry_run: bool = False,
     source_root: Path | None = None,
 ) -> dict[str, Any]:
-    """Safely uninstall myclip skill directories (refuses deleting repo source bundle in-place)."""
+    """Safely uninstall Cliptorx skill directories (refuses deleting repo source bundle in-place)."""
     if scope not in ("user", "project"):
         raise Problem("scope must be 'user' or 'project'")
     chosen = list(agents or SUPPORTED_AGENTS)
@@ -488,23 +493,23 @@ def remove_skill(
 
 
 def export_skill_bundle(out_dir: Path | None = None, root: Path | None = None) -> tuple[Path, Path]:
-    """Package standalone portable `myclip-skill-v<version>.zip` + `.sha256`."""
+    """Package standalone portable `cliptorx-skill-v<version>.zip` + `.sha256`."""
     import hashlib
 
     src = canonical_skill_source(root)
     dest_dir = out_dir or ((root or Path(__file__).resolve().parents[2]) / "dist")
     dest_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"myclip-skill-v{__version__}"
+    stem = f"cliptorx-skill-v{__version__}"
     zip_path = dest_dir / f"{stem}.zip"
 
     files = sorted(
-        (p for p in src.rglob("*") if p.is_file() and p.name != INSTALL_MARKER),
+        (p for p in src.rglob("*") if p.is_file() and p.name not in (INSTALL_MARKER, LEGACY_INSTALL_MARKER)),
         key=lambda p: p.relative_to(src).as_posix(),
     )
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for file_path in files:
             rel = file_path.relative_to(src).as_posix()
-            zi = zipfile.ZipInfo(f"myclip/{rel}", date_time=(2026, 1, 1, 0, 0, 0))
+            zi = zipfile.ZipInfo(f"cliptorx/{rel}", date_time=(2026, 1, 1, 0, 0, 0))
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0o644 << 16
             zf.writestr(zi, file_path.read_bytes())

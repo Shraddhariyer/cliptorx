@@ -1,4 +1,4 @@
-"""Optional local Model Context Protocol (MCP) server exposing myclip tools over stdio."""
+"""Optional local Model Context Protocol (MCP) server (`cliptorx-mcp`) exposing Cliptorx tools over stdio."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def _load_mcp_server_cls():
         except ImportError as exc:
             raise Problem(
                 "Local MCP server requires optional `[agent]` dependencies. "
-                "Install with: pip install 'myclip[agent]'"
+                "Install with: pip install 'cliptorx[agent]'"
             ) from exc
 
 
@@ -79,7 +79,7 @@ class MCPRuntime:
         for extra in allowed_roots or []:
             if str(extra).strip():
                 roots.append(Path(extra).expanduser().resolve())
-        env_extra = os.environ.get("MYCLIP_MCP_ALLOWED_DIRS", "")
+        env_extra = os.environ.get("CLIPTORX_MCP_ALLOWED_DIRS") or os.environ.get("MYCLIP_MCP_ALLOWED_DIRS", "")
         for part in env_extra.split(os.pathsep):
             if part.strip():
                 roots.append(Path(part).expanduser().resolve())
@@ -90,7 +90,7 @@ class MCPRuntime:
             if r not in seen:
                 seen.add(r)
                 self.allowed_roots.append(r)
-        self._executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="myclip-mcp")
+        self._executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="cliptorx-mcp")
         self._jobs_lock = threading.Lock()
         self._active_futures: dict[str, dict[str, Any]] = {}
 
@@ -190,14 +190,14 @@ def build_mcp_server(
     allowed_roots: list[str | Path] | None = None,
     data_dir: str | Path | None = None,
 ):
-    """Build a local stdio MCPServer exposing all myclip creator & QA tools."""
+    """Build a local stdio MCPServer (`cliptorx-mcp`) exposing all Cliptorx creator & QA tools."""
     ServerCls = _load_mcp_server_cls()
     ToolErrorCls = _load_tool_error_cls()
     rt = MCPRuntime(allowed_roots=allowed_roots, data_dir=data_dir)
     common.set_output_mode(quiet=True, jsonl=False)
 
     mcp = ServerCls(
-        name="myclip",
+        name="cliptorx-mcp",
         instructions=(
             "Local-first open-source video clipping engine. Inspect hardware first, reuse creator "
             "profiles, launch long clips non-blockingly via start_clip_job + get_job_status, and "

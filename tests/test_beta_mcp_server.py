@@ -223,5 +223,5 @@ def test_core_cli_works_without_mcp_package(tmp_path, monkeypatch, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is True
 
-    with pytest.raises(Problem, match="myclip\\[agent\\]"):
+    with pytest.raises(Problem, match="cliptorx\\[agent\\]"):
         mcp_server._load_mcp_server_cls()
