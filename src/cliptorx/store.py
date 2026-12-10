@@ -10,12 +10,14 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from . import migration
 from .common import DATA_DIR
 
 
 def default_db_path(data_dir: Path | None = None) -> Path:
     d = data_dir or DATA_DIR
     d.mkdir(parents=True, exist_ok=True)
+    migration.auto_migrate_if_needed(d)
     return d / "cliptorx.db"
 
 

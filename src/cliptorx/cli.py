@@ -24,6 +24,7 @@ from . import (
     highlights,
     live,
     media,
+    migration,
     pipeline,
     produce,
     qa,
@@ -311,6 +312,12 @@ def parser() -> argparse.ArgumentParser:
     doc = sub.add_parser("doctor", help="check installed tools, hardware, GPU/encoders, models, and backends")
     _output_flags(doc)
 
+    mig = sub.add_parser("migrate", help="non-destructively migrate legacy myclip profiles, brand kits, settings, and job DB")
+    mig.add_argument("--from", dest="from_dir", help="legacy myclip data directory (default: ~/MyClip)")
+    mig.add_argument("--to", dest="to_dir", help="target Cliptorx data directory (default: ~/Cliptorx)")
+    mig.add_argument("--dry-run", action="store_true", help="preview files to copy without writing")
+    _output_flags(mig)
+
     lv = sub.add_parser("live", help="optional rolling-buffer live stream or OBS folder clipper")
     lv.add_argument("--source", help="live URL, RTMP/HLS stream, or test video feed")
     lv.add_argument("--watch-dir", help="OBS recording / replay folder to watch")
@@ -579,6 +586,21 @@ def main(argv: list[str] | None = None) -> int:
                     for item in res["removed"]:
                         say(f"removed [{item['agent']}:{item['scope']}] removed={item['skill_removed']}", "info")
                 return 0
+        if opts.command == "migrate":
+            res = migration.migrate_legacy_data(
+                target_dir=Path(opts.to_dir).expanduser() if opts.to_dir else _data_dir(),
+                legacy_dir=Path(opts.from_dir).expanduser() if opts.from_dir else None,
+                dry_run=bool(opts.dry_run),
+            )
+            if json_out:
+                _emit_json(res, True)
+            else:
+                say(
+                    f"migration {'preview' if opts.dry_run else 'complete'}: "
+                    f"{len(res['copied'])} item(s) copied from {res['source_dir']} -> {res['target_dir']}",
+                    "good",
+                )
+            return 0
         if opts.command == "studio":
             from .web.app import run_studio
             if opts.open:

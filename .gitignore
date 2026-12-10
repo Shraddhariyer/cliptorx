@@ -23,6 +23,7 @@ venv/
 /brand-kits/
 settings.json
 active_profile.txt
+.migrated-from-myclip.json
 *.mp4
 *.mkv
 *.webm

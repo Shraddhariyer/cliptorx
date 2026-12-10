@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from . import migration
 from .common import DATA_DIR, Problem, read_json, write_json
 
 ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
@@ -156,7 +157,9 @@ DEFAULTS: dict[str, Any] = {
 
 
 def settings_path(data_dir: Path | None = None) -> Path:
-    return (data_dir or DATA_DIR) / "settings.json"
+    d = data_dir or DATA_DIR
+    migration.auto_migrate_if_needed(d)
+    return d / "settings.json"
 
 
 def _apply_derived(cfg: dict[str, Any], explicit: set[str]) -> dict[str, Any]:

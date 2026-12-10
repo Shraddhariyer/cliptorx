@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from . import common
+from . import common, migration
 from .common import DATA_DIR, Problem, read_json, slug, write_json
 
 _DEFAULT_DATA_DIR = DATA_DIR
@@ -113,6 +113,7 @@ class CreatorProfile(BaseModel):
 
 def profiles_dir(data_dir: Path | None = None, *, create: bool = True) -> Path:
     base = data_dir or (DATA_DIR if DATA_DIR != _DEFAULT_DATA_DIR else common.DATA_DIR)
+    migration.auto_migrate_if_needed(base)
     d = base / "profiles"
     if create:
         d.mkdir(parents=True, exist_ok=True)
