@@ -27,14 +27,14 @@ When a user says **"Install Cliptorx."**:
 
    🎬 **Cliptorx is ready!**
 
-   Let's create something amazing.
+   What would you like to create today?
 
-   - 🔗 Paste a video link.
-   - 📁 Share a video from your computer.
-   - 🔥 Discover trending videos in your favourite niche.
-   - ✨ Surprise me with a demo.
+   1. 🔗 Paste a video link.
+   2. 📁 Share a video from your computer.
+   3. 🔥 Discover trending videos in your favourite niche.
+   4. ✨ Surprise me with a demo.
 
-   Just tell me what you want. I'll handle the rest.
+   Just share a video or tell me what you have in mind. I'll handle the rest.
 
    ---
 
