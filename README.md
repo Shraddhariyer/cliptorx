@@ -22,32 +22,180 @@
 
 ## Quick Installation
 
-### Prerequisites
-- **Python 3.10–3.14** (`>=3.10,<3.15`)
-- **FFmpeg & FFprobe** (`winget install Gyan.FFmpeg` on Windows · `brew install ffmpeg` on macOS · `sudo apt install ffmpeg` on Linux)
-- **Deno or Node.js** *(optional; only needed by `yt-dlp` for YouTube URLs)*
+Choose between AI agent-assisted installation or manual installation.
 
-### One-Command Non-Admin Setup
+### Method 1 — AI Agent Setup (Recommended)
 
-```bash
-# Windows PowerShell (non-admin)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile core
+The easiest way to get started with Cliptorx.
+No need to memorize commands or manually configure dependencies.
 
-# Linux & macOS
-bash ./install.sh --profile core
+#### Step 1: Download & Extract
 
-# Or via pip directly:
-pip install -e .             # Core (clipping, Faster-Whisper, captions, branding, QA)
-pip install -e ".[studio]"   # + Local FastAPI Web Studio (127.0.0.1)
-pip install -e ".[agent]"    # + Optional Local Stdio MCP Server (cliptorx-mcp)
-pip install -e ".[full]"     # All features + dev/test suite
+- [Download Cliptorx ZIP](https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.4/cliptorx-v0.3.0b4.zip)
+- Extract the ZIP file to a folder on your computer.
+
+#### Step 2: Open in Your AI Agent
+
+Open the extracted folder in a compatible AI coding agent:
+
+- Google Antigravity
+- Cursor
+- Claude Code
+- OpenAI Codex
+- Gemini CLI
+- GitHub Copilot Agent Mode
+- OpenCode
+
+Your AI agent must have terminal and local filesystem access.
+
+#### Step 3: Ask Your Agent to Install Cliptorx
+
+Simply copy and paste this prompt into your AI agent:
+
+```text
+Install and configure Cliptorx on my system.
+Detect my operating system and hardware, install all required
+dependencies, and verify the installation using:
+
+cliptorx doctor --json
+
+Resolve any environment issues before proceeding.
 ```
 
-Verify your environment:
+Your AI agent handles the installation and configuration for you.
+
+#### Step 4: Provide a Video & Start Creating
+
+Share a supported video URL or local video file with your AI agent.
+
+```text
+Convert this video into engaging YouTube Shorts and Instagram Reels.
+
+Identify the best highlights, add animated captions,
+apply smart vertical framing, and export the clips locally.
+
+Video: <VIDEO_URL_OR_LOCAL_FILE_PATH>
+```
+
+That's it! Let Cliptorx do the magic.
+
+#### Step 5: Customize Your Clips
+
+Continue editing through natural-language instructions:
+
+- "Make the clips shorter and more engaging."
+- "Add animated captions in Hinglish."
+- "Add my Instagram and YouTube handles."
+- "Remove unnecessary pauses."
+- "Focus on the most interesting moments."
+- "Change the caption style."
+- "Create a clean version without branding."
+- "Export the clips in 9:16 format."
+
+No complicated editing timelines. No mandatory subscriptions.
+Just your AI agent and your creativity.
+
+---
+
+### Method 2 — Manual Installation
+
+Prefer working directly with the terminal?
+Install and run Cliptorx using the following commands.
+
+#### Prerequisites
+
+- **Python 3.10–3.14** (`>=3.10,<3.15`)
+- **FFmpeg & FFprobe**
+- **Deno or Node.js** *(optional; may be needed by yt-dlp
+  for YouTube URLs)*
+
+#### Install FFmpeg
+
+**Windows:**
+
+```powershell
+winget install Gyan.FFmpeg
+```
+
+**macOS:**
+
+```bash
+brew install ffmpeg
+```
+
+**Linux (Debian/Ubuntu):**
+
+```bash
+sudo apt install ffmpeg
+```
+
+#### One-Command Non-Admin Setup
+
+Run the appropriate command from the extracted Cliptorx folder.
+
+**Windows PowerShell (non-admin):**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile core
+```
+
+**Linux & macOS:**
+
+```bash
+bash ./install.sh --profile core
+```
+
+#### Alternative: Install via pip
+
+```bash
+# Core (clipping, Faster-Whisper, captions, branding, QA)
+pip install -e .
+
+# Core + Local FastAPI Web Studio (127.0.0.1)
+pip install -e ".[studio]"
+
+# Core + Optional Local Stdio MCP Server (cliptorx-mcp)
+pip install -e ".[agent]"
+
+# All features + development and testing suite
+pip install -e ".[full]"
+```
+
+#### Verify Your Environment
 
 ```bash
 cliptorx doctor --json
 ```
+
+---
+
+### Platform Compatibility
+
+| Platform | Status |
+|---|---|
+| Windows | Tested |
+| macOS (Intel & Apple Silicon) | Experimental |
+| Linux | Experimental |
+
+CPU processing is supported by the underlying engine.
+NVIDIA CUDA acceleration is available on compatible systems,
+subject to hardware and dependency configuration.
+
+Apple Silicon users should use CPU mode until native
+Apple GPU acceleration is supported.
+
+Google Antigravity has been tested. Other listed AI agents
+are intended to be compatible but have not all been
+independently verified end-to-end.
+
+> **Note:** Cliptorx is free and open-source. Your chosen
+> AI agent may have its own usage limits or subscription costs.
+> Initial installation and model downloads require internet
+> access. Video processing takes place locally.
+
+For detailed installation instructions, see the
+[Installation Guide](docs/INSTALLATION.md) and
+[Troubleshooting Guide](docs/TROUBLESHOOTING.md).
 
 ---
 
