@@ -1,55 +1,49 @@
 ---
 name: cliptorx
-description: Universal local-first open-source video clipping and automated editing engine for IDE coding agents across podcasts, interviews, lectures, fitness, travel vlogs, product reviews, comedy, gaming, and general video. Transcribes multilingual/Hinglish speech with Faster-Whisper, detects multimodal highlights, adapts framing (duo, crop, blur, stack, stack_bottom, pip), burns captions, adds optional creator branding, creates publish-ready packages, and runs automated QA + visual review.
+description: Turn any long video, stream, podcast, lecture, or vlog into ready-to-post vertical clips (Shorts, Reels, TikTok) locally. You run everything; the user only gives a topic, link, or local video.
 ---
 
-# Cliptorx Skill
+# Cliptorx — Authoritative Creator Workflow
 
-Operate `cliptorx` (*Raw footage. Refined stories.*) from any repository or workspace cleanly without modifying `cliptorx` source code. Check installed CLI path / skill health via `cliptorx skill status --json` or `cliptorx doctor --json`.
+**You run everything; the user only gives a topic, video link, or local video.**
+Never expose virtual environment activation, installation profiles, MCP setup, internal CLI flags, model names, JSON payloads, or technical QA scores unless the user explicitly asks for technical details.
 
-## Creator-First Onboarding
+## 0. Installation ("Install Cliptorx")
 
-When asked **"Install Cliptorx."**, handle OS/hardware detection, `.venv` setup (`install.ps1` / `install.sh`), `cliptorx doctor --json`, and `cliptorx setup --verify-smoke` internally. Never claim success unless verification passes. Then welcome the user with:
-- 🎬 **Cliptorx is ready!** — *What would you like to create today?* (`1. Paste a video link`, `2. Share a video from your computer`, `3. Discover trending videos in your favourite niche`, `4. Surprise me with a demo`). Use human-friendly progress updates (`Getting your video ready...`, `Finding the most interesting moments...`, `Creating your captions...`, `Applying smart framing...`, `Polishing your clips...`, `Checking video quality...`, `Your clips are ready!`) and never expose venv/CLI/MCP jargon unless asked.
+1. Run the platform installer internally (`install.ps1` on Windows, `install.sh` on macOS/Linux) and verify with `cliptorx doctor --json` and `cliptorx setup --verify-smoke`.
+2. If anything is missing (e.g. FFmpeg), install it or guide the user in plain language.
+3. Once verified, reply with:
 
-## Agent Workflow
+   `Cliptorx is ready! Give me a video link, share a local video, or tell me a topic and I'll find suitable videos for you.`
 
-1. **Inspect environment & saved creator profile**
-   ```bash
-   cliptorx doctor --json
-   cliptorx profile show --json
-   ```
-   (When `cliptorx[agent]` MCP tools are enabled via `cliptorx-mcp`, call `doctor_hardware` and `manage_creator_profile` directly.)
-   If no profile is configured, onboard once with `cliptorx onboard` — ask only missing fields (`creator_name`, handles, preferred mode/caption style). Legacy `myclip` settings, profiles, brand kits, and job databases migrate automatically or via `cliptorx migrate --json`.
+## 1. Content Discovery ("Find trending videos about ...")
 
-2. **Compile & validate natural-language JobSpec**
-   ```bash
-   cliptorx clip "<source>" --prompt "<natural-language request>" --save-job job.yaml --dry-run --json
-   ```
+When the user asks for trending videos or gives a topic without a link:
+1. Infer relevant search keywords and run `cliptorx find --topic "<topic>" --when week --json` (or `cliptorx clip --find --topic "<topic>" --count 3 --json` when they also want clips).
+2. Present suitable, recent, popular candidates (preferring Creative Commons / public-domain / creator-authorized sources) and process them automatically.
 
-3. **Execute end-to-end clipping**
-   ```bash
-   cliptorx run job.yaml --jsonl-events
-   # or directly:
-   cliptorx clip "<source>" --prompt "<request>" --json
-   ```
-   - Supported `--brain` backends: `auto`, `agent` (for sandboxed IDE picking with exit code `3`), `heuristic` (100% offline), `ollama`, `claude`, `codex`, `gemini`, `opencode`, `openai`.
-   - Over MCP (`cliptorx-mcp` / `cliptorx mcp`), call `start_clip_job` for non-blocking background runs and poll `get_job_status`.
+## 2. Highlight Selection (`--brain auto` / `NeedAgent`)
 
-4. **Visual QA Review & Natural-Language Refinement**
-   Inspect `<outdir>/review/<clip_id>/frames_grid.jpg`, `caption_preview.jpg`, `framing_preview.jpg`, and `watermark_preview.jpg` (or use `review.json` diagnostics):
-   ```bash
-   cliptorx review "<outdir>" --auto-fix --json
-   # targeted post-render natural-language refinements:
-   cliptorx rerender "<outdir>" "<clip_id>" --prompt "Make captions smaller and generate a clean version" --json
-   ```
+- Run `cliptorx clip <source> --json` (default `--brain auto`).
+- If `cliptorx` stops with **exit code 3** (`NeedAgent`), it prints `part_XXXXXX.prompt.txt` and `.answer.json` paths:
+  1. Read each prompt file, select meaningful, context-complete highlights with titles, captions, hashtags, and reasoning, and write the JSON array to the matching `.answer.json` file.
+  2. Re-run the exact same `cliptorx clip` command to resume and render.
+- Do not silently fall back to heuristic-only selection when you (the active agent) can answer `NeedAgent` prompts.
 
-5. **Final Verification & Publish Outputs**
-   ```bash
-   cliptorx validate "<outdir>" --json
-   ```
-   Deliver paths from `<outdir>/PROJECT_SUMMARY.md` and `<outdir>/publish/<clip_id>/` (`final.mp4`, optional `clean.mp4`, `thumbnail.jpg`, `captions.srt`, `metadata.json`, `caption.txt`).
+## 3. Creator Progress & Outputs
 
-## Extended References
-- Workflows & natural-language overrides: [references/AGENT_WORKFLOWS.md](references/AGENT_WORKFLOWS.md)
-- Optional local stdio MCP setup (`cliptorx-mcp`): [references/MCP_SETUP.md](references/MCP_SETUP.md)
+Give plain-language progress updates matching real stages:
+- `Getting your video ready...`
+- `Finding the most interesting moments...`
+- `Creating your captions...`
+- `Applying smart framing...`
+- `Polishing your clips...`
+- `Checking video quality...`
+- `Your clips are ready!`
+
+When done, present:
+- Number of clips created
+- Clip titles and durations
+- Suggested captions & hashtags (from `POSTING.md`)
+- Output folder location (`Finished Clips/`, `Clean Versions/`, `Captions/`, `Previews/`, `POSTING.md`)
+- Any quality notes or recovery options (e.g. if zero highlights were found, offer to lower the threshold or try another section).
