@@ -1,0 +1,15 @@
+{
+  "release_tag": "v0.3.0-beta.6",
+  "package_version": "0.3.0b6",
+  "prerelease": true,
+  "release_url": "https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.6",
+  "app_zip_name": "cliptorx-v0.3.0b6.zip",
+  "app_zip_url": "https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.6/cliptorx-v0.3.0b6.zip",
+  "app_sha256": "059a31ebaee3c80474944e3b1f8f46488d3166b4a3d86b520c740c22eef8159d",
+  "skill_zip_name": "cliptorx-skill-v0.3.0b6.zip",
+  "skill_zip_url": "https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.6/cliptorx-skill-v0.3.0b6.zip",
+  "skill_sha256": "e3c3d58ed57a3439888987a9dbccdfb3eb2baae6d445c8609075b53e181e5e99",
+  "sha256sums_url": "https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.6/SHA256SUMS.txt",
+  "license": "GNU AGPL-3.0",
+  "attribution": "Created and developed by Shraddha Iyer. Copyright © 2026 Shraddha Iyer."
+}
