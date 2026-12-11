@@ -25,16 +25,7 @@ When a user says **"Install Cliptorx."**:
 
    ---
 
-   🎬 **Cliptorx is ready!**
-
-   What would you like to create today?
-
-   1. 🔗 Paste a video link.
-   2. 📁 Share a video from your computer.
-   3. 🔥 Discover trending videos in your favourite niche.
-   4. ✨ Surprise me with a demo.
-
-   Just share a video or tell me what you have in mind. I'll handle the rest.
+   🎬 **Cliptorx is ready!** Give me a video link, share a local video, or tell me a topic and I'll find suitable videos for you.
 
    ---
 
