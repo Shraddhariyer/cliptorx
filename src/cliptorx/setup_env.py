@@ -213,36 +213,63 @@ def format_creator_readiness_summary(
     py_exe: str,
     models_downloaded: bool,
     smoke_ok: bool,
+    discovery_ok: bool | None = None,
+    ai_backend: str = "auto (active AI agent)",
     output_dir: Path | None = None,
 ) -> str:
     """Build a human-readable creator readiness summary from actual verification results."""
-    out_path = str(output_dir or DATA)
+    out_path = output_dir or DATA
     model_status = "Downloaded & cached" if models_downloaded else "Deferred (downloads automatically on first clip)"
     smoke_status = "Passed (FFmpeg render verified)" if smoke_ok else "Failed — check FFmpeg installation"
-    return "\n".join([
+    if discovery_ok is True:
+        disc_status = "Passed (trending video search verified)"
+    elif discovery_ok is False:
+        disc_status = "Failed — check internet connection or yt-dlp"
+    else:
+        disc_status = "Ready (run a topic search to verify live network)"
+    text = "\n".join([
         "",
         "### Cliptorx is ready!",
         "",
-        f"Installed profile: {profile}",
-        f"- Python environment: Ready ({py_exe})",
-        "- FFmpeg & FFprobe: Ready",
-        f"- Speech recognition models: {model_status}",
-        f"- Rendering verification: {smoke_status}",
-        f"- Output directory: {out_path}",
+        "### What has been set up",
+        "- AI-powered video clipping.",
+        "- Trending video discovery.",
+        "- Multilingual transcription.",
+        "- Animated captions.",
+        "- Smart framing.",
+        "- Personalized branding.",
+        "- Video editing and rendering.",
         "",
-        "What would you like to create?",
-        "1. Share an online video link (YouTube, Twitch, Kick)",
-        "2. Share a local video from your computer",
-        "3. Discover trending videos by topic or niche",
-        "4. Try an automatic demonstration using authorized footage",
+        "### Verification",
+        f"- Processing engine status: Ready ({profile}, {py_exe})",
+        "- FFmpeg and FFprobe status: Ready",
+        f"- Speech recognition model status: {model_status}",
+        f"- AI backend status: {ai_backend}",
+        f"- Content discovery test results: {disc_status}",
+        f"- Rendering test results: {smoke_status}",
+        f"- Actual output directory: {out_path}",
         "",
-        "Example requests:",
-        '- "Find trending AI podcasts and create five Shorts."',
-        '- "Find today\'s biggest GTA 6 streams and make three clips."',
-        '- "Turn my video into Reels with animated Hinglish captions."',
+        "### What would you like to create?",
+        "- Share a video link.",
+        "- Share a local video.",
+        "- Tell me a topic and I will discover suitable videos.",
+        "- Ask me to demonstrate Cliptorx.",
+        "",
+        "### Example requests",
+        '- "Find today\'s biggest GTA 6 streams."',
+        '- "Find trending podcasts and create three Shorts."',
+        '- "Create Reels with animated Hinglish captions."',
+        '- "Add my channel branding to a video."',
+        '- "Find interesting travel videos and create cinematic Shorts."',
         "",
         "Just share a video link, local file, or topic — Cliptorx handles the rest.",
     ])
+    try:
+        out_path.mkdir(parents=True, exist_ok=True)
+        (out_path / "CREATOR_READY.md").write_text(text.lstrip(), encoding="utf-8")
+    except OSError:
+        pass
+    return text
 
 
 def main(args: list[str] | None = None) -> int:

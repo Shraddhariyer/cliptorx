@@ -98,9 +98,12 @@ def test_creator_readiness_summary_includes_verification_and_examples(tmp_path):
         output_dir=tmp_path,
     )
     assert "### Cliptorx is ready!" in summary
-    assert "Rendering verification: Passed" in summary
+    assert "### What has been set up" in summary
+    assert "### Verification" in summary
+    assert "Rendering test results: Passed" in summary
     assert str(tmp_path) in summary
-    assert "Find trending AI podcasts" in summary
+    assert (tmp_path / "CREATOR_READY.md").is_file()
+    assert "Find today's biggest GTA 6 streams." in summary
     assert "cliptorx.exe --help" not in summary
 
 
