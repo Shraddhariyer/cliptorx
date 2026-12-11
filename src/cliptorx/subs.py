@@ -164,7 +164,7 @@ def _preset_style(preset: str, cfg: dict) -> dict:
 
     if preset == "minimal" or preset == "cinematic":
         upper = False
-        size = max(42, int(size * (0.68 if preset == "cinematic" else 0.72)))
+        size = max(54, int(size * (0.76 if preset == "cinematic" else 0.82)))
         outline = max(2, outline // 2)
         shadow = 2 if preset == "minimal" else 3
         spacing = 2 if preset == "cinematic" else 1
@@ -305,7 +305,7 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
         outline_color=st["outline_color"],
         back_color=st["back_color"],
         bold=st["bold"],
-        spacing=st["spacing"],
+        spacing=0 if font_name != font_family_for_ass(cfg.get("cap_font")) else st["spacing"],
         outline=st["outline"],
         shadow=st["shadow"],
         box_color=box_col,
@@ -422,7 +422,7 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
                 f"{{\\an5\\pos({x},{y})}}{body}"
             )
 
-    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8-sig")
     return path
 
 
