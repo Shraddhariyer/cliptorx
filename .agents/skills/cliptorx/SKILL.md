@@ -9,8 +9,8 @@ Operate `cliptorx` (*Raw footage. Refined stories.*) from any repository or work
 
 ## Creator-First Onboarding
 
-When asked to install Cliptorx, handle OS/hardware detection, `.venv` setup (`install.ps1` / `install.sh`), `cliptorx doctor --json`, and `cliptorx setup --verify-smoke` internally. Never claim success unless verification passes. Then welcome the user with:
-- 🎬 **Cliptorx is ready!** — offering: 1. Paste a video link, 2. Use a local video, 3. Discover trending videos (public-domain/CC/authorized reuse; if browsing is unavailable, ask for a link), 4. Surprise me with a legally reusable demo. Do not end with venv activation commands, CLI flags, or MCP setup unless asked.
+When asked **"Install Cliptorx."**, handle OS/hardware detection, `.venv` setup (`install.ps1` / `install.sh`), `cliptorx doctor --json`, and `cliptorx setup --verify-smoke` internally. Never claim success unless verification passes. Then welcome the user with:
+- 🎬 **Cliptorx is ready!** — *Let's create something amazing.* (`Paste a video link`, `Share a video from your computer`, `Discover trending videos in your favourite niche`, `Surprise me with a demo`). Use human-friendly progress updates (`Getting your video ready...`, `Finding the most interesting moments...`, `Creating your captions...`, `Applying smart framing...`, `Polishing your clips...`, `Checking video quality...`, `Your clips are ready!`) and never expose venv/CLI/MCP jargon unless asked.
 
 ## Agent Workflow
 

@@ -7,8 +7,8 @@
 
 <p align="center">
   <a href="https://github.com/Shraddhariyer/cliptorx/actions/workflows/ci.yml"><img src="https://github.com/Shraddhariyer/cliptorx/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.5"><img src="https://img.shields.io/badge/release-v0.3.0--beta.5-B8FF2C?labelColor=0D1014" alt="Release v0.3.0-beta.5" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-B8FF2C?labelColor=0D1014" alt="MIT License" /></a>
+  <a href="https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.6"><img src="https://img.shields.io/badge/release-v0.3.0--beta.6-FF6333?labelColor=111111" alt="Release v0.3.0-beta.6" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-FF6333?labelColor=111111" alt="AGPL-3.0 License" /></a>
   <a href="https://shraddhariyer.github.io/cliptorx/"><img src="https://img.shields.io/badge/Website-Live_Docs-5EEAD4?labelColor=0D1014" alt="Website" /></a>
 </p>
 
@@ -16,7 +16,7 @@
 
 - **100% Free & Local-First:** No subscriptions, no mandatory API keys, no cloud uploads, no forced watermarks, and no duration caps.
 - **Website:** [https://shraddhariyer.github.io/cliptorx/](https://shraddhariyer.github.io/cliptorx/)
-- **Latest Public Beta:** [`v0.3.0-beta.5` (`0.3.0b5`)](https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.5)
+- **Latest Public Beta:** [`v0.3.0-beta.6` (`0.3.0b6`)](https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.6)
 
 ---
 
@@ -29,11 +29,11 @@
 
 ### Creator-First Setup (Recommended)
 
-1. Download and extract [`cliptorx-v0.3.0b5.zip`](https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.5/cliptorx-v0.3.0b5.zip).
-2. Open the extracted folder in your IDE AI agent (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Copilot, or OpenCode).
-3. Ask your agent:
-
-> **"Install Cliptorx and get it ready for me to start creating videos."**
+1. Download and extract [`cliptorx-v0.3.0b6.zip`](https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.6/cliptorx-v0.3.0b6.zip).
+2. Open the extracted folder in your AI agent (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Copilot, or OpenCode).
+3. Say: **"Install Cliptorx."**
+4. Share a video link or file.
+5. Start creating.
 
 ### Manual CLI Installation (Advanced)
 
@@ -138,4 +138,4 @@ python scripts/package_release.py
 
 ## License
 
-Released under the [MIT License](LICENSE). Source videos and generated clips belong 100% to their creators.
+Released under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE). Source videos, generated clips, captions, thumbnails, and creator-owned outputs belong 100% to their creators and are not subject to AGPL-3.0. *(Previous releases up to `v0.3.0-beta.5` remain under their original MIT license.)*

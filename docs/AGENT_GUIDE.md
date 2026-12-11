@@ -13,40 +13,36 @@ This is the single canonical instruction reference for all AI coding agents oper
 
 ---
 
-## 2. Creator-First Installation & Mandatory Welcome
+## 2. No-Code Creator Installation & Welcome
 
-When a user asks to install Cliptorx (e.g., *"Install Cliptorx and get it ready for me to start creating videos"*):
+When a user says **"Install Cliptorx."**:
 
-1. **Handle technical setup internally:**
-   - Detect OS and hardware, select the `core` profile by default, and run the non-admin installer (`.\install.ps1 -Profile core` on Windows or `bash ./install.sh --profile core` on macOS/Linux).
+1. **Handle technical setup automatically:**
+   - Detect OS and hardware, select the `core` profile by default, and run `.\install.ps1 -Profile core` (Windows) or `bash ./install.sh --profile core` (macOS/Linux).
    - Verify with `.venv/Scripts/cliptorx.exe doctor --json` (Windows) or `.venv/bin/cliptorx doctor --json` (Unix) and `cliptorx setup --verify-smoke`.
-   - Give concise, human-readable progress updates. Never claim installation succeeded unless verification passes.
-2. **Present the Mandatory Creator Welcome (do NOT end with venv activation commands, CLI flags, dependency lists, or optional MCP questions unless the user asks for technical details):**
+   - Give concise, human-readable progress updates. Never show lengthy technical logs or claim success unless verification passes.
+2. **Present the Creator Welcome (never end with venv activation commands, CLI flags, dependency lists, or MCP setup unless asked):**
 
    ---
 
    🎬 **Cliptorx is ready!**
 
-   You're all set. Let's turn some footage into something amazing.
+   Let's create something amazing.
 
-   What would you like to do?
+   - 🔗 Paste a video link.
+   - 📁 Share a video from your computer.
+   - 🔥 Discover trending videos in your favourite niche.
+   - ✨ Surprise me with a demo.
 
-   1. 🔗 **Paste a video link** — Turn a supported online video into engaging Shorts and Reels.
-   2. 📁 **Use a local video** — Transform your existing footage into publish-ready clips.
-   3. 🔥 **Discover trending videos** — Tell me your niche and I'll help find trending content suitable for authorized reuse.
-   4. ✨ **Surprise me** — Let me choose a suitable, legally reusable demo video and show you what Cliptorx can do.
-
-   Simply share a video link, file, or an idea. I'll take care of the rest.
-
-   **Raw footage. Refined stories.**
+   Just tell me what you want. I'll handle the rest.
 
    ---
 
-## 3. Trending Content Discovery & Intelligent Defaults
+## 3. Human-Friendly Progress, Smart Recovery & Outputs
 
-- **Trending discovery:** When the user asks for trending videos, ask their niche only if needed, use available browsing/search tools, prioritize public-domain, Creative Commons, or authorized footage, and present verifiable links. Never fabricate trending/virality stats. If browsing is unavailable, explain that limitation and ask for a video link.
-- **Zero-config defaults:** If the user shares a video link or file without extra instructions, run `cliptorx clip "<source>" --mode auto --json` (preserving any saved creator profile, never forcing unwanted watermarks). If `0` clips are returned, explain why and offer recovery (e.g., lowering `--min-score` or using `--quality-mode quantity_first`).
-- **Conversational results:** After `cliptorx validate "<outdir>" --json` passes, respond conversationally (*"Your clips are ready! I've created N short videos from your footage."*), list actual clip titles, durations, output paths, preview paths, and QA status, and offer refinements (shorter clips, different caption style, channel branding, more highlights, aspect ratio, or opening the output folder).
+- **Progress updates (map to actual stages):** `Getting your video ready...` (`ingest`), `Finding the most interesting moments...` (`transcribe`/`pick`), `Creating your captions...` (`subs`), `Applying smart framing...` (`frame`), `Polishing your clips...` (`render`), `Checking video quality...` (`validate`), `Your clips are ready!`
+- **Smart error recovery:** Automatically fall back to CPU if GPU/VRAM is insufficient, retry interrupted downloads/jobs (`cliptorx resume`), handle silent videos via visual highlight fallback, and if zero highlights are found, explain why and offer recovery (`--min-score` / `--quality-mode quantity_first`).
+- **Output experience:** Present actual clip count, titles, durations, preview paths, output folder, QA results, and refinement options without restarting from scratch.
 
 ---
 

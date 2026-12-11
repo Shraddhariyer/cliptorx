@@ -2,6 +2,12 @@
 
 All notable changes to `myclip` are documented in this file.
 
+## [0.3.0b6] - 2026-12-11 — GNU AGPL-3.0 License & No-Code Creator Experience (tag `v0.3.0-beta.6`)
+
+### Changed
+- **License updated to GNU AGPL-3.0:** Replaced `LICENSE` with the official GNU Affero General Public License v3.0 text (`AGPL-3.0-only`). Generated videos, captions, thumbnails, and creator-owned outputs are explicitly excluded from AGPL-3.0, and prior releases (`<= v0.3.0-beta.5`) remain under their original MIT license.
+- **No-code creator onboarding:** Simplified primary onboarding to `"Install Cliptorx."` with human-friendly progress updates, smart error recovery, and the streamlined Creator Welcome.
+
 ## [0.3.0b5] - 2026-12-11 — Creator-First Agent Onboarding (tag `v0.3.0-beta.5`)
 
 ### Changed
