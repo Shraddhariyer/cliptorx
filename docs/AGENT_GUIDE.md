@@ -21,13 +21,7 @@ When a user says **"Install Cliptorx."**:
    - Detect OS and hardware, select the `core` profile by default, and run `.\install.ps1 -Profile core` (Windows) or `bash ./install.sh --profile core` (macOS/Linux).
    - Verify with `.venv/Scripts/cliptorx.exe doctor --json` (Windows) or `.venv/bin/cliptorx doctor --json` (Unix) and `cliptorx setup --verify-smoke`.
    - Give concise, human-readable progress updates. Never show lengthy technical logs or claim success unless verification passes.
-2. **Present the Creator Welcome (never end with venv activation commands, CLI flags, dependency lists, or MCP setup unless asked):**
-
-   ---
-
-   🎬 **Cliptorx is ready!** Give me a video link, share a local video, or tell me a topic and I'll find suitable videos for you.
-
-   ---
+2. **Present the structured completion summary from `.agents/skills/cliptorx/SKILL.md`** (`### Cliptorx is ready!`, `What has been set up`, `System verification` with actual results, `What would you like to create?`, `Example requests`, and `Privacy and output information`). Never end with venv activation commands, CLI flags, dependency lists, or MCP setup unless asked.
 
 ## 3. Human-Friendly Progress, Smart Recovery & Outputs
 
