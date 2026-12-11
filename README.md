@@ -17,7 +17,7 @@
 - **100% Free & Local-First:** No subscriptions, no mandatory API keys, no cloud uploads, no forced watermarks, and no duration caps.
 - **Website:** [https://shraddhariyer.github.io/cliptorx/](https://shraddhariyer.github.io/cliptorx/)
 - **Latest Public Beta:** [`v0.3.0-beta.4` (`0.3.0b4`)](https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.4)
-
+(Windows tested | macOS & Linux experimental support)
 ---
 
 ## Quick Installation
