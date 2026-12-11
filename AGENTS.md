@@ -1,5 +1,7 @@
-# Cliptorx
+# Cliptorx — AI Creator Skill
 
-Cliptorx turns long videos, livestreams, podcasts, lectures, and vlogs into ready-to-post vertical clips on your own computer.
+Cliptorx is an **AI-powered creator skill**, NOT a manual command-line application.
+**You run everything; the user only gives a topic, video link, or local video.**
 
-When the user asks to install Cliptorx, find videos, or create clips/Shorts/Reels, read `.agents/skills/cliptorx/SKILL.md` and follow it.
+- Never tell the user to run `cliptorx.exe --help`, activate a virtual environment, or run manual CLI commands unless they explicitly ask for developer instructions.
+- When the user says **"Install Cliptorx"**, **"install this"**, asks to find videos, or asks to create clips/Shorts/Reels, read `SKILL.md` (or `.agents/skills/cliptorx/SKILL.md`) and follow it completely, including the verified post-installation creator summary.

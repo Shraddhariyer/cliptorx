@@ -109,6 +109,14 @@ def build_release_zip(out_dir: Path | None = None, root: Path = ROOT) -> tuple[P
                 zi.external_attr = 0o755 << 16
             zf.writestr(zi, file_path.read_bytes())
 
+        # Expose authoritative SKILL.md directly at the archive root for agent discovery
+        auth_skill = root / ".agents" / "skills" / "cliptorx" / "SKILL.md"
+        if auth_skill.exists():
+            zi_skill = zipfile.ZipInfo(f"{archive_stem}/SKILL.md", date_time=(2026, 1, 1, 0, 0, 0))
+            zi_skill.compress_type = zipfile.ZIP_DEFLATED
+            zi_skill.external_attr = 0o644 << 16
+            zf.writestr(zi_skill, auth_skill.read_bytes())
+
     digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
     sha_file = dest_dir / f"{zip_path.name}.sha256"
     sha_line = f"{digest}  {zip_path.name}\n"

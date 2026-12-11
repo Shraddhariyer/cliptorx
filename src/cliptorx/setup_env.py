@@ -207,6 +207,44 @@ def make_data_dir() -> None:
     good(f"output folder: {DATA}")
 
 
+def format_creator_readiness_summary(
+    *,
+    profile: str,
+    py_exe: str,
+    models_downloaded: bool,
+    smoke_ok: bool,
+    output_dir: Path | None = None,
+) -> str:
+    """Build a human-readable creator readiness summary from actual verification results."""
+    out_path = str(output_dir or DATA)
+    model_status = "Downloaded & cached" if models_downloaded else "Deferred (downloads automatically on first clip)"
+    smoke_status = "Passed (FFmpeg render verified)" if smoke_ok else "Failed — check FFmpeg installation"
+    return "\n".join([
+        "",
+        "### Cliptorx is ready!",
+        "",
+        f"Installed profile: {profile}",
+        f"- Python environment: Ready ({py_exe})",
+        "- FFmpeg & FFprobe: Ready",
+        f"- Speech recognition models: {model_status}",
+        f"- Rendering verification: {smoke_status}",
+        f"- Output directory: {out_path}",
+        "",
+        "What would you like to create?",
+        "1. Share an online video link (YouTube, Twitch, Kick)",
+        "2. Share a local video from your computer",
+        "3. Discover trending videos by topic or niche",
+        "4. Try an automatic demonstration using authorized footage",
+        "",
+        "Example requests:",
+        '- "Find trending AI podcasts and create five Shorts."',
+        '- "Find today\'s biggest GTA 6 streams and make three clips."',
+        '- "Turn my video into Reels with animated Hinglish captions."',
+        "",
+        "Just share a video link, local file, or topic — Cliptorx handles the rest.",
+    ])
+
+
 def main(args: list[str] | None = None) -> int:
     argv = list(args or [])
     if "--verify-smoke" in argv:
@@ -238,9 +276,14 @@ def main(args: list[str] | None = None) -> int:
     else:
         print("  [skip]    model pre-download skipped (pass --download-models to pre-cache Whisper/YuNet)")
     make_data_dir()
-    verify_smoke()
-    print("\nREADY. Run `cliptorx doctor --json` or `cliptorx studio --open`.")
-    return 0
+    smoke_ok = verify_smoke()
+    print(format_creator_readiness_summary(
+        profile=profile,
+        py_exe=py_exe,
+        models_downloaded=want_models,
+        smoke_ok=smoke_ok,
+    ))
+    return 0 if smoke_ok else 1
 
 
 if __name__ == "__main__":

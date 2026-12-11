@@ -59,6 +59,14 @@ def test_reproducible_release_zip_and_sha256(tmp_path: Path):
 
     with zipfile.ZipFile(z1, "r") as zf:
         names = zf.namelist()
+        root_skill = next((n for n in names if n.count("/") == 1 and n.endswith("/SKILL.md")), None)
+        auth_skill = next((n for n in names if n.endswith("/.agents/skills/cliptorx/SKILL.md")), None)
+        assert root_skill is not None, "Root-level SKILL.md must be exposed in application ZIP"
+        assert auth_skill is not None
+        assert zf.read(root_skill) == zf.read(auth_skill)
+        agents_md = zf.read(next(n for n in names if n.count("/") == 1 and n.endswith("/AGENTS.md"))).decode("utf-8")
+        assert "AI-powered creator skill" in agents_md
+        assert "cliptorx.exe --help" in agents_md
     assert any(n.endswith("/pyproject.toml") for n in names)
     assert any(n.endswith("/install.ps1") for n in names)
     assert any(n.endswith("/website/index.html") for n in names)
@@ -77,3 +85,20 @@ def test_reproducible_release_zip_and_sha256(tmp_path: Path):
         or n.endswith(".mp4")
         for n in names
     )
+
+
+def test_creator_readiness_summary_includes_verification_and_examples(tmp_path):
+    from cliptorx.setup_env import format_creator_readiness_summary
+
+    summary = format_creator_readiness_summary(
+        profile="core",
+        py_exe="python",
+        models_downloaded=True,
+        smoke_ok=True,
+        output_dir=tmp_path,
+    )
+    assert "### Cliptorx is ready!" in summary
+    assert "Rendering verification: Passed" in summary
+    assert str(tmp_path) in summary
+    assert "Find trending AI podcasts" in summary
+    assert "cliptorx.exe --help" not in summary
