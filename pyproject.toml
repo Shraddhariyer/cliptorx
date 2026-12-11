@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "cliptorx"
 version = "0.3.0b6"
 description = "Cliptorx — Open-source, local-first, agent-powered video clipping and editing engine. Raw footage. Refined stories."
+authors = [{name = "Shraddha Iyer"}]
 readme = "README.md"
 license = {text = "AGPL-3.0-only"}
 requires-python = ">=3.10,<3.15"

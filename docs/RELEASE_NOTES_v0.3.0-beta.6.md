@@ -8,7 +8,7 @@
 - Cliptorx is now licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**.
 - Commercial use remains permitted, and derivative network services must provide corresponding source code to remote users.
 - **Creator-owned outputs** (generated videos, captions, thumbnails, and metadata) are **not** subject to AGPL-3.0.
-- Previously released versions (`<= v0.3.0-beta.5`) retain their original MIT license permissions.
+- Created and developed by Shraddha Iyer. Copyright © 2026 Shraddha Iyer.
 
 ## Creator Experience Improvements
 1. Download and extract `cliptorx-v0.3.0b6.zip`.

@@ -138,4 +138,6 @@ python scripts/package_release.py
 
 ## License
 
-Released under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE). Source videos, generated clips, captions, thumbnails, and creator-owned outputs belong 100% to their creators and are not subject to AGPL-3.0. *(Previous releases up to `v0.3.0-beta.5` remain under their original MIT license.)*
+Released under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE). Source videos, generated clips, captions, thumbnails, and creator-owned outputs belong 100% to their creators and are not subject to AGPL-3.0.
+
+Created and developed by Shraddha Iyer. Copyright © 2026 Shraddha Iyer.
