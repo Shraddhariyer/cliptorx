@@ -34,6 +34,7 @@ EXCLUDE_DIRS = {
     "profiles",
     "brand-kits",
     "creator-profiles",
+    "samples",
 }
 
 EXCLUDE_FILENAMES = {
