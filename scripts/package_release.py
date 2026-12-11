@@ -136,12 +136,45 @@ def build_skill_zip(out_dir: Path | None = None, root: Path = ROOT) -> tuple[Pat
         key=lambda p: p.relative_to(skill_root).as_posix(),
     )
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        seen_rels: set[str] = set()
         for file_path in files:
             rel = file_path.relative_to(skill_root).as_posix()
+            seen_rels.add(rel)
             zi = zipfile.ZipInfo(f"cliptorx/{rel}", date_time=(2026, 1, 1, 0, 0, 0))
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0o644 << 16
             zf.writestr(zi, file_path.read_bytes())
+
+        # Bundle the full Cliptorx processing engine so the skill ZIP is self-contained
+        engine_files = [
+            "pyproject.toml",
+            "LICENSE",
+            "README.md",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "GEMINI.md",
+            "install.ps1",
+            "install.sh",
+            "docs/THIRD_PARTY_NOTICES.md",
+        ]
+        for rel in engine_files:
+            p = root / rel
+            if p.is_file() and rel not in seen_rels:
+                seen_rels.add(rel)
+                zi = zipfile.ZipInfo(f"cliptorx/{rel}", date_time=(2026, 1, 1, 0, 0, 0))
+                zi.compress_type = zipfile.ZIP_DEFLATED
+                zi.external_attr = (0o755 if rel.endswith(".sh") else 0o644) << 16
+                zf.writestr(zi, p.read_bytes())
+        src_dir = root / "src" / "cliptorx"
+        for p in sorted(src_dir.rglob("*"), key=lambda x: x.as_posix()):
+            if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc":
+                rel = p.relative_to(root).as_posix()
+                if rel not in seen_rels:
+                    seen_rels.add(rel)
+                    zi = zipfile.ZipInfo(f"cliptorx/{rel}", date_time=(2026, 1, 1, 0, 0, 0))
+                    zi.compress_type = zipfile.ZIP_DEFLATED
+                    zi.external_attr = 0o644 << 16
+                    zf.writestr(zi, p.read_bytes())
     digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
     sha_file = dest_dir / f"{zip_path.name}.sha256"
     sha_file.write_text(f"{digest}  {zip_path.name}\n", encoding="utf-8")

@@ -102,3 +102,16 @@ def test_creator_readiness_summary_includes_verification_and_examples(tmp_path):
     assert str(tmp_path) in summary
     assert "Find trending AI podcasts" in summary
     assert "cliptorx.exe --help" not in summary
+
+
+def test_skill_zip_is_self_contained(tmp_path):
+    from scripts.package_release import build_skill_zip
+
+    sz, _ = build_skill_zip(tmp_path)
+    with zipfile.ZipFile(sz, "r") as zf:
+        names = set(zf.namelist())
+    assert "cliptorx/SKILL.md" in names
+    assert "cliptorx/pyproject.toml" in names
+    assert "cliptorx/install.ps1" in names
+    assert "cliptorx/LICENSE" in names
+    assert "cliptorx/src/cliptorx/cli.py" in names
