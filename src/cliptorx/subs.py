@@ -61,6 +61,25 @@ def _clean_word(word: str) -> str:
     return str(word).replace("{", "").replace("}", "").replace("\\", "").strip()
 
 
+def select_script_font(words: list[dict], default_font: str) -> str:
+    """Choose a Unicode-capable font when captions contain complex scripts (Devanagari, Tamil, etc.)."""
+    import sys
+
+    sample = " ".join(str(w.get("w") or "") for w in words[:80])
+    has_devanagari = any("\u0900" <= ch <= "\u097f" for ch in sample)
+    has_tamil = any("\u0b80" <= ch <= "\u0bff" for ch in sample)
+    has_indic = has_devanagari or has_tamil or any("\u0980" <= ch <= "\u0d7f" for ch in sample)
+    if not has_indic:
+        return default_font
+    if sys.platform == "win32":
+        return "Nirmala UI"
+    if has_devanagari:
+        return "Noto Sans Devanagari"
+    if has_tamil:
+        return "Noto Sans Tamil"
+    return "Noto Sans"
+
+
 def _measure_px(text: str, font_size: int, font_path: str | None) -> float:
     """Measure pixel width of a line using Pillow when font is available, else estimate."""
     if font_path:
@@ -268,7 +287,7 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
     use_spk_colors = bool(cfg.get("speaker_colors"))
     use_dual = bool(cfg.get("dual_language"))
 
-    font_name = font_family_for_ass(cfg.get("cap_font"))
+    font_name = select_script_font(words, font_family_for_ass(cfg.get("cap_font")))
     font_path = font_file("bold")
 
     w_px, h_px = int(cfg["width"]), int(cfg["height"])
