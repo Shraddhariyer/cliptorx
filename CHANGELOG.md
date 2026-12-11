@@ -2,6 +2,12 @@
 
 All notable changes to `myclip` are documented in this file.
 
+## [0.3.0b5] - 2026-12-11 — Creator-First Agent Onboarding (tag `v0.3.0-beta.5`)
+
+### Changed
+- **Creator-first agent onboarding:** Updated `docs/AGENT_GUIDE.md`, `.agents/skills/cliptorx/SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/cliptorx.mdc`, `.github/copilot-instructions.md`, and `README.md` so AI agents handle installation internally, verify with `cliptorx doctor --json` + `cliptorx setup --verify-smoke`, and transition directly into the Creator Welcome without CLI/venv jargon.
+- Documented agent-assisted trending content discovery (prioritizing public-domain/CC/authorized footage with graceful fallback when browsing is unavailable), zero-config `--mode auto` defaults, zero-highlight recovery guidance, and conversational post-processing summaries.
+
 ## [0.3.0b4] - 2026-12-10 — Rebrand to Cliptorx (First Public Beta, tag `v0.3.0-beta.4`)
 
 ### Changed

@@ -65,7 +65,7 @@ def test_skill_install_status_upgrade_and_remove_across_all_agents(tmp_path, cap
     assert rc_proj == 0
     capsys.readouterr()
 
-    # Preserve existing non-cliptorx MCP server entries cleanly!
+    # Preserve existing non-myclip MCP server entries cleanly!
     claude_data = json.loads(claude_mcp.read_text(encoding="utf-8"))
     assert "other_tool" in claude_data["mcpServers"]
     assert "cliptorx-mcp" in claude_data["mcpServers"]

@@ -7,6 +7,7 @@ alwaysApply: true
 # Cliptorx Cursor Rule
 
 - Canonical instructions live in `docs/AGENT_GUIDE.md` and `.agents/skills/cliptorx/SKILL.md`.
+- When asked to install Cliptorx, run `install.ps1`/`install.sh`, `cliptorx doctor --json`, and `cliptorx setup --verify-smoke` internally, then present the Creator Welcome from `docs/AGENT_GUIDE.md` without CLI/venv jargon.
 - Always check `cliptorx doctor --json` before running video jobs.
 - Convert natural-language clipping requests into validated YAML/JSON `JobSpec` files (`src/cliptorx/schema.py`) and execute with `cliptorx run job.yaml --json` or `cliptorx clip <src> --prompt "..." --json`.
 - Verify actual generated files with `cliptorx validate <outdir> --json` before reporting completion.

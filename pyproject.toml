@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cliptorx"
-version = "0.3.0b4"
+version = "0.3.0b5"
 description = "Cliptorx — Open-source, local-first, agent-powered video clipping and editing engine. Raw footage. Refined stories."
 readme = "README.md"
 license = {text = "MIT"}

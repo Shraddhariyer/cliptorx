@@ -1,7 +1,7 @@
 {
   "name": "cliptorx",
-  "version": "0.3.0b4",
-  "min_cliptorx_version": "0.3.0b4",
+  "version": "0.3.0b5",
+  "min_cliptorx_version": "0.3.0b5",
   "spec": "agentskills-v1",
   "entrypoint": "SKILL.md"
 }

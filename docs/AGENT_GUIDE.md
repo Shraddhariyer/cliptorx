@@ -13,20 +13,40 @@ This is the single canonical instruction reference for all AI coding agents oper
 
 ---
 
-## 2. Environment Check & Installation
+## 2. Creator-First Installation & Mandatory Welcome
 
-1. Inspect environment & hardware cleanly in JSON:
-   ```bash
-   cliptorx doctor --json
-   ```
-2. If not installed yet (defaults to lightweight **core** profile, ~482 MB venv):
-   - Windows: `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile core`
-   - Linux/macOS: `bash ./install.sh --profile core`
-   - Or Python-only: `python -m cliptorx setup --profile core`
-   - Optional add-ons: `--profile studio` (Web UI), `--profile agent` (local stdio MCP server), `--profile full`
-   - See `docs/INSTALLATION.md` and `docs/MCP_INTEGRATION.md`.
-3. Prefer `.venv/Scripts/cliptorx` (Windows) or `.venv/bin/cliptorx` (Unix) when `.venv` exists.
-4. For portable cross-workspace invocation, check `cliptorx skill status --json` or install via `cliptorx skill install --agent <target> --scope user`.
+When a user asks to install Cliptorx (e.g., *"Install Cliptorx and get it ready for me to start creating videos"*):
+
+1. **Handle technical setup internally:**
+   - Detect OS and hardware, select the `core` profile by default, and run the non-admin installer (`.\install.ps1 -Profile core` on Windows or `bash ./install.sh --profile core` on macOS/Linux).
+   - Verify with `.venv/Scripts/cliptorx.exe doctor --json` (Windows) or `.venv/bin/cliptorx doctor --json` (Unix) and `cliptorx setup --verify-smoke`.
+   - Give concise, human-readable progress updates. Never claim installation succeeded unless verification passes.
+2. **Present the Mandatory Creator Welcome (do NOT end with venv activation commands, CLI flags, dependency lists, or optional MCP questions unless the user asks for technical details):**
+
+   ---
+
+   🎬 **Cliptorx is ready!**
+
+   You're all set. Let's turn some footage into something amazing.
+
+   What would you like to do?
+
+   1. 🔗 **Paste a video link** — Turn a supported online video into engaging Shorts and Reels.
+   2. 📁 **Use a local video** — Transform your existing footage into publish-ready clips.
+   3. 🔥 **Discover trending videos** — Tell me your niche and I'll help find trending content suitable for authorized reuse.
+   4. ✨ **Surprise me** — Let me choose a suitable, legally reusable demo video and show you what Cliptorx can do.
+
+   Simply share a video link, file, or an idea. I'll take care of the rest.
+
+   **Raw footage. Refined stories.**
+
+   ---
+
+## 3. Trending Content Discovery & Intelligent Defaults
+
+- **Trending discovery:** When the user asks for trending videos, ask their niche only if needed, use available browsing/search tools, prioritize public-domain, Creative Commons, or authorized footage, and present verifiable links. Never fabricate trending/virality stats. If browsing is unavailable, explain that limitation and ask for a video link.
+- **Zero-config defaults:** If the user shares a video link or file without extra instructions, run `cliptorx clip "<source>" --mode auto --json` (preserving any saved creator profile, never forcing unwanted watermarks). If `0` clips are returned, explain why and offer recovery (e.g., lowering `--min-score` or using `--quality-mode quantity_first`).
+- **Conversational results:** After `cliptorx validate "<outdir>" --json` passes, respond conversationally (*"Your clips are ready! I've created N short videos from your footage."*), list actual clip titles, durations, output paths, preview paths, and QA status, and offer refinements (shorter clips, different caption style, channel branding, more highlights, aspect ratio, or opening the output folder).
 
 ---
 

@@ -7,6 +7,11 @@ description: Universal local-first open-source video clipping and automated edit
 
 Operate `cliptorx` (*Raw footage. Refined stories.*) from any repository or workspace cleanly without modifying `cliptorx` source code. Check installed CLI path / skill health via `cliptorx skill status --json` or `cliptorx doctor --json`.
 
+## Creator-First Onboarding
+
+When asked to install Cliptorx, handle OS/hardware detection, `.venv` setup (`install.ps1` / `install.sh`), `cliptorx doctor --json`, and `cliptorx setup --verify-smoke` internally. Never claim success unless verification passes. Then welcome the user with:
+- 🎬 **Cliptorx is ready!** — offering: 1. Paste a video link, 2. Use a local video, 3. Discover trending videos (public-domain/CC/authorized reuse; if browsing is unavailable, ask for a link), 4. Surprise me with a legally reusable demo. Do not end with venv activation commands, CLI flags, or MCP setup unless asked.
+
 ## Agent Workflow
 
 1. **Inspect environment & saved creator profile**
