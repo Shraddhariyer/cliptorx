@@ -251,7 +251,7 @@ def phrases(words: list[dict], size: int = 3, max_chars: int = 24) -> list[list[
         if len(grp) == 1 and merged_out and len(merged_out[-1]) < size + 1:
             last_gap = float(grp[0]["s"]) - float(merged_out[-1][-1]["e"])
             prev_chars = sum(visual_char_len(_clean_word(x["w"])) for x in merged_out[-1]) + len(merged_out[-1])
-            if last_gap <= 0.75 and prev_chars + visual_char_len(_clean_word(grp[0]["w"])) <= max_chars + 4:
+            if last_gap <= 0.45 and prev_chars + visual_char_len(_clean_word(grp[0]["w"])) <= max_chars + 4:
                 merged_out[-1].extend(grp)
                 continue
         merged_out.append(grp)
