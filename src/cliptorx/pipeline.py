@@ -87,16 +87,12 @@ def process(source: str, opts, cfg: dict) -> dict:
         if live:
             say("this stream is live: clipping what has been streamed so far", "warn")
 
-        with watch.lap("audio"):
-            audio = media.audio(source, args, work, live=live, meta=meta)
-        total = probe(audio)["duration"] or float(meta.get("duration") or 0)
-        lo, hi = section_bounds(opts, total, work)
-        db.save_checkpoint(job_id, "ingested", {"lo": lo, "hi": hi, "total": total, "fingerprint": meta.get("fingerprint")})
-        say(
-            f"{meta['title'][:70]}  ({human(total)}"
-            + (f", clipping {clock(lo)}-{clock(hi)})" if (lo, hi) != (0.0, total) else ")"),
-            "good",
-        )
+        tx_strategy = str(getattr(opts, "tx_strategy", None) or cfg.get("tx_strategy") or "auto").lower()
+        captions_opt = getattr(opts, "captions", None) or cfg.get("_captions_file")
+        highlights_opt = getattr(opts, "highlights", None) or cfg.get("_highlights_input")
+        snap_supplied = bool(getattr(opts, "snap_highlights", False))
+        lang_pref = cfg.get("language")
+        romanize_scan = bool(cfg.get("romanize")) or (str(lang_pref or "").lower() == "hinglish")
 
         topic = getattr(opts, "topic", None) or "this video"
         focus = getattr(opts, "focus", None)
@@ -108,14 +104,165 @@ def process(source: str, opts, cfg: dict) -> dict:
             language=cfg.get("language"),
         )
 
+        # Inspect supplied or remote source captions before downloading full stream audio
+        parsed_caps: dict | None = None
+        cap_validation: dict | None = None
+        cap_fallback_reason: str | None = None
+        if captions_opt:
+            parsed_caps = transcribe.parse_external_captions(
+                captions_opt,
+                language_hint=lang_pref,
+                romanize=romanize_scan,
+            )
+        elif not meta.get("is_local") and not live and tx_strategy in ("auto", "captions_assist"):
+            with watch.lap("captions"):
+                cap_path, cap_is_auto, cap_note = media.fetch_remote_captions(
+                    source,
+                    args,
+                    work,
+                    meta,
+                    preferred_lang=lang_pref,
+                )
+            if cap_path:
+                try:
+                    parsed_caps = transcribe.parse_external_captions(
+                        cap_path,
+                        language_hint=lang_pref,
+                        romanize=romanize_scan,
+                        is_auto_hint=cap_is_auto,
+                    )
+                except Problem as exc:
+                    cap_fallback_reason = str(exc)
+            else:
+                cap_fallback_reason = cap_note
+
+        audio: Path | None = None
+        total = float(meta.get("duration") or 0.0)
+        if meta.get("is_local"):
+            with watch.lap("audio"):
+                audio = media.audio(source, args, work, live=live, meta=meta)
+            total = probe(audio)["duration"] or total
+        elif total <= 0.0:
+            # Duration missing from remote metadata; fetch audio to probe exact length
+            with watch.lap("audio"):
+                audio = media.audio(source, args, work, live=live, meta=meta)
+            total = probe(audio)["duration"] or total
+
+        lo, hi = section_bounds(opts, total, work)
+        if parsed_caps is not None:
+            cap_validation = transcribe.validate_caption_track(parsed_caps, total, lo, hi)
+            if not cap_validation["usable_for_discovery"]:
+                if captions_opt:
+                    raise Problem(f"supplied --captions failed validation: {cap_validation['reason']}")
+                cap_fallback_reason = f"remote captions rejected ({cap_validation['reason']})"
+                parsed_caps = None
+
+        need_full_audio = (
+            audio is None
+            and not meta.get("is_local")
+            and parsed_caps is None
+            and highlights_opt is None
+        )
+        if need_full_audio:
+            if cap_fallback_reason and tx_strategy in ("auto", "captions_assist"):
+                say(f"falling back to audio-first Whisper scan ({cap_fallback_reason})", "info")
+            with watch.lap("audio"):
+                audio = media.audio(source, args, work, live=live, meta=meta)
+            total = probe(audio)["duration"] or total
+            lo, hi = section_bounds(opts, total, work)
+        elif audio is None and not meta.get("is_local"):
+            cached_aud = [
+                p for p in work.glob("audio.*")
+                if not p.name.endswith((".part", ".ytdl", ".json", ".tmp")) and ".part-" not in p.name
+            ]
+            if cached_aud:
+                audio = cached_aud[0]
+
+        db.save_checkpoint(job_id, "ingested", {"lo": lo, "hi": hi, "total": total, "fingerprint": meta.get("fingerprint")})
+        say(
+            f"{meta['title'][:70]}  ({human(total)}"
+            + (f", clipping {clock(lo)}-{clock(hi)})" if (lo, hi) != (0.0, total) else ")"),
+            "good",
+        )
+
         _check_cancel()
+        tx_strategy_used = "audio_whisper_scan"
         with watch.lap("transcribe"):
             emit_event("stage", stage="transcribe", source=source)
             db.update_status(job_id, "running", stage="transcribe", title=meta["title"])
-            heard = transcribe.scan(audio, total, lo, hi, work, cfg, live=live, prompt_hint=prompt_hint)
+            if parsed_caps is not None and cap_validation is not None:
+                tx_strategy_used = "external_captions" if captions_opt else "captions_assist"
+                kind_note = (
+                    "auto-ASR; selected clips will be refined with local Whisper"
+                    if cap_validation["is_auto"]
+                    else "validated captions; selected clips refined with local Whisper"
+                )
+                say(
+                    f"using {tx_strategy_used} for discovery ({cap_validation['word_count']} words, "
+                    f"{cap_validation['wpm']:.0f} WPM — {kind_note})",
+                    "good",
+                )
+                heard = transcribe.heard_from_captions(
+                    parsed_caps,
+                    total,
+                    lo,
+                    hi,
+                    audio_path=audio,
+                    audio_track=int(cfg.get("audio_track", 0) or 0),
+                )
+            elif highlights_opt is not None and not getattr(opts, "repick", False):
+                tx_strategy_used = "supplied_highlights_direct"
+                # Reuse any already-cached scan blocks without scanning the full video unnecessarily
+                cached_words: list[dict] = []
+                blk_dir = work / "blocks"
+                if blk_dir.is_dir():
+                    for bp in sorted(blk_dir.glob("*.json")):
+                        bdoc = read_json(bp, {}) or {}
+                        cached_words.extend(w for w in (bdoc.get("words") or []) if lo <= float(w.get("s", -1)) < hi)
+                heard = transcribe.heard_from_captions(
+                    {"words": cached_words, "language": lang_pref if (lang_pref and lang_pref != "auto") else "auto"},
+                    total,
+                    lo,
+                    hi,
+                    audio_path=audio,
+                    audio_track=int(cfg.get("audio_track", 0) or 0),
+                )
+                if heard["language"] == "auto":
+                    heard["language"] = None
+            else:
+                assert audio is not None
+
+                def _on_block(done_n: int, total_n: int, blk_idx: int) -> None:
+                    _check_cancel()
+                    db.save_checkpoint(
+                        job_id,
+                        "transcribing",
+                        {"completed_blocks": done_n, "total_blocks": total_n, "last_block": blk_idx},
+                    )
+
+                heard = transcribe.scan(
+                    audio,
+                    total,
+                    lo,
+                    hi,
+                    work,
+                    cfg,
+                    live=live,
+                    prompt_hint=prompt_hint,
+                    on_block_done=_on_block,
+                )
             spike_db = transcribe.spikes(heard["volume"])
             chat = transcribe.chat_speed(source, args, work, meta, cfg)
-        db.save_checkpoint(job_id, "transcribed", {"language": heard["language"], "word_count": len(heard["words"])})
+        db.save_checkpoint(
+            job_id,
+            "transcribed",
+            {
+                "language": heard["language"],
+                "word_count": len(heard["words"]),
+                "tx_strategy_used": tx_strategy_used,
+                "fallback_reason": cap_fallback_reason,
+            },
+        )
 
         _check_cancel()
         with watch.lap("vision"):
@@ -155,21 +302,37 @@ def process(source: str, opts, cfg: dict) -> dict:
         with watch.lap("pick"):
             emit_event("stage", stage="pick", source=source, mode=profile.name)
             db.update_status(job_id, "running", stage="pick")
-            picks = highlights.pick(
-                heard,
-                spike_db,
-                chat,
-                lo,
-                hi,
-                work,
-                cfg,
-                video,
-                opts.brain_resolved,
-                getattr(opts, "model", None),
-                redo=getattr(opts, "repick", False),
-                visual=visual,
-            )
-        db.save_checkpoint(job_id, "picked", {"count": len(picks)})
+            if highlights_opt is not None:
+                raw_supplied = highlights.parse_highlights_spec(highlights_opt)
+                picks = highlights.validate_supplied_picks(
+                    raw_supplied,
+                    total=total,
+                    lo=lo,
+                    hi=hi,
+                    words=heard["words"],
+                    spike_db=spike_db,
+                    chat=chat,
+                    cfg=cfg,
+                    visual=visual,
+                    snap_to_words=snap_supplied,
+                )
+                say(f"validated {len(picks)} supplied highlight selection(s)", "good")
+            else:
+                picks = highlights.pick(
+                    heard,
+                    spike_db,
+                    chat,
+                    lo,
+                    hi,
+                    work,
+                    cfg,
+                    video,
+                    opts.brain_resolved,
+                    getattr(opts, "model", None),
+                    redo=getattr(opts, "repick", False),
+                    visual=visual,
+                )
+        db.save_checkpoint(job_id, "picked", {"count": len(picks), "supplied": bool(highlights_opt is not None)})
 
         day = datetime.date.today().isoformat()
         resume_dir = getattr(opts, "_resume_outdir", None)
@@ -201,6 +364,7 @@ def process(source: str, opts, cfg: dict) -> dict:
             "meta": meta,
             "prompt_hint": prompt_hint,
             "spike_db": spike_db,
+            "tx_strategy_used": tx_strategy_used,
         }
 
         prior_clips = {c["clip_id"]: c for c in db.list_clips(job_id)}
@@ -304,7 +468,7 @@ def process(source: str, opts, cfg: dict) -> dict:
             )
             db.save_checkpoint(job_id, "validated", {"passed": qa_report["passed"], "average_score": qa_report["average_score"]})
             write_json(work / "progress.json", {"done_until": hi, "at": datetime.datetime.now().isoformat()})
-            if not getattr(opts, "keep_audio", False) and not live and not meta.get("is_local"):
+            if audio is not None and not getattr(opts, "keep_audio", False) and not live and not meta.get("is_local"):
                 audio.unlink(missing_ok=True)
         db.update_status(job_id, "completed", stage="done", project_dir=outdir)
         say(summary, "good")
@@ -320,6 +484,8 @@ def process(source: str, opts, cfg: dict) -> dict:
             "clips": made,
             "shortfall_notice": shortfall,
             "qa": qa_report,
+            "tx_strategy_used": tx_strategy_used,
+            "tx_fallback_reason": cap_fallback_reason,
             "timings": {k: round(v, 2) for k, v in watch.parts.items()},
             "summary": summary,
         }

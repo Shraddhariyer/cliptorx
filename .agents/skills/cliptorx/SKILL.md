@@ -91,6 +91,12 @@ When the user asks for trending videos or gives a topic without a link:
   1. Read each prompt file, select meaningful, context-complete highlights with titles, captions, hashtags, and reasoning, and write the JSON array to the matching `.answer.json` file.
   2. Re-run the exact same `cliptorx clip` command to resume and render.
 - Do not silently fall back to heuristic-only selection when you (the active agent) can answer `NeedAgent` prompts.
+- **Always use the official Cliptorx CLI pipeline (`cliptorx clip`, `cliptorx analyze`, `cliptorx resume`, `cliptorx review`):**
+  - Remote videos automatically inspect available source captions first (`--tx-strategy auto`, or `--tx-strategy captions_assist` / `--tx-strategy audio`), validate them for semantic highlight discovery, download only selected clip segments, and refine final clip captions locally with Whisper.
+  - To supply externally retrieved captions (`.json3`, `.vtt`, `.srt`, `.json`), pass `--captions <path>`.
+  - To render semantically selected highlight ranges directly through the official pipeline (preserving QA, `POSTING.md`, `PROJECT_SUMMARY.md`, and job tracking), pass `--highlights <picks.json>` (or `"start-end:Title,..."`).
+  - To resume an interrupted job (optionally switching strategy or supplying `--captions` / `--highlights`), run `cliptorx resume <job_id> --json`.
+  - Never import private rendering helpers (`_render_from_source`) or bypass Cliptorx with ad-hoc FFmpeg scripts.
 
 ## 3. Creator Outputs
 

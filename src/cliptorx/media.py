@@ -194,6 +194,11 @@ def metadata(source: str, args: list[str], work: Path, refresh: bool = False) ->
         raise friendly(exc, source) from None
     meta = {k: full.get(k) for k in META_KEYS}
     meta["name"] = meta.get("channel") or meta.get("uploader") or "creator"
+    meta["source_language"] = full.get("language")
+    subs_dict = full.get("subtitles") if isinstance(full.get("subtitles"), dict) else {}
+    auto_dict = full.get("automatic_captions") if isinstance(full.get("automatic_captions"), dict) else {}
+    meta["available_subtitles"] = sorted(k for k in subs_dict if k != "live_chat")
+    meta["available_auto_captions"] = sorted(k for k in auto_dict if k != "live_chat")
     meta["is_local"] = False
     meta["fingerprint"] = source_fingerprint(safe_url)
     meta["_at"] = time.time()
@@ -340,3 +345,123 @@ def video_slice(
     if got[0] != dest:
         got[0].replace(dest)
     return dest
+
+
+def _pick_caption_lang(available: list[str], preferred: str | None, source_lang: str | None) -> str | None:
+    """Choose the best matching track code from `available` (preferring `*-orig` spoken tracks)."""
+    if not available:
+        return None
+    avail_map = {code.lower(): code for code in available}
+    candidates: list[str] = []
+    pref = (preferred or "").strip().lower()
+    src = (source_lang or "").strip().lower()
+    if pref in ("hinglish", "hi"):
+        candidates.extend(["hi-orig", "hi", "hi-in", "en-orig", "en"])
+    elif pref and pref != "auto":
+        base = pref.split("-")[0]
+        candidates.extend([f"{pref}-orig", pref, f"{base}-orig", base])
+    if src:
+        base_src = src.split("-")[0]
+        candidates.extend([f"{src}-orig", src, f"{base_src}-orig", base_src])
+    for orig_code in available:
+        if orig_code.lower().endswith("-orig"):
+            candidates.append(orig_code.lower())
+    candidates.extend(["en-orig", "en", "hi-orig", "hi"])
+    for cand in candidates:
+        if cand in avail_map:
+            return avail_map[cand]
+        for low_k, real_k in avail_map.items():
+            if low_k.startswith(cand + "-"):
+                return real_k
+    return available[0]
+
+
+def fetch_remote_captions(
+    source: str,
+    args: list[str],
+    work: Path,
+    meta: dict,
+    preferred_lang: str | None = None,
+) -> tuple[Path | None, bool, str]:
+    """Download available remote subtitle track without downloading audio/video.
+
+    Returns `(caption_file_path, is_auto_generated, note)`.
+    """
+    if meta.get("is_local"):
+        return None, False, "local source has no remote caption tracks"
+    cap_dir = work / "source_captions"
+    cap_dir.mkdir(parents=True, exist_ok=True)
+    cached_files = sorted(
+        (
+            p for p in cap_dir.glob("track.*")
+            if p.suffix.lower() in (".json3", ".vtt", ".srt") and p.stat().st_size > 32
+        ),
+        key=lambda p: (0 if p.suffix.lower() == ".json3" else 1),
+    )
+    manifest = read_json(cap_dir / "manifest.json", {}) or {}
+    if cached_files and manifest.get("pref") == (preferred_lang or "auto"):
+        return cached_files[0], bool(manifest.get("is_auto", True)), str(manifest.get("note") or "reused cached source captions")
+
+    manual_langs = list(meta.get("available_subtitles") or [])
+    auto_langs = list(meta.get("available_auto_captions") or [])
+    src_lang = meta.get("source_language")
+
+    chosen_manual = _pick_caption_lang(manual_langs, preferred_lang, src_lang)
+    chosen_auto = _pick_caption_lang(auto_langs, preferred_lang, src_lang) if not chosen_manual else None
+
+    if not chosen_manual and not chosen_auto:
+        # Older cached meta.json might predate available_subtitles inspection; refresh once if keys absent
+        if "available_subtitles" not in meta and "available_auto_captions" not in meta:
+            meta = metadata(source, args, work, refresh=True)
+            manual_langs = list(meta.get("available_subtitles") or [])
+            auto_langs = list(meta.get("available_auto_captions") or [])
+            src_lang = meta.get("source_language")
+            chosen_manual = _pick_caption_lang(manual_langs, preferred_lang, src_lang)
+            chosen_auto = _pick_caption_lang(auto_langs, preferred_lang, src_lang) if not chosen_manual else None
+        if not chosen_manual and not chosen_auto:
+            return None, False, "no remote manual or automatic caption tracks listed in source metadata"
+
+    is_auto = chosen_manual is None
+    lang_code = chosen_manual or chosen_auto or "en"
+    for old in cap_dir.glob("track.*"):
+        old.unlink(missing_ok=True)
+
+    safe_url = validate_remote_url(source, resolve_dns=True)
+    sub_flag = "--write-auto-subs" if is_auto else "--write-subs"
+    say(f"inspecting remote {'auto' if is_auto else 'manual'} captions ({lang_code})...", "step")
+    try:
+        run(
+            [
+                "yt-dlp",
+                *args,
+                "--skip-download",
+                sub_flag,
+                "--sub-langs",
+                lang_code,
+                "--sub-format",
+                "json3/vtt/srt/best",
+                "-o",
+                str(cap_dir / "track"),
+                "--",
+                safe_url,
+            ],
+            timeout=180,
+        )
+    except Problem as exc:
+        return None, is_auto, f"remote caption download failed: {str(exc)[:140]}"
+
+    downloaded = sorted(
+        (
+            p for p in cap_dir.glob("track.*")
+            if p.suffix.lower() in (".json3", ".vtt", ".srt") and p.stat().st_size > 32
+        ),
+        key=lambda p: (0 if p.suffix.lower() == ".json3" else 1),
+    )
+    if not downloaded:
+        return None, is_auto, f"yt-dlp produced no usable caption file for '{lang_code}'"
+    note = f"loaded {'automatic' if is_auto else 'manual'} remote captions ({lang_code}, {downloaded[0].suffix})"
+    write_json(
+        cap_dir / "manifest.json",
+        {"pref": preferred_lang or "auto", "lang": lang_code, "is_auto": is_auto, "file": downloaded[0].name, "note": note},
+    )
+    return downloaded[0], is_auto, note

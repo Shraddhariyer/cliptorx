@@ -54,7 +54,7 @@ _CONTRACTION_PARTS = {
     "'t", "n't", "'s", "'m", "'re", "'ve", "'ll", "'d",
     "’t", "n’t", "’s", "’m", "’re", "’ve", "’ll", "’d",
 }
-_TRAILING_PUNCT_RE = re.compile(r"^[,.;:!?%…\)\]\}\"”’]+$")
+_TRAILING_PUNCT_RE = re.compile(r"^[,.;:!?।॥。！？؟%…\)\]\}\"”’]+$")
 _OPEN_PREFIX_RE = re.compile(r"[\(\[\{\"“‘\-/]$")
 
 # ---------------------------------------------------------------------------
@@ -365,12 +365,14 @@ def whisper(name: str, device: str = "cpu", compute_type: str = "int8"):
             dl_root = model_path("whisper")
             if not dl_root.exists():
                 dl_root = writable_models_dir("whisper")
+            cpu_threads = min(8, max(2, os.cpu_count() or 4)) if device == "cpu" else 0
             try:
                 _models[key] = WhisperModel(
                     name,
                     device=device,
                     compute_type=compute_type,
-                    num_workers=2 if device == "cpu" else 1,
+                    cpu_threads=cpu_threads,
+                    num_workers=1,
                     download_root=str(dl_root),
                 )
             except Exception:
@@ -379,7 +381,8 @@ def whisper(name: str, device: str = "cpu", compute_type: str = "int8"):
                     name,
                     device=device,
                     compute_type=compute_type,
-                    num_workers=2 if device == "cpu" else 1,
+                    cpu_threads=cpu_threads,
+                    num_workers=1,
                     download_root=str(dl_root),
                     local_files_only=True,
                 )
@@ -823,6 +826,7 @@ def transcribe(
     cfg: dict | None = None,
     initial_prompt: str | None = None,
     task: str = "transcribe",
+    is_scan: bool = False,
 ) -> tuple[list[dict], str]:
     """Transcribe (or translate) audio samples -> (word list [{s, e, w, p, low_conf, ...}], detected_language)."""
     cfg = cfg or {}
@@ -833,6 +837,8 @@ def transcribe(
 
     np.seterr(all="ignore")
     model = whisper(model_name, device=device, compute_type=compute_type)
+    eff_beam = 2 if (model_name == "tiny" or (is_scan and device == "cpu")) else 5
+
     def _decode_segments(lang_arg: str | None) -> tuple[list[dict], list[dict], object]:
         segs, inf = model.transcribe(
             samples,
@@ -841,7 +847,7 @@ def transcribe(
             word_timestamps=True,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 350, "speech_pad_ms": 180},
-            beam_size=2 if model_name == "tiny" else 5,
+            beam_size=eff_beam,
             condition_on_previous_text=True,
             initial_prompt=initial_prompt,
             hallucination_silence_threshold=1.5 if hallucination_filter else None,
@@ -993,6 +999,7 @@ def scan(
     cfg: dict,
     live: bool = False,
     prompt_hint: str | None = None,
+    on_block_done=None,
 ) -> dict:
     """Scan [lo, hi) in cached blocks for words, resolved language, and per-second volume."""
     if not probe(audio_path).get("has_audio", True):
@@ -1008,6 +1015,8 @@ def scan(
     scan_lang_arg = None if (not language or str(language).lower() == "auto") else language
     enhance = bool(cfg.get("speech_enhance", True))
     audio_track = int(cfg.get("audio_track", 0) or 0)
+    dev_resolved, _ = resolve_runtime(cfg)
+    scan_workers = 1 if dev_resolved == "cpu" else 2
     words: list[dict] = []
     volume: dict[int, float] = {}
     lang_votes: Counter[str] = Counter()
@@ -1045,6 +1054,7 @@ def scan(
                 offset=start,
                 cfg=cfg,
                 initial_prompt=prompt_hint,
+                is_scan=True,
             )
             block = {
                 "v": cache_ver,
@@ -1061,12 +1071,17 @@ def scan(
 
     results: dict[int, dict] = {}
     completed = 0
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=scan_workers) as pool:
         for b, block in pool.map(one_block, range(first, last + 1)):
             completed += 1
             say(f"  heard {completed}/{count}", "info")
             if block:
                 results[b] = block
+            if on_block_done is not None:
+                try:
+                    on_block_done(completed, count, b)
+                except Exception:
+                    pass
 
     for b in range(first, last + 1):
         block = results.get(b)
@@ -1159,3 +1174,318 @@ def chat_speed(url: str, args: list[str], work: Path, meta: dict, cfg: dict) -> 
     write_json(cached, rate)
     say(f"chat replay: {sum(rate):,} messages", "good")
     return rate
+
+
+# ---------------------------------------------------------------------------
+# External & remote source caption parsing and validation (caption-assisted scan)
+# ---------------------------------------------------------------------------
+
+_BRACKET_NON_SPEECH_RE = re.compile(r"^\[[^\]]{1,40}\]$|^\([^\)]{1,40}\)$|^♪.*♪$")
+_VTT_TS_RE = re.compile(
+    r"(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{3})"
+)
+_INLINE_VTT_WORD_RE = re.compile(r"<(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{3})>")
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _ts_parts_to_sec(h: str | None, m: str, s: str, ms: str) -> float:
+    return (int(h) if h else 0) * 3600.0 + int(m) * 60.0 + int(s) + int(ms) / 1000.0
+
+
+def _infer_text_language(words: list[dict], filename: str = "", hint: str | None = None) -> str:
+    if hint and str(hint).lower() not in ("auto", ""):
+        h = str(hint).lower()
+        return "hi" if h == "hinglish" else h
+    sample = " ".join(str(w.get("w") or "") for w in words[:150])
+    if any("\u0900" <= c <= "\u097f" for c in sample):
+        return "hi"
+    if any("\u0b80" <= c <= "\u0bff" for c in sample):
+        return "ta"
+    if any("\u0c00" <= c <= "\u0c7f" for c in sample):
+        return "te"
+    if any("\uac00" <= c <= "\ud7af" for c in sample):
+        return "ko"
+    m = re.search(r"\.([a-z]{2})(?:-[a-zA-Z0-9]+)?\.(?:json3|vtt|srt)$", filename.lower())
+    if m:
+        return m.group(1)
+    return "en"
+
+
+def _distribute_segment_tokens(tokens: list[str], s0: float, e0: float) -> list[dict]:
+    if not tokens:
+        return []
+    dur = max(0.06 * len(tokens), e0 - s0)
+    weights = [max(1, len(t)) for t in tokens]
+    total_w = float(sum(weights))
+    out: list[dict] = []
+    cur = s0
+    for tok, w in zip(tokens, weights):
+        dt = dur * (w / total_w)
+        out.append({"s": round(cur, 3), "e": round(cur + dt, 3), "w": tok, "p": 0.85})
+        cur += dt
+    return out
+
+
+def parse_external_captions(
+    path: str | Path,
+    *,
+    language_hint: str | None = None,
+    romanize: bool = False,
+    is_auto_hint: bool | None = None,
+) -> dict:
+    """Parse `.json3`, `.vtt`, `.srt`, or Cliptorx `.json` captions into structured word records."""
+    p = Path(path).expanduser().resolve()
+    if not p.is_file():
+        raise Problem(f"caption file not found: {p}")
+    raw_text = p.read_text(encoding="utf-8-sig", errors="replace")
+    ext = p.suffix.lower()
+    raw_words: list[dict] = []
+    non_speech_cues: list[dict] = []
+    is_auto = bool(is_auto_hint) if is_auto_hint is not None else ("-orig." in p.name.lower() or ".auto." in p.name.lower())
+    timing_source = "segment_interpolated"
+
+    if ext == ".json3" or (ext == ".json" and '"wireMagic"' in raw_text[:400]):
+        try:
+            doc = json.loads(raw_text)
+        except ValueError as exc:
+            raise Problem(f"invalid json3 caption file '{p.name}': {exc}") from exc
+        events = doc.get("events") or []
+        has_token_offsets = False
+        for idx, ev in enumerate(events):
+            segs = ev.get("segs")
+            if not segs or ev.get("aAppend"):
+                continue
+            ev_s = float(ev.get("tStartMs", 0)) / 1000.0
+            ev_dur = float(ev.get("dDurationMs", 1500)) / 1000.0
+            # Bound cue end at next non-append event start so rolling auto-captions don't overlap
+            next_s = ev_s + ev_dur
+            for j in range(idx + 1, min(idx + 5, len(events))):
+                nxt_ev = events[j]
+                if nxt_ev.get("segs") and not nxt_ev.get("aAppend") and "tStartMs" in nxt_ev:
+                    cand_next = float(nxt_ev["tStartMs"]) / 1000.0
+                    if cand_next > ev_s:
+                        next_s = min(next_s, cand_next)
+                        break
+            ev_e = max(ev_s + 0.12, next_s)
+            timed_segs: list[tuple[float, str]] = []
+            for seg in segs:
+                if "acAsrConf" in seg and is_auto_hint is None:
+                    is_auto = True
+                if "tOffsetMs" in seg:
+                    has_token_offsets = True
+                txt = str(seg.get("utf8") or "").replace("\n", " ").strip()
+                if not txt:
+                    continue
+                t_off = float(seg.get("tOffsetMs", 0)) / 1000.0
+                if _BRACKET_NON_SPEECH_RE.match(txt):
+                    non_speech_cues.append({"s": round(ev_s + t_off, 2), "e": round(ev_e, 2), "cue": txt})
+                    continue
+                timed_segs.append((ev_s + t_off, txt))
+            for s_idx, (seg_s, seg_txt) in enumerate(timed_segs):
+                seg_e = timed_segs[s_idx + 1][0] if s_idx + 1 < len(timed_segs) else ev_e
+                seg_e = max(seg_s + 0.08, min(ev_e, seg_e))
+                toks = [t for t in seg_txt.split() if t and not _BRACKET_NON_SPEECH_RE.match(t)]
+                raw_words.extend(_distribute_segment_tokens(toks, seg_s, seg_e))
+        timing_source = "json3_token_offsets" if has_token_offsets else "segment_interpolated"
+        fmt = "json3"
+    elif ext == ".json":
+        try:
+            doc = json.loads(raw_text)
+        except ValueError as exc:
+            raise Problem(f"invalid JSON caption file '{p.name}': {exc}") from exc
+        items = doc if isinstance(doc, list) else (doc.get("words") or [])
+        if not isinstance(items, list):
+            raise Problem(f"JSON caption file '{p.name}' must contain a 'words' list")
+        for it in items:
+            if isinstance(it, dict) and "w" in it and "s" in it and "e" in it:
+                raw_words.append({
+                    "s": float(it["s"]),
+                    "e": float(it["e"]),
+                    "w": str(it["w"]).strip(),
+                    "p": float(it.get("p", 0.95)),
+                })
+        timing_source = "word_json"
+        fmt = "json"
+    elif ext in (".srt", ".vtt"):
+        fmt = ext.lstrip(".")
+        blocks = re.split(r"\r?\n\r?\n+", raw_text.strip())
+        prev_line = ""
+        for blk in blocks:
+            lines = [ln.strip() for ln in blk.splitlines() if ln.strip()]
+            if not lines or lines[0].upper().startswith(("WEBVTT", "KIND:", "LANGUAGE:", "NOTE")):
+                continue
+            ts_idx = next((i for i, ln in enumerate(lines) if _VTT_TS_RE.search(ln)), None)
+            if ts_idx is None:
+                continue
+            m = _VTT_TS_RE.search(lines[ts_idx])
+            if not m:
+                continue
+            c_s = _ts_parts_to_sec(m.group(1), m.group(2), m.group(3), m.group(4))
+            c_e = _ts_parts_to_sec(m.group(5), m.group(6), m.group(7), m.group(8))
+            if c_e - c_s < 0.04:
+                continue
+            text_body = " ".join(lines[ts_idx + 1:])
+            if _INLINE_VTT_WORD_RE.search(text_body):
+                timing_source = "vtt_inline_timestamps"
+                if is_auto_hint is None:
+                    is_auto = True
+                parts = _INLINE_VTT_WORD_RE.split(text_body)
+                # split yields: [first_text, h1, m1, s1, ms1, next_text, ...]
+                stamps = [c_s]
+                seg_texts = [_HTML_TAG_RE.sub("", parts[0]).strip()]
+                k = 1
+                while k + 4 <= len(parts):
+                    stamps.append(_ts_parts_to_sec(parts[k], parts[k + 1], parts[k + 2], parts[k + 3]))
+                    seg_texts.append(_HTML_TAG_RE.sub("", parts[k + 4]).strip() if k + 4 < len(parts) else "")
+                    k += 5
+                for si, stxt in enumerate(seg_texts):
+                    if not stxt:
+                        continue
+                    if _BRACKET_NON_SPEECH_RE.match(stxt):
+                        non_speech_cues.append({"s": round(stamps[si], 2), "e": round(c_e, 2), "cue": stxt})
+                        continue
+                    se = stamps[si + 1] if si + 1 < len(stamps) else c_e
+                    toks = [t for t in stxt.split() if t and not _BRACKET_NON_SPEECH_RE.match(t)]
+                    raw_words.extend(_distribute_segment_tokens(toks, stamps[si], max(stamps[si] + 0.06, se)))
+            else:
+                clean_line = _HTML_TAG_RE.sub("", text_body).strip()
+                if not clean_line or clean_line == prev_line:
+                    continue
+                # Strip rolling prefix repeated from immediately preceding cue
+                if prev_line and clean_line.startswith(prev_line + " "):
+                    clean_line = clean_line[len(prev_line):].strip()
+                prev_line = _HTML_TAG_RE.sub("", text_body).strip()
+                if _BRACKET_NON_SPEECH_RE.match(clean_line):
+                    non_speech_cues.append({"s": round(c_s, 2), "e": round(c_e, 2), "cue": clean_line})
+                    continue
+                toks = [t for t in clean_line.split() if t and not _BRACKET_NON_SPEECH_RE.match(t)]
+                raw_words.extend(_distribute_segment_tokens(toks, c_s, max(c_s + 0.1, c_e)))
+    else:
+        raise Problem(f"unsupported caption file format '{p.suffix}' (use .json3, .vtt, .srt, or .json)")
+
+    words = clean_words(raw_words, hallucination_filter=True)
+    detected_lang = _infer_text_language(words, filename=p.name, hint=language_hint)
+    want_roman = romanize or (str(language_hint or "").lower() == "hinglish")
+    if want_roman:
+        for w in words:
+            w["w"] = devanagari_to_hinglish(w["w"])
+    return {
+        "words": words,
+        "language": detected_lang,
+        "is_auto": is_auto,
+        "word_timing_source": timing_source,
+        "non_speech_cues": non_speech_cues,
+        "format": fmt,
+        "source_path": str(p),
+    }
+
+
+def validate_caption_track(parsed: dict, total: float, lo: float, hi: float) -> dict:
+    """Validate whether parsed source captions have reliable speech density and timing coverage."""
+    span = max(1.0, float(hi) - float(lo))
+    words = [w for w in (parsed.get("words") or []) if float(lo) <= float(w["s"]) < float(hi)]
+    count = len(words)
+    min_words = 3 if span < 20.0 else 8
+    if count < min_words:
+        return {
+            "valid": False,
+            "is_auto": bool(parsed.get("is_auto")),
+            "usable_for_discovery": False,
+            "trusted_for_final": False,
+            "word_count": count,
+            "wpm": 0.0,
+            "coverage_ratio": 0.0,
+            "reason": f"insufficient spoken words ({count} < {min_words}) in range",
+        }
+    covered_span = max(0.5, float(words[-1]["e"]) - float(words[0]["s"]))
+    coverage_ratio = round(min(1.0, covered_span / span), 3)
+    wpm = round(count / (span / 60.0), 1)
+    top_freq = Counter(str(w["w"]).lower() for w in words).most_common(1)[0][1] / count
+    if span >= 45.0 and coverage_ratio < 0.20:
+        return {
+            "valid": False,
+            "is_auto": bool(parsed.get("is_auto")),
+            "usable_for_discovery": False,
+            "trusted_for_final": False,
+            "word_count": count,
+            "wpm": wpm,
+            "coverage_ratio": coverage_ratio,
+            "reason": f"caption coverage ratio too low ({coverage_ratio:.2f} < 0.20)",
+        }
+    if span >= 30.0 and wpm < 8.0:
+        return {
+            "valid": False,
+            "is_auto": bool(parsed.get("is_auto")),
+            "usable_for_discovery": False,
+            "trusted_for_final": False,
+            "word_count": count,
+            "wpm": wpm,
+            "coverage_ratio": coverage_ratio,
+            "reason": f"speech density too sparse ({wpm:.1f} WPM < 8.0 WPM)",
+        }
+    if count >= 12 and top_freq > 0.75:
+        return {
+            "valid": False,
+            "is_auto": bool(parsed.get("is_auto")),
+            "usable_for_discovery": False,
+            "trusted_for_final": False,
+            "word_count": count,
+            "wpm": wpm,
+            "coverage_ratio": coverage_ratio,
+            "reason": "repetitive or corrupted caption tokens detected",
+        }
+    is_auto = bool(parsed.get("is_auto"))
+    return {
+        "valid": True,
+        "is_auto": is_auto,
+        "usable_for_discovery": True,
+        "trusted_for_final": not is_auto and parsed.get("word_timing_source") in ("word_json", "json3_token_offsets", "vtt_inline_timestamps"),
+        "word_count": count,
+        "wpm": wpm,
+        "coverage_ratio": coverage_ratio,
+        "language": parsed.get("language") or "en",
+        "word_timing_source": parsed.get("word_timing_source"),
+        "reason": "validated",
+    }
+
+
+def heard_from_captions(
+    parsed: dict,
+    total: float,
+    lo: float,
+    hi: float,
+    audio_path: Path | None = None,
+    audio_track: int = 0,
+) -> dict:
+    """Build a `heard` scan structure from validated captions (+ real audio volume if available)."""
+    words = [dict(w) for w in (parsed.get("words") or []) if float(lo) <= float(w["s"]) < float(hi)]
+    secs = max(1, int(np.ceil(max(float(total), float(hi), 1.0))))
+    curve = np.full(secs, -36.0, dtype=np.float32)
+    if audio_path is not None and Path(audio_path).is_file():
+        try:
+            s0 = max(0.0, float(lo))
+            dur = max(1.0, min(float(total), float(hi)) - s0)
+            raw = decode(audio_path, RATE, s0, dur, enhance=False, audio_track=audio_track)
+            vols = _volume(raw)
+            base_idx = int(s0)
+            for idx, db_val in enumerate(vols):
+                if base_idx + idx < secs:
+                    curve[base_idx + idx] = db_val
+        except Exception:
+            pass
+    else:
+        # Mark audience reaction cues ([हंसी], [Laughter], [Applause]) so highlight picking sees laughter peaks
+        for cue in parsed.get("non_speech_cues") or []:
+            cs, ce = int(max(0.0, float(cue["s"]))), int(min(secs, np.ceil(float(cue["e"])) + 1))
+            cue_low = str(cue.get("cue") or "").lower()
+            if any(k in cue_low for k in ("हंसी", "laugh", "applause", "ताली", "cheer")):
+                curve[cs:max(cs + 1, ce)] = -26.0
+    return {
+        "words": words,
+        "language": parsed.get("language") or "en",
+        "volume": curve,
+        "silent": not bool(words),
+        "caption_assisted": True,
+        "is_auto_captions": bool(parsed.get("is_auto")),
+        "word_timing_source": parsed.get("word_timing_source"),
+    }

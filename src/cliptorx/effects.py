@@ -202,13 +202,13 @@ def build_audio_chain(
         cur_label = "mixed_a"
 
     if has_source_audio and cfg.get("loudness") is not None:
-        stages.append(f"[{cur_label}]loudnorm=I={cfg['loudness']}:TP=-1.5:LRA=11[aud]")
+        stages.append(f"[{cur_label}]loudnorm=I={cfg['loudness']}:TP=-1.5:LRA=11,aresample=48000[aud]")
         cur_label = "aud"
     elif cfg.get("loudness") is not None and bgm_input_idx is not None:
-        stages.append(f"[{cur_label}]loudnorm=I={cfg['loudness']}:TP=-1.5:LRA=11[aud]")
+        stages.append(f"[{cur_label}]loudnorm=I={cfg['loudness']}:TP=-1.5:LRA=11,aresample=48000[aud]")
         cur_label = "aud"
     else:
-        stages.append(f"[{cur_label}]alimiter=limit=0.95[aud]")
+        stages.append(f"[{cur_label}]alimiter=limit=0.95,aresample=48000[aud]")
         cur_label = "aud"
 
     return ";".join(stages), cur_label

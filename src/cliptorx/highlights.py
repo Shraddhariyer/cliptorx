@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from . import brains
-from .common import Problem, read_json, say, write_json
+from .common import Problem, parse_clock, read_json, say, write_json
 
 PROMPT = """You are an expert short-form video editor (TikTok, Reels, YouTube Shorts). \
 Pick moments that hook a stranger in the very first second and pay off cleanly.
@@ -367,7 +367,7 @@ def explain_pick(
 
     first_word = win_words[0]["w"] if win_words else ""
     hook_clean = re.sub(r"[^\w']", "", first_word.lower()) not in _FILLER_WORDS
-    ends_clean = bool(win_words and win_words[-1]["w"].endswith((".", "!", "?")))
+    ends_clean = bool(win_words and win_words[-1]["w"].endswith((".", "!", "?", "।", "॥")))
     opening_hook = 82 if (hook_clean and (peak_db >= 5 or first_word.endswith(("!", "?")))) else (68 if hook_clean else 45)
     context_comp = 84 if (ends_clean and len(win_words) >= 12) else (70 if len(win_words) >= 6 else 50)
 
@@ -983,3 +983,119 @@ def pick(
     write_json(final, chosen)
     say(f"picked {len(chosen)} of {len(cands)} candidate moments", "good")
     return chosen
+
+
+def parse_highlights_spec(spec_input: str | Path | list[dict]) -> list[dict]:
+    """Parse supplied highlight selections from a JSON file, inline JSON, or range list.
+
+    Accepted formats:
+      - JSON file or JSON string containing `[{\"start\": 143.06, \"end\": 171.94, \"title\": \"...\"}]`
+        or `{\"picks\": [...]}` / `{\"clips\": [...]}`
+      - Compact range string: `\"143.06-171.94:Why I Never Ran,642.39-685.26:Sunscreen\"`
+        (timestamps may be float seconds or `MM:SS` / `HH:MM:SS`).
+    """
+    if isinstance(spec_input, list):
+        return [dict(x) for x in spec_input if isinstance(x, dict)]
+    raw_str = str(spec_input).strip()
+    if not raw_str:
+        raise Problem("empty --highlights specification")
+
+    maybe_path = Path(raw_str).expanduser()
+    doc = None
+    if not raw_str.startswith(("[", "{")) and maybe_path.is_file():
+        doc = read_json(maybe_path)
+        if doc is None:
+            raise Problem(f"highlights file '{maybe_path}' is not valid JSON")
+    elif raw_str.startswith(("[", "{")):
+        try:
+            doc = json.loads(raw_str)
+        except ValueError as exc:
+            raise Problem(f"invalid inline --highlights JSON: {exc}") from exc
+
+    if doc is not None:
+        items = doc if isinstance(doc, list) else (doc.get("picks") or doc.get("clips") or doc.get("highlights"))
+        if not isinstance(items, list) or not items:
+            raise Problem("supplied highlights JSON must be a non-empty list (or contain 'picks'/'highlights')")
+        return [dict(x) for x in items if isinstance(x, dict)]
+
+    # Compact range spec: "start-end[:title],start-end[:title]"
+    parsed_items: list[dict] = []
+    for entry in raw_str.split(","):
+        part = entry.strip()
+        if not part:
+            continue
+        span_part, _, title_part = part.partition(":")
+        if "-" not in span_part:
+            raise Problem(f"invalid highlight range '{part}' (expected 'start-end' or JSON path)")
+        a_str, _, b_str = span_part.partition("-")
+        try:
+            s_val = parse_clock(a_str) if ":" in a_str else float(a_str.strip())
+            e_val = parse_clock(b_str) if ":" in b_str else float(b_str.strip())
+        except ValueError as exc:
+            raise Problem(f"invalid timestamp in highlight range '{part}'") from exc
+        parsed_items.append({
+            "start": s_val,
+            "end": e_val,
+            "title": title_part.strip(),
+        })
+    if not parsed_items:
+        raise Problem("no valid highlight ranges found in --highlights")
+    return parsed_items
+
+
+def validate_supplied_picks(
+    raw_picks: list[dict],
+    *,
+    total: float,
+    lo: float,
+    hi: float,
+    words: list[dict],
+    spike_db: np.ndarray,
+    chat: list[int] | None,
+    cfg: dict,
+    visual: dict[str, np.ndarray] | None = None,
+    snap_to_words: bool = False,
+) -> list[dict]:
+    """Validate, clamp, and enrich externally supplied highlight timestamps for the official pipeline."""
+    if not raw_picks:
+        raise Problem("no highlights supplied")
+    upper_bound = float(total) if total > 0 else float(hi)
+    validated: list[dict] = []
+    for idx, item in enumerate(raw_picks, 1):
+        if "start" not in item or "end" not in item:
+            raise Problem(f"supplied highlight #{idx} is missing 'start' or 'end'")
+        try:
+            s_raw = parse_clock(str(item["start"])) if isinstance(item["start"], str) and ":" in item["start"] else float(item["start"])
+            e_raw = parse_clock(str(item["end"])) if isinstance(item["end"], str) and ":" in item["end"] else float(item["end"])
+        except (TypeError, ValueError) as exc:
+            raise Problem(f"supplied highlight #{idx} has non-numeric timestamps") from exc
+        s = max(0.0, s_raw)
+        e = min(upper_bound, e_raw) if upper_bound > 0 else e_raw
+        if e - s < 2.0:
+            raise Problem(
+                f"supplied highlight #{idx} ({s_raw:.2f}s-{e_raw:.2f}s) is shorter than 2.0s or outside source duration ({upper_bound:.2f}s)"
+            )
+        cand = dict(item)
+        cand["start"] = round(s, 2)
+        cand["end"] = round(e, 2)
+        if (snap_to_words or bool(item.get("snap"))) and words:
+            snapped = tidy(cand, words, cfg)
+            if snapped:
+                cand = snapped
+        try:
+            cand["score"] = max(1, min(100, int(float(cand.get("score", 88)))))
+        except (TypeError, ValueError):
+            cand["score"] = 88
+        cand["type"] = str(cand.get("type") or "moment")
+        cand["title"] = str(cand.get("title") or "").strip()
+        cand["caption"] = str(cand.get("caption") or "").strip()
+        tags = cand.get("hashtags") or []
+        cand["hashtags"] = [t if str(t).startswith("#") else f"#{t}" for t in tags if str(t).strip()][:8]
+        cand["why"] = str(cand.get("why") or "Supplied semantic highlight selection.").strip()
+        cand["supplied"] = True
+        cand["score_breakdown"] = explain_pick(cand, words, spike_db, chat, visual)
+        if not cand["caption"] and cand["title"]:
+            cand["caption"] = cand["title"]
+        validated.append(cand)
+    dedupe_clip_titles(validated, words=words, cfg=cfg)
+    return validated

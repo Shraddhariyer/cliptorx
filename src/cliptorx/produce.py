@@ -593,7 +593,7 @@ def _render_from_source(
             *_encode_args(enc, cfg),
             "-fps_mode", "cfr",
             "-r", f"{min(60.0, info['fps']):.3f}",
-            "-c:a", "aac", "-b:a", f"{cfg['audio_kbps']}k",
+            "-c:a", "aac", "-ar", "48000", "-b:a", f"{cfg['audio_kbps']}k",
             "-movflags", "+faststart", dest.name,
         ],
         timeout=3600,
@@ -699,8 +699,10 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
             say(f"  weak sound match ({conf:.2f}); using requested times (~1s tolerance)", "warn")
 
     enhance = bool(cfg.get("speech_enhance", True))
+    caption_source = "whisper_refined"
     if not info.get("has_audio", True) or (ctx.get("meta") and not ctx["meta"].get("has_audio", True)):
         words, cap_lang = [], str(ctx.get("language") or "en")
+        caption_source = "silent"
     else:
         samples = decode(src_part, transcribe.RATE, offset, length, enhance=enhance)
         req_cap_lang = cfg.get("caption_language")
@@ -897,6 +899,8 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         "seconds": round(rendered_dur, 1),
         "sync": round(conf, 2),
         "language": cap_lang,
+        "caption_source": caption_source,
+        "tx_strategy_used": ctx.get("tx_strategy_used"),
         "clean_file": clean_rel,
         "thumbnail": thumb_rel,
         "platform_exports": platform_files,

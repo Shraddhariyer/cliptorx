@@ -21,6 +21,7 @@ LAYOUT_MODES = ("auto", "stack", "stack_bottom", "pip", "crop", "duo", "blur")
 WATERMARK_POSITIONS = ("bottom-right", "bottom-left", "top-right", "top-left")
 WATERMARK_MODES = ("persistent", "animated", "timed")
 GAME_PRESETS = ("valorant", "cs2", "bgmi", "gta", "minecraft")
+TX_STRATEGIES = ("auto", "captions_assist", "audio")
 
 DEFAULTS: dict[str, Any] = {
     # Stream discovery
@@ -29,6 +30,7 @@ DEFAULTS: dict[str, Any] = {
     "max_age_hours": 48,             # watchlist videos older than this are skipped
 
     # Transcription & audio signals
+    "tx_strategy": "auto",           # auto | captions_assist | audio
     "scan_model": "base",            # Whisper model for whole-stream scanning (tiny/base/small/...)
     "caption_model": "small",        # Whisper model for final clip captions (small/medium/large-v3-turbo)
     "device": "auto",                # auto | cpu | cuda
@@ -187,6 +189,11 @@ def _apply_derived(cfg: dict[str, Any], explicit: set[str]) -> dict[str, Any]:
         raise Problem(
             f"invalid watermark_mode '{cfg.get('watermark_mode')}'. "
             f"Choose from {', '.join(WATERMARK_MODES)}"
+        )
+    if cfg.get("tx_strategy", "auto") not in TX_STRATEGIES:
+        raise Problem(
+            f"invalid tx_strategy '{cfg.get('tx_strategy')}'. "
+            f"Choose from {', '.join(TX_STRATEGIES)}"
         )
     if cfg["min_len"] >= cfg["max_len"]:
         raise Problem(f"min_len ({cfg['min_len']}) must be less than max_len ({cfg['max_len']})")

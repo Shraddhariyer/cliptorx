@@ -97,6 +97,8 @@ def parser() -> argparse.ArgumentParser:
     an.add_argument("--brain", default="auto")
     an.add_argument("--model", help="model name for AI brain")
     an.add_argument("--section", help='only analyze a slice, e.g. "0:00:00-0:30:00"')
+    an.add_argument("--captions", help="optional external captions file (.json3/.vtt/.srt/.json) for discovery")
+    an.add_argument("--tx-strategy", dest="tx_strategy", choices=list(config.TX_STRATEGIES), default="auto", help="discovery transcription strategy")
     an.add_argument("--out", help="optional JSON output file path")
 
     c = sub.add_parser("clip", help="make clips from stream URLs, local video files, or a natural-language prompt")
@@ -141,6 +143,10 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--speaker-colors", action="store_true", default=None, help="color captions per detected speaker")
     c.add_argument("--scan-model", help="Whisper model for scanning (tiny/base/small/...)")
     c.add_argument("--caption-model", help="Whisper model for clip captions (base/small/medium/large-v3-turbo)")
+    c.add_argument("--tx-strategy", dest="tx_strategy", choices=list(config.TX_STRATEGIES), help="transcription strategy (auto/captions_assist/audio)")
+    c.add_argument("--captions", help="optional external captions file (.json3/.vtt/.srt/.json) for discovery")
+    c.add_argument("--highlights", help="supplied highlight picks JSON file, inline JSON, or 'start-end:Title,...'")
+    c.add_argument("--snap-highlights", action="store_true", help="snap supplied --highlights timestamps to nearest spoken words")
     c.add_argument("--min", dest="min_len", type=int, help="minimum clip length (seconds)")
     c.add_argument("--max", dest="max_len", type=int, help="maximum clip length (seconds)")
     c.add_argument("--min-score", dest="min_score", type=int, help="minimum editorial highlight score (1-99)")
@@ -300,6 +306,10 @@ def parser() -> argparse.ArgumentParser:
 
     rsm = sub.add_parser("resume", help="resume a previously saved or interrupted job by job ID")
     rsm.add_argument("job_id", help="job ID from `cliptorx status --json`")
+    rsm.add_argument("--tx-strategy", dest="tx_strategy", choices=list(config.TX_STRATEGIES), help="switch transcription strategy on resume")
+    rsm.add_argument("--captions", help="supply external captions (.json3/.vtt/.srt/.json) on resume")
+    rsm.add_argument("--highlights", help="supply selected highlights JSON or range string on resume")
+    rsm.add_argument("--brain", choices=["auto", "claude", "codex", "gemini", "opencode", "ollama", "openai", "agent", "heuristic"], default="auto")
     _output_flags(rsm)
 
     cnl = sub.add_parser("cancel", help="request cancellation for a queued/running job")
@@ -663,14 +673,17 @@ def main(argv: list[str] | None = None) -> int:
                 db.close()
             if not job:
                 raise Problem(f"job '{opts.job_id}' not found")
-            cfg_saved = config.load({**(job.get("config") or {}), "_data_dir": str(dd)}, data_dir=dd)
+            resume_overrides = {}
+            if getattr(opts, "tx_strategy", None):
+                resume_overrides["tx_strategy"] = opts.tx_strategy
+            cfg_saved = config.load({**(job.get("config") or {}), **resume_overrides, "_data_dir": str(dd)}, data_dir=dd)
             r_opts = SimpleNamespace(
                 job_id=job["job_id"],
                 topic=job.get("title") or job.get("mode") or "clips",
                 focus=None,
                 cookies=None,
-                brain_resolved=brains.choose("auto"),
-                brain="auto",
+                brain_resolved=brains.choose(getattr(opts, "brain", None) or "auto"),
+                brain=getattr(opts, "brain", None) or "auto",
                 model=None,
                 section=None,
                 new_only=False,
@@ -681,6 +694,10 @@ def main(argv: list[str] | None = None) -> int:
                 _resume_outdir=job.get("project_dir"),
                 cam_box=None,
                 out=None,
+                tx_strategy=getattr(opts, "tx_strategy", None) or cfg_saved.get("tx_strategy"),
+                captions=getattr(opts, "captions", None),
+                highlights=getattr(opts, "highlights", None),
+                snap_highlights=False,
             )
             res = pipeline.process(job["source"], r_opts, cfg_saved)
             if json_out:
@@ -1042,16 +1059,48 @@ def main(argv: list[str] | None = None) -> int:
             cfg = config.load({
                 "language": getattr(opts, "language", None),
                 "scan_model": getattr(opts, "scan_model", None),
+                "tx_strategy": getattr(opts, "tx_strategy", None),
                 "clips": opts.clips,
             })
             work = pipeline.work_dir(src)
             args = [] if is_local else media.ytdlp_args(src, opts.cookies)
             meta = media.metadata(src, args, work)
-            audio = media.audio(src, args, work, live=meta.get("live_status") == "is_live", meta=meta)
-            total = probe(audio)["duration"] or float(meta.get("duration") or 0)
+            live_flag = meta.get("live_status") == "is_live"
+            lang_pref = cfg.get("language")
+            romanize_scan = bool(cfg.get("romanize")) or (str(lang_pref or "").lower() == "hinglish")
+            parsed_caps = None
+            tx_used = "audio_whisper_scan"
+            if getattr(opts, "captions", None):
+                parsed_caps = transcribe.parse_external_captions(opts.captions, language_hint=lang_pref, romanize=romanize_scan)
+            elif not is_local and not live_flag and cfg.get("tx_strategy") in ("auto", "captions_assist"):
+                cpath, cauto, _ = media.fetch_remote_captions(src, args, work, meta, preferred_lang=lang_pref)
+                if cpath:
+                    try:
+                        parsed_caps = transcribe.parse_external_captions(cpath, language_hint=lang_pref, romanize=romanize_scan, is_auto_hint=cauto)
+                    except Problem:
+                        parsed_caps = None
+            total = float(meta.get("duration") or 0.0)
+            audio = None
+            if is_local or total <= 0.0:
+                audio = media.audio(src, args, work, live=live_flag, meta=meta)
+                total = probe(audio)["duration"] or total
             lo, hi = pipeline.section_bounds(opts, total, work)
-            hint = transcribe.build_initial_prompt(opts.topic, meta["name"], meta["title"], cfg.get("vocabulary"))
-            heard = transcribe.scan(audio, total, lo, hi, work, cfg, prompt_hint=hint)
+            if parsed_caps is not None:
+                vrep = transcribe.validate_caption_track(parsed_caps, total, lo, hi)
+                if vrep["usable_for_discovery"]:
+                    tx_used = "external_captions" if getattr(opts, "captions", None) else "captions_assist"
+                    heard = transcribe.heard_from_captions(parsed_caps, total, lo, hi, audio_path=audio)
+                elif getattr(opts, "captions", None):
+                    raise Problem(f"supplied --captions failed validation: {vrep['reason']}")
+                else:
+                    parsed_caps = None
+            if parsed_caps is None:
+                if audio is None:
+                    audio = media.audio(src, args, work, live=live_flag, meta=meta)
+                    total = probe(audio)["duration"] or total
+                    lo, hi = pipeline.section_bounds(opts, total, work)
+                hint = transcribe.build_initial_prompt(opts.topic, meta["name"], meta["title"], cfg.get("vocabulary"))
+                heard = transcribe.scan(audio, total, lo, hi, work, cfg, prompt_hint=hint)
             spike_db = transcribe.spikes(heard["volume"])
             chat = transcribe.chat_speed(src, args, work, meta, cfg)
             video = {"title": meta["title"], "name": meta["name"], "url": src, "topic": opts.topic or opts.mode, "focus": None}
@@ -1060,6 +1109,7 @@ def main(argv: list[str] | None = None) -> int:
                 "source": meta,
                 "covered": [lo, hi],
                 "detected_language": heard["language"],
+                "tx_strategy_used": tx_used,
                 "word_count": len(heard["words"]),
                 "picks": picks,
                 "words": heard["words"],
@@ -1126,6 +1176,7 @@ def main(argv: list[str] | None = None) -> int:
                 "title_style": getattr(opts, "title_style", None),
                 "scan_model": getattr(opts, "scan_model", None),
                 "caption_model": getattr(opts, "caption_model", None),
+                "tx_strategy": getattr(opts, "tx_strategy", None),
                 "min_len": getattr(opts, "min_len", None),
                 "max_len": getattr(opts, "max_len", None),
                 "min_score": getattr(opts, "min_score", None),

@@ -14,7 +14,7 @@ VIS_H = 90
 
 
 def analyze_video_signals(
-    media_path: str | Path,
+    media_path: str | Path | None,
     total_duration: float,
     lo: float = 0.0,
     hi: float | None = None,
@@ -24,6 +24,8 @@ def analyze_video_signals(
     """Compute per-second `motion`, `scene_cuts`, and `hud_activity` curves in [0, 1]."""
     secs = max(1, int(np.ceil(total_duration or 1.0)))
     zeros = np.zeros(secs, dtype=np.float32)
+    if not media_path:
+        return {"motion": zeros, "scene_cuts": zeros.copy(), "hud_activity": zeros.copy()}
     path = Path(media_path)
     if not path.exists():
         return {"motion": zeros, "scene_cuts": zeros.copy(), "hud_activity": zeros.copy()}
