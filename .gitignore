@@ -46,3 +46,5 @@ Thumbs.db
 .idea/
 
 /dist/
+local_acceptance_evidence/
+local_test_media/

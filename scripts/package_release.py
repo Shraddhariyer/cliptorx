@@ -24,6 +24,7 @@ EXCLUDE_DIRS = {
     ".mypy_cache",
     "StreamClips",
     "local_test_media",
+    "local_acceptance_evidence",
     "test_media",
     "Cliptorx",
     "MyClip",

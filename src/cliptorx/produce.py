@@ -600,7 +600,7 @@ def _render_from_source(
         cwd=str(clips_dir),
     )
     produced = clips_dir / dest.name
-    produced.replace(dest)
+    shutil.move(str(produced), str(dest))
 
     freeze_info: dict | None = None
     if cfg.get("freeze_frames") and eff_length >= 2.2:
