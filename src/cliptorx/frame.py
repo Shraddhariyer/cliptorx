@@ -326,10 +326,10 @@ def blur_graph(cfg: dict, info: dict) -> str:
     W, H = int(cfg["width"]), int(cfg["height"])
     return (
         f"[0:v]split=2[bg0][fg0];"
-        f"[bg0]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+        f"[bg0]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,"
         f"boxblur=24:2,eq=brightness=-0.10[bg1];"
         f"[fg0]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1[fg1];"
-        f"[bg1][fg1]overlay=(W-w)/2:(H-h)/2,format=yuv420p[framed]"
+        f"[bg1][fg1]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[framed]"
     )
 
 
@@ -963,10 +963,10 @@ def _build_dynamic_scene_graph(
         else:
             parts.append(
                 f"{trim_prefix},split=2[bbg{i}][bfg{i}];"
-                f"[bbg{i}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+                f"[bbg{i}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,"
                 f"boxblur=24:2,eq=brightness=-0.10[bbg_o{i}];"
                 f"[bfg{i}]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1[bfg_o{i}];"
-                f"[bbg_o{i}][bfg_o{i}]overlay=(W-w)/2:(H-h)/2,format=yuv420p[{out_l}]"
+                f"[bbg_o{i}][bfg_o{i}]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[{out_l}]"
             )
         concat_in.append(f"[{out_l}]")
 
@@ -1008,6 +1008,53 @@ def _map_hud_rects_pip_blur(
     return mapped, (fg_x, fg_y, fg_w, fg_h)
 
 
+def _saliency_crop_graph(frames: list, cfg: dict, info: dict) -> tuple[str, float] | None:
+    """Return a portrait crop filtergraph focused on the dominant motion/edge region if concentrated."""
+    if frames is None or len(frames) < 2:
+        return None
+    sw, sh = int(info.get("width") or 0), int(info.get("height") or 0)
+    W, H = int(cfg["width"]), int(cfg["height"])
+    if sw <= 0 or sh <= 0 or W <= 0 or H <= 0 or W > H:
+        return None
+    cw = even(min(sw, max(2, int(sh * W / H))))
+    if cw >= int(sw * 0.94):
+        return None
+
+    fh, fw = frames[0].shape[:2]
+    if fw < 8 or fh < 8:
+        return None
+    win_w = max(4, min(fw, int(round(fw * (cw / sw)))))
+    mot_x = np.zeros(fw, dtype=np.float64)
+    edg_x = np.zeros(fw, dtype=np.float64)
+    prev_g = frames[0].mean(axis=2, dtype=np.float32) if frames[0].ndim == 3 else frames[0].astype(np.float32)
+    for fr in frames[1:]:
+        cur_g = fr.mean(axis=2, dtype=np.float32) if fr.ndim == 3 else fr.astype(np.float32)
+        mot_x += np.abs(cur_g - prev_g).mean(axis=0)
+        dx = np.abs(np.diff(cur_g, axis=1, prepend=cur_g[:, :1])).mean(axis=0)
+        dy = np.abs(np.diff(cur_g, axis=0, prepend=cur_g[:1, :])).mean(axis=0)
+        edg_x += (dx + dy) * 0.5
+        prev_g = cur_g
+
+    # Subtract camera-shake/static background floor so foreground subject motion stands out
+    mot_fg = np.maximum(0.0, mot_x - np.percentile(mot_x, 20))
+    energy_x = mot_fg if float(mot_fg.sum()) > 1e-3 else (0.65 * mot_x + 0.35 * edg_x)
+
+    total_e = float(energy_x.sum())
+    if total_e <= 1e-6:
+        return None
+    csum = np.concatenate(([0.0], np.cumsum(energy_x)))
+    win_sums = csum[win_w:] - csum[:-win_w]
+    best_x0 = int(np.argmax(win_sums))
+    best_ratio = float(win_sums[best_x0] / total_e)
+    if best_ratio < 0.54:
+        return None
+
+    cx = (best_x0 + win_w / 2.0) / fw * sw
+    x0 = even(max(0, min(sw - cw, int(round(cx - cw / 2.0)))))
+    graph = f"[0:v]crop={cw}:{sh}:{x0}:0,scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p[framed]"
+    return graph, best_ratio
+
+
 def plan(
     part,
     start: float,
@@ -1024,8 +1071,11 @@ def plan(
     W, H = int(cfg["width"]), int(cfg["height"])
     mode_tag = str(cfg.get("profile_mode") or cfg.get("mode") or "").lower()
     if want == "auto" and not (W > H):
-        if cfg.get("preserve_full_frame") or mode_tag in (
-            "educational", "tutorial", "webinar", "presentation", "fitness", "cooking", "product_review", "travel"
+        if mode_tag in ("educational", "tutorial", "webinar", "presentation"):
+            # Preserve slides, code, and written information cleanly
+            want = "blur"
+        elif cfg.get("preserve_full_frame") and mode_tag not in (
+            "fitness", "cooking", "product_review", "travel", "vlog"
         ):
             want = "blur"
         elif preset_key in GAME_LAYOUT_PRESETS and cfg.get("preserve_hud", True):
@@ -1194,6 +1244,16 @@ def plan(
         say("  look: stack (using remembered facecam spot)")
         g, seam = stack_graph(cfg, info, tuple(mem), hud_info=hud_info)
         return _finish(g, "stack", seam, face_rects=[(0, 0, W, max(1, seam - 55))])
+
+    if want in ("auto", "crop") and not (W > H):
+        sal = _saliency_crop_graph(frames, cfg, info)
+        if sal is not None:
+            s_graph, s_ratio = sal
+            memory["_framing_reason"] = f"motion/saliency-focused portrait crop ({s_ratio:.0%} activity in frame)"
+            say(f"  look: crop (motion/saliency focus: {s_ratio:.0%})")
+            res = _finish(s_graph, "crop", None)
+            memory["_last_layout_meta"]["framing_reason"] = memory["_framing_reason"]
+            return res
 
     say("  look: blur (no facecam detected)")
     return _finish(blur_graph(cfg, info), "blur", None, hud_rects=hud_fit, gameplay_rect=fg_rect)

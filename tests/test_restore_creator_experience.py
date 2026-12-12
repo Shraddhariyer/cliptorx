@@ -187,3 +187,78 @@ def test_package_version_consistency():
     spec.loader.exec_module(mod)
     ver = mod.validate_version_consistency(root)
     assert ver == "0.3.0b7"
+
+
+def test_dynamic_split_blur_setsar_consistency():
+    from cliptorx import frame
+
+    cfg = {"width": 1080, "height": 1920, "big_face": 0.04, "profile_mode": "vlog"}
+    info = {"width": 1280, "height": 720}
+    bg = frame.blur_graph(cfg, info)
+    assert bg.count("setsar=1") >= 3
+
+    # Shot 0 (frames 0..5): face present -> crop; Shot 1 (frames 6..11): no face -> blur
+    shots = [(0, 6), (6, 12)]
+    tracks = [
+        {
+            "track_id": 1,
+            "alive": True,
+            "presence": 0.5,
+            "size": 0.08,
+            "box": (280.0, 80.0, 90.0, 90.0),
+            "items": [(i, 280.0, 80.0, 90.0, 90.0) for i in range(6)],
+            "mouth": 0.5,
+            "mouth_series": [0.5] * 12,
+        }
+    ]
+    res = frame._build_dynamic_scene_graph(cfg, info, shots, tracks, n_frames=12, length=6.0, scale=2.0, mode_tag="vlog")
+    assert res is not None
+    graph, look, shot_plan = res
+    assert look == "dynamic_split"
+    assert any(s["kind"] == "blur" for s in shot_plan)
+    assert "overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p" in graph
+
+
+def test_saliency_crop_graph_concentrated_vs_spread():
+    import numpy as np
+    from cliptorx import frame
+
+    cfg = {"width": 1080, "height": 1920}
+    info = {"width": 1920, "height": 1080}
+
+    # Concentrated motion/object on right side (x=440..540 in 640x360)
+    frames_conc = []
+    for i in range(6):
+        arr = np.zeros((360, 640, 3), dtype=np.float32)
+        shift = (i % 2) * 20
+        arr[80:280, 440 + shift : 520 + shift, :] = 220.0
+        frames_conc.append(arr.astype(np.uint8))
+    res = frame._saliency_crop_graph(frames_conc, cfg, info)
+    assert res is not None
+    graph, ratio = res
+    assert ratio >= 0.54
+    assert "crop=606:1080:" in graph
+
+    # Uniformly spread activity across the whole frame -> None (fallback to blur)
+    rng = np.random.default_rng(42)
+    frames_wide = [rng.integers(0, 255, size=(360, 640, 3), dtype=np.uint8) for _ in range(6)]
+    assert frame._saliency_crop_graph(frames_wide, cfg, info) is None
+
+
+def test_zero_clip_project_summary_written(tmp_path):
+    from cliptorx import review
+
+    out = review.write_project_summary(
+        tmp_path,
+        {"title": "Quiet Vlog"},
+        [],
+        qa_report=None,
+        cfg={"clips": 1, "min_score": 40},
+        timing_summary="0 clips generated",
+        shortfall_notice="No clips met threshold.",
+        lo=0.0,
+        hi=25.0,
+    )
+    assert out.exists()
+    txt = out.read_text(encoding="utf-8")
+    assert "No clips met threshold." in txt

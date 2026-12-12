@@ -491,6 +491,22 @@ def process(source: str, opts, cfg: dict) -> dict:
             write_json(work / "progress.json", {"done_until": hi, "at": datetime.datetime.now().isoformat()})
             if audio is not None and not getattr(opts, "keep_audio", False) and not live and not meta.get("is_local"):
                 audio.unlink(missing_ok=True)
+        else:
+            zero_notice = shortfall or (
+                f"No clips met the quality threshold (min_score={cfg.get('min_score', 40)}). "
+                "You can lower min_score, try another time range, or clip the full video directly."
+            )
+            summary_md = review.write_project_summary(
+                outdir,
+                video,
+                [],
+                qa_report=None,
+                cfg=cfg,
+                timing_summary=summary,
+                shortfall_notice=zero_notice,
+                lo=lo,
+                hi=hi,
+            )
         db.update_status(job_id, "completed", stage="done", project_dir=outdir)
         say(summary, "good")
         tag("")

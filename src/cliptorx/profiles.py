@@ -124,7 +124,7 @@ PROFILES: dict[str, ContentProfile] = {
     "product_review": ContentProfile(
         name="product_review",
         weights={"audio": 0.14, "visual": 0.30, "gaming": 0.0, "speech": 0.54, "chat": 0.02},
-        layout="blur",
+        layout="auto",
         cap_preset="pill",
         min_len=16,
         max_len=55,
@@ -150,7 +150,7 @@ PROFILES: dict[str, ContentProfile] = {
     "cooking": ContentProfile(
         name="cooking",
         weights={"audio": 0.12, "visual": 0.44, "gaming": 0.0, "speech": 0.42, "chat": 0.02},
-        layout="blur",
+        layout="auto",
         cap_preset="pill",
         min_len=15,
         max_len=55,
@@ -174,7 +174,7 @@ PROFILES: dict[str, ContentProfile] = {
     "travel": ContentProfile(
         name="travel",
         weights={"audio": 0.16, "visual": 0.58, "gaming": 0.0, "speech": 0.22, "chat": 0.04},
-        layout="blur",
+        layout="auto",
         cap_preset="cinematic",
         min_len=12,
         max_len=45,
