@@ -28,7 +28,7 @@
       <a href="#top" class="brand" aria-label="Cliptorx Home">
         <img src="./assets/icon.svg" alt="Cliptorx logo" width="30" height="30" />
         <span>Cliptor<span class="brand-x">x</span></span>
-        <span class="brand-ver">v0.3.0-beta.6</span>
+        <span class="brand-ver">v0.3.0-beta.7</span>
       </a>
       <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="navLinks">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -59,11 +59,11 @@
           Cliptorx is an open-source, local-first video clipping and editing engine that transforms long-form videos into publish-ready content using your existing AI agent.
         </p>
         <div class="hero-actions">
-          <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.6/cliptorx-v0.3.0b6.zip" class="btn primary">Download Cliptorx (v0.3.0b6 ZIP)</a>
-          <a href="https://github.com/Shraddhariyer/cliptorx" class="btn ghost" target="_blank" rel="noopener">Explore GitHub</a>
+          <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.7/cliptorx-skill-v0.3.0b7.zip" class="btn primary">Download Creator Skill (v0.3.0b7 ZIP)</a>
+          <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.7/cliptorx-v0.3.0b7.zip" class="btn ghost">Full App ZIP (Optional)</a>
         </div>
         <div class="hero-meta">
-          AGPL-3.0 License &bull; <code>v0.3.0-beta.6</code> &bull; Verify with <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.6/SHA256SUMS.txt" style="color:var(--accent);text-decoration:none;"><code>SHA256SUMS.txt</code></a>
+          AGPL-3.0 License &bull; <code>v0.3.0-beta.7</code> &bull; Verify with <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.7/SHA256SUMS.txt" style="color:var(--accent);text-decoration:none;"><code>SHA256SUMS.txt</code></a> &bull; <a href="https://github.com/Shraddhariyer/cliptorx" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none;">GitHub</a>
         </div>
       </div>
 
@@ -174,7 +174,7 @@
       <div class="container">
         <div class="eyebrow">Under the Hood</div>
         <h2>Local-first architecture built for IDE agents.</h2>
-        <p class="section-sub">Modular Python 3.10&ndash;3.14 engine with SQLite checkpointing, FFmpeg mastering, Faster-Whisper, OpenCV/YuNet, FastAPI Studio, and optional stdio MCP (`cliptorx-mcp`).</p>
+        <p class="section-sub">Modular Python 3.10&ndash;3.14 engine with SQLite checkpointing, scene-aware dynamic framing (speaker crop, non-duplicate duo split, motion saliency, and blur fallback), Faster-Whisper multilingual captions, FastAPI Studio, and stdio MCP (`cliptorx-mcp`).</p>
 
         <div class="hood-grid">
           <div class="arch-box">
@@ -342,7 +342,7 @@
               <tr><th>Environment / IDE Agent</th><th>Integration</th><th>Verification</th><th>Notes</th></tr>
             </thead>
             <tbody>
-              <tr><td>Windows 11 + Python 3.14</td><td><code>install.ps1</code>, <code>cliptorx</code> CLI</td><td class="tag-verified">Live Executed</td><td>Clean-room ZIP install, 10 CC/PD videos, resume &amp; 116 tests</td></tr>
+              <tr><td>Windows 11 + Python 3.14</td><td><code>install.ps1</code>, <code>cliptorx</code> CLI</td><td class="tag-verified">Live Executed</td><td>Clean-room ZIP install, CC/PD cross-category clips, resume &amp; 138 tests</td></tr>
               <tr><td>Google Antigravity</td><td><code>.agents/skills/cliptorx/SKILL.md</code> + <code>cliptorx-mcp</code></td><td class="tag-verified">Live Executed</td><td>Skill discovery, NL clipping, contact sheets &amp; stdio MCP</td></tr>
               <tr><td>Linux (Ubuntu CI) &amp; macOS</td><td><code>install.sh</code> + GitHub Actions</td><td>CI / Script</td><td>Ubuntu &amp; Windows CI matrix; macOS script structurally verified</td></tr>
               <tr><td>Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode</td><td><code>cliptorx skill install</code></td><td>Format Verified</td><td>Skill bundles &amp; JSON/TOML MCP config merging unit-tested</td></tr>
@@ -357,18 +357,18 @@
       <div class="container">
         <div class="grid-2" style="margin-bottom:24px;">
           <article class="card">
-            <h3>Install &amp; Download (<code>v0.3.0-beta.6</code>)</h3>
-            <p style="margin-bottom:12px;">1. Download &amp; extract <code>cliptorx-v0.3.0b6.zip</code> &bull; 2. Open in your AI agent &bull; 3. Say <em>"Install Cliptorx."</em> &bull; 4. Share a video link or file &bull; 5. Start creating.</p>
+            <h3>Install &amp; Download (<code>v0.3.0-beta.7</code>)</h3>
+            <p style="margin-bottom:12px;">1. Download &amp; extract <code>cliptorx-skill-v0.3.0b7.zip</code> (self-contained creator skill) &bull; 2. Open in your AI agent &bull; 3. Say <em>"Install Cliptorx."</em> &bull; 4. Share a video link or file &bull; 5. Receive clips, captions, thumbnails &amp; <code>POSTING.md</code>.</p>
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-              <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.6/cliptorx-v0.3.0b6.zip" class="btn primary">Download Cliptorx ZIP</a>
-              <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.6/cliptorx-skill-v0.3.0b6.zip" class="btn ghost">Portable Skill ZIP</a>
+              <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.7/cliptorx-skill-v0.3.0b7.zip" class="btn primary">Download Creator Skill ZIP</a>
+              <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.7/cliptorx-v0.3.0b7.zip" class="btn ghost">Full App ZIP (Optional)</a>
             </div>
-            <p style="font-size:0.78rem;">SHA-256: <code>a75de04b26acf456ee05549ab47a83ba833774cfcf04692e9e2fb760e6eeb7c1</code></p>
+            <p style="font-size:0.78rem;">Verify downloads against <a href="https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.7/SHA256SUMS.txt" style="color:var(--accent);text-decoration:none;"><code>SHA256SUMS.txt</code></a></p>
           </article>
 
           <article class="card">
             <h3>Honest Beta Limitations</h3>
-            <p><strong>1)</strong> Use <code>--model small</code>/<code>medium</code>/<code>large-v3</code> + <code>--vocab</code> for non-English speech &amp; proper nouns (<code>tiny</code> loses accuracy). <strong>2)</strong> Pure Hindi/Tamil studio recordings &amp; multi-cam podcasts merit user testing. <strong>3)</strong> CPU rendering takes ~1&ndash;4.5 min without GPU encoders.</p>
+            <p><strong>1)</strong> Use <code>--model small</code>/<code>medium</code>/<code>large-v3</code> + <code>--vocab</code> for non-English speech &amp; proper nouns (<code>tiny</code> loses accuracy). <strong>2)</strong> Multi-speaker podcasts, cooking, and live stage footage merit broader user testing; <code>educational</code>/<code>fitness</code> modes preserve full frame via blur by default. <strong>3)</strong> CPU rendering takes ~1&ndash;4.5 min without GPU encoders.</p>
           </article>
         </div>
       </div>
@@ -377,10 +377,10 @@
 
   <footer class="footer">
     <div class="container footer-inner">
-      <span><strong>Cliptorx</strong> v0.3.0b6 &bull; Raw footage. Refined stories. &bull; AGPL-3.0 License &bull; Created and developed by Shraddha Iyer. Copyright &copy; 2026 Shraddha Iyer.</span>
+      <span><strong>Cliptorx</strong> v0.3.0b7 &bull; Raw footage. Refined stories. &bull; AGPL-3.0 License &bull; Created and developed by Shraddha Iyer. Copyright &copy; 2026 Shraddha Iyer.</span>
       <div>
         <a href="https://github.com/Shraddhariyer/cliptorx" target="_blank" rel="noopener">GitHub</a> &bull;
-        <a href="https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.6" target="_blank" rel="noopener">Releases</a> &bull;
+        <a href="https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.7" target="_blank" rel="noopener">Releases</a> &bull;
         <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/docs/AGENT_GUIDE.md" target="_blank" rel="noopener">Docs</a> &bull;
         <a href="https://github.com/Shraddhariyer/cliptorx/blob/main/docs/REAL_WORLD_ACCEPTANCE.md" target="_blank" rel="noopener">Acceptance Report</a>
       </div>

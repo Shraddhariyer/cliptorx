@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/Shraddhariyer/cliptorx/actions/workflows/ci.yml"><img src="https://github.com/Shraddhariyer/cliptorx/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.6"><img src="https://img.shields.io/badge/release-v0.3.0--beta.6-FF6333?labelColor=111111" alt="Release v0.3.0-beta.6" /></a>
+  <a href="https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.7"><img src="https://img.shields.io/badge/release-v0.3.0--beta.7-FF6333?labelColor=111111" alt="Release v0.3.0-beta.7" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-FF6333?labelColor=111111" alt="AGPL-3.0 License" /></a>
   <a href="https://shraddhariyer.github.io/cliptorx/"><img src="https://img.shields.io/badge/Website-Live_Docs-5EEAD4?labelColor=0D1014" alt="Website" /></a>
 </p>
@@ -16,7 +16,7 @@
 
 - **100% Free & Local-First:** No subscriptions, no mandatory API keys, no cloud uploads, no forced watermarks, and no duration caps.
 - **Website:** [https://shraddhariyer.github.io/cliptorx/](https://shraddhariyer.github.io/cliptorx/)
-- **Latest Public Beta:** [`v0.3.0-beta.6` (`0.3.0b6`)](https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.6)
+- **Latest Public Beta:** [`v0.3.0-beta.7` (`0.3.0b7`)](https://github.com/Shraddhariyer/cliptorx/releases/tag/v0.3.0-beta.7)
 
 ---
 
@@ -29,7 +29,7 @@
 
 ### Creator-First Setup (Recommended)
 
-1. Download and extract [`cliptorx-v0.3.0b6.zip`](https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.6/cliptorx-v0.3.0b6.zip).
+1. Download and extract [`cliptorx-skill-v0.3.0b7.zip`](https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.7/cliptorx-skill-v0.3.0b7.zip) (self-contained creator skill — or [`cliptorx-v0.3.0b7.zip`](https://github.com/Shraddhariyer/cliptorx/releases/download/v0.3.0-beta.7/cliptorx-v0.3.0b7.zip) for the full repository).
 2. Open the extracted folder in your AI agent (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Copilot, or OpenCode).
 3. Say: **"Install Cliptorx."**
 4. Share a video link or file.

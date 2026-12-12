@@ -221,6 +221,7 @@ def test_dynamic_split_blur_setsar_consistency():
 
 def test_saliency_crop_graph_concentrated_vs_spread():
     import numpy as np
+
     from cliptorx import frame
 
     cfg = {"width": 1080, "height": 1920}
