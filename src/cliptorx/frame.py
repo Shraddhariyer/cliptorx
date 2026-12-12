@@ -241,7 +241,7 @@ def tracks(dets: list, frames: np.ndarray) -> list[dict]:
         patch = gray[:, max(0, y):y + max(2, bh), max(0, x):x + max(2, bw)]
         motion = float(np.abs(np.diff(patch, axis=0)).mean()) if len(patch) > 1 else 0.0
 
-        # Estimate per-frame mouth motion for active-speaker detection
+        # Estimate per-frame mouth motion ONLY on consecutive frames where this face was detected
         mouth_series = np.zeros(n, dtype=np.float32)
         mouth_boxes = [d[5] for d in g["items"] if d[5] is not None]
         if mouth_boxes:
@@ -253,9 +253,13 @@ def tracks(dets: list, frames: np.ndarray) -> list[dict]:
                 mp = gray[:, my0:my1, mx0:mx1]
                 if len(mp) > 1:
                     diffs = np.abs(np.diff(mp, axis=0)).mean(axis=(1, 2))
-                    mouth_series[1:] = diffs
+                    idx_set = set(idx)
+                    for fi in range(1, n):
+                        if fi in idx_set and (fi - 1) in idx_set:
+                            mouth_series[fi] = diffs[fi - 1]
 
         out.append({
+            "track_id": len(out),
             "box": tuple(float(v) for v in box),
             "presence": len(idx) / max(1, n),
             "size": float(box[2] / w),
@@ -263,8 +267,12 @@ def tracks(dets: list, frames: np.ndarray) -> list[dict]:
             "items": g["items"],
             "mouth_series": mouth_series,
             "cx": float((box[0] + box[2] / 2) / w),
+            "cy": float((box[1] + box[3] / 2) / h),
         })
-    return sorted(out, key=lambda t: -t["presence"])
+    sorted_tracks = sorted(out, key=lambda t: -t["presence"])
+    for tid, trk in enumerate(sorted_tracks):
+        trk["track_id"] = tid
+    return sorted_tracks
 
 
 def cam_box(frames: np.ndarray, face: tuple[float, float, float, float]) -> tuple[tuple[float, float, float, float], str]:
@@ -506,20 +514,66 @@ def pip_graph(
     return graph, None, (pip_x, pip_y, pip_w + 4, pip_h + 4)
 
 
+def _duo_pane_dims(sw: int, sh: int, W: int, H: int) -> tuple[int, int, int, int]:
+    """Return (top_h, low_h, crop_w, crop_h) sized so side-by-side speakers do not overlap."""
+    top = even(H * 0.5)
+    low = H - top
+    aim = W / top
+    max_half_w = int(sw * 0.48) if sw > sh else sw
+    cw = even(min(max_half_w, sh * aim))
+    ch = even(min(sh, cw / aim))
+    return top, low, cw, ch
+
+
+def _duo_panels_valid(
+    t1: dict,
+    t2: dict,
+    sw: int,
+    sh: int,
+    dcw: int,
+    dch: int,
+    scale: float,
+) -> tuple[bool, dict]:
+    """Verify two duo panels show distinct, non-overlapping subjects without duplicating the scene."""
+    first, second = sorted((t1, t2), key=lambda t: t["box"][0])
+    bx1, by1, bw1, bh1 = [v * scale for v in first["box"]]
+    bx2, by2, bw2, bh2 = [v * scale for v in second["box"]]
+    fcx1, fcy1 = bx1 + bw1 / 2, by1 + bh1 / 2
+    fcx2, fcy2 = bx2 + bw2 / 2, by2 + bh2 / 2
+
+    x1 = even(min(max(fcx1 - dcw / 2, 0), max(0, sw - dcw)))
+    y1 = even(min(max(fcy1 - dch * 0.38, 0), max(0, sh - dch)))
+    x2 = even(min(max(fcx2 - dcw / 2, 0), max(0, sw - dcw)))
+    y2 = even(min(max(fcy2 - dch * 0.38, 0), max(0, sh - dch)))
+
+    ox = max(0.0, min(x1 + dcw, x2 + dcw) - max(x1, x2))
+    oy = max(0.0, min(y1 + dch, y2 + dch) - max(y1, y2))
+    overlap_ratio = (ox * oy) / max(1.0, float(dcw * dch))
+    in_p1 = (x1 <= fcx2 <= x1 + dcw) and (y1 <= fcy2 <= y1 + dch)
+    in_p2 = (x2 <= fcx1 <= x2 + dcw) and (y2 <= fcy1 <= y2 + dch)
+    sep = abs(float(first.get("cx", 0.0)) - float(second.get("cx", 0.0)))
+
+    valid = (sep >= 0.30) and (overlap_ratio < 0.20) and (not in_p1) and (not in_p2)
+    diag = {
+        "track_ids": [first.get("track_id"), second.get("track_id")],
+        "overlap_ratio": round(overlap_ratio, 3),
+        "mutual_inclusion": bool(in_p1 or in_p2),
+        "separation": round(sep, 3),
+        "valid_duo": valid,
+    }
+    return valid, diag
+
+
 def duo_graph(cfg: dict, info: dict, t1: dict, t2: dict, scale: float) -> tuple[str, int]:
     """Dual-speaker split stack: Speaker 1 on top half, Speaker 2 on bottom half."""
     W, H = int(cfg["width"]), int(cfg["height"])
-    top = even(H * 0.5)
-    low = H - top
     sw, sh = info["width"], info["height"]
-    aim = W / top
-    cw = even(min(sw, sh * aim))
-    ch = even(min(sh, cw / aim))
+    top, low, cw, ch = _duo_pane_dims(sw, sh, W, H)
 
     def pane_xy(track: dict):
         bx, by, bw, bh = [v * scale for v in track["box"]]
         cx = min(max(bx + bw / 2 - cw / 2, 0), max(0, sw - cw))
-        cy = min(max(by + bh / 2 - ch * 0.42, 0), max(0, sh - ch))
+        cy = min(max(by + bh / 2 - ch * 0.38, 0), max(0, sh - ch))
         return even(cx), even(cy)
 
     # Left speaker on top (or higher face on top)
@@ -656,9 +710,9 @@ def detect_shot_boundaries(frames: np.ndarray, fps: float = SAMPLE_FPS, min_shot
 
 
 def _shot_tracks(all_tracks: list[dict], f0: int, f1: int, n_frames: int) -> list[dict]:
-    """Slice face tracks into [f0, f1) and rank by speaking/reaction activity + presence."""
+    """Slice face tracks into [f0, f1), score active relevance, and filter background bystanders."""
     span = max(1, f1 - f0)
-    out: list[dict] = []
+    raw: list[dict] = []
     for t in all_tracks:
         sub_items = [it for it in t["items"] if f0 <= int(it[0]) < f1]
         if not sub_items:
@@ -670,13 +724,33 @@ def _shot_tracks(all_tracks: list[dict], f0: int, f1: int, n_frames: int) -> lis
         box = np.median(np.array([it[1:5] for it in sub_items]), axis=0)
         ms = t.get("mouth_series")
         mouth_act = float(np.mean(ms[f0:f1])) if ms is not None and len(ms) >= f1 else 0.0
-        out.append({
+        # Compute local shot size relative to sampled width (via cx/box ratio or track size)
+        sz_ratio = float(t.get("size", 0.0))
+        if t.get("box") and t["box"][2] > 0:
+            sz_ratio = sz_ratio * (float(box[2]) / float(t["box"][2]))
+        raw.append({
             **t,
             "box": tuple(float(v) for v in box),
+            "shot_size": sz_ratio,
             "shot_presence": pres,
             "shot_mouth": mouth_act,
             "shot_items": sub_items,
-            "score": mouth_act * 2.0 + pres * 3.0 + float(t.get("size", 0.0)) * 8.0,
+        })
+    if not raw:
+        return []
+    max_sz = max(x["shot_size"] for x in raw)
+    out: list[dict] = []
+    for x in raw:
+        is_bg = (x["shot_size"] < 0.58 * max_sz and x["shot_mouth"] < 0.45) or (
+            x["shot_size"] < 0.032 and x["shot_mouth"] < 0.35
+        )
+        rel_score = x["shot_mouth"] * 2.5 + x["shot_size"] * 18.0 + x["shot_presence"] * 2.0
+        if is_bg:
+            rel_score *= 0.25
+        out.append({
+            **x,
+            "is_background": is_bg,
+            "score": rel_score,
         })
     out.sort(key=lambda x: -x["score"])
     return out
@@ -692,7 +766,7 @@ def _build_dynamic_scene_graph(
     scale: float,
     mode_tag: str,
 ) -> tuple[str, str, list[dict]] | None:
-    """Build a shot-aware filtergraph switching cleanly between speaker crop, duo split, and wide blur."""
+    """Build a shot-aware filtergraph switching cleanly between speaker crop, non-duplicate duo split, and wide blur."""
     if not shots or n_frames <= 0:
         return None
     W, H = int(cfg["width"]), int(cfg["height"])
@@ -700,6 +774,7 @@ def _build_dynamic_scene_graph(
     cw = even(min(sw, sh * W / H))
     ch = even(min(sh, cw * H / W))
     limit = max(0, sw - cw)
+    top, low, dcw, dch = _duo_pane_dims(sw, sh, W, H)
 
     plan_segs: list[dict] = []
     for f0, f1 in shots:
@@ -708,36 +783,92 @@ def _build_dynamic_scene_graph(
         if t1 - t0 < 0.2:
             continue
         st = _shot_tracks(all_tracks, f0, f1, n_frames)
-        prominent = [x for x in st if x["size"] >= 0.035 and x["shot_presence"] >= 0.35]
-        if len(prominent) >= 2 and abs(prominent[0]["cx"] - prominent[1]["cx"]) >= 0.24:
-            m0, m1 = prominent[0]["shot_mouth"], prominent[1]["shot_mouth"]
-            both_active = (m0 > 0.4 and m1 > 0.4 and max(m0, m1) <= 1.75 * min(m0, m1))
-            if both_active or mode_tag == "interview":
+        foreground = [x for x in st if not x["is_background"] and x["shot_size"] >= 0.035 and x["shot_presence"] >= 0.35]
+        if not foreground and st:
+            foreground = [x for x in st if x["shot_size"] >= 0.030 and x["shot_presence"] >= 0.40][:1]
+
+        dup_diag: dict | None = None
+        if len(foreground) >= 2:
+            f_a, f_b = foreground[0], foreground[1]
+            # Check if both foreground subjects fit cleanly inside one 9:16 group crop
+            ax0 = f_a["box"][0] * scale
+            ax1 = (f_a["box"][0] + f_a["box"][2]) * scale
+            bx0 = f_b["box"][0] * scale
+            bx1 = (f_b["box"][0] + f_b["box"][2]) * scale
+            span_px = max(ax1, bx1) - min(ax0, bx0)
+            if span_px <= cw * 0.78:
+                mid_x = (min(ax0, bx0) + max(ax1, bx1)) / 2
+                mid_y = ((f_a["box"][1] + f_a["box"][3] * 0.5) + (f_b["box"][1] + f_b["box"][3] * 0.5)) * 0.5 * scale
+                px = even(min(max(0.0, mid_x - cw / 2), limit))
+                py = even(min(max(0.0, mid_y - ch * 0.38), max(0.0, sh - ch)))
                 plan_segs.append({
                     "f0": f0, "f1": f1, "t0": t0, "t1": t1,
-                    "kind": "duo", "tracks": prominent[:2],
-                    "why": "Dual-speaker split for simultaneous dialogue/reaction",
+                    "kind": "crop", "x": px, "y": py, "tracks": [f_a, f_b],
+                    "why": "Group portrait crop keeping two nearby speakers in frame",
+                    "dup_check": None,
                 })
                 continue
-        if prominent:
-            lead = prominent[0]
+
+            m0, m1 = f_a["shot_mouth"], f_b["shot_mouth"]
+            frames_a = {int(it[0]) for it in f_a["shot_items"]}
+            frames_b = {int(it[0]) for it in f_b["shot_items"]}
+            co_occur = len(frames_a & frames_b) / max(1, min(len(frames_a), len(frames_b)))
+            both_active = (co_occur >= 0.50 and m0 >= 0.35 and m1 >= 0.35 and max(m0, m1) <= 1.55 * min(m0, m1))
+            duo_ok, dup_diag = _duo_panels_valid(f_a, f_b, sw, sh, dcw, dch, scale)
+            if duo_ok and (both_active or (co_occur >= 0.50 and mode_tag == "interview" and f_b["shot_presence"] >= 0.5)):
+                plan_segs.append({
+                    "f0": f0, "f1": f1, "t0": t0, "t1": t1,
+                    "kind": "duo", "tracks": [f_a, f_b],
+                    "why": "Non-overlapping dual-speaker split for simultaneous dialogue/reaction",
+                    "dup_check": dup_diag,
+                })
+                continue
+
+        if foreground:
+            lead = foreground[0]
             bx, by, bw, bh = [v * scale for v in lead["box"]]
             px = even(min(max(0.0, bx + bw / 2 - cw / 2), limit))
-            py = even(min(max(0.0, by + bh * 0.5 - ch * 0.42), max(0.0, sh - ch)))
+            # Ensure face is not clipped at horizontal edges
+            if bx < px + 0.08 * cw:
+                px = even(max(0.0, bx - 0.12 * cw))
+            elif bx + bw > px + 0.92 * cw:
+                px = even(min(limit, bx + bw + 0.12 * cw - cw))
+            py = even(min(max(0.0, by + bh * 0.5 - ch * 0.38), max(0.0, sh - ch)))
+            why_txt = "Active speaker/reactor portrait crop"
+            if dup_diag and not dup_diag["valid_duo"]:
+                why_txt = "Single portrait crop (skipped duo to avoid duplicate/overlapping panels)"
             plan_segs.append({
                 "f0": f0, "f1": f1, "t0": t0, "t1": t1,
                 "kind": "crop", "x": px, "y": py, "tracks": [lead],
-                "why": "Speaker/reaction portrait crop",
+                "why": why_txt,
+                "dup_check": dup_diag,
             })
         else:
             plan_segs.append({
                 "f0": f0, "f1": f1, "t0": t0, "t1": t1,
                 "kind": "blur", "tracks": [],
-                "why": "Wide shot preserved where no clear subject track was found",
+                "why": "Wide shot preserved where no clear foreground subject was found",
+                "dup_check": None,
             })
 
     if not plan_segs:
         return None
+
+    # Merge very short (< 1.5s) micro-segments into neighbor to avoid jarring rapid layout cuts
+    i = 0
+    while i < len(plan_segs) and len(plan_segs) > 1:
+        if plan_segs[i]["t1"] - plan_segs[i]["t0"] < 1.5:
+            if i > 0:
+                plan_segs[i - 1]["f1"] = plan_segs[i]["f1"]
+                plan_segs[i - 1]["t1"] = plan_segs[i]["t1"]
+                plan_segs.pop(i)
+                continue
+            else:
+                plan_segs[1]["f0"] = plan_segs[0]["f0"]
+                plan_segs[1]["t0"] = plan_segs[0]["t0"]
+                plan_segs.pop(0)
+                continue
+        i += 1
 
     # Merge adjacent segments of the same kind & nearly identical crop x
     merged: list[dict] = []
@@ -745,7 +876,7 @@ def _build_dynamic_scene_graph(
         if (
             merged
             and merged[-1]["kind"] == seg["kind"]
-            and (seg["kind"] != "crop" or abs(merged[-1].get("x", 0) - seg.get("x", 0)) < 0.06 * sw)
+            and (seg["kind"] != "crop" or abs(merged[-1].get("x", 0) - seg.get("x", 0)) < 0.08 * sw)
         ):
             merged[-1]["f1"] = seg["f1"]
             merged[-1]["t1"] = seg["t1"]
@@ -756,8 +887,8 @@ def _build_dynamic_scene_graph(
     if len(merged) == 1:
         return None
 
-    # Limit to max 6 segments to avoid rapid layout switching
-    while len(merged) > 6:
+    # Limit to max 5 segments to avoid rapid layout switching
+    while len(merged) > 5:
         shortest_idx = min(range(len(merged)), key=lambda idx: merged[idx]["t1"] - merged[idx]["t0"])
         if shortest_idx > 0:
             merged[shortest_idx - 1]["f1"] = merged[shortest_idx]["f1"]
@@ -786,18 +917,13 @@ def _build_dynamic_scene_graph(
                 f"scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p[{out_l}]"
             )
         elif seg["kind"] == "duo":
-            top = even(H * 0.5)
-            low = H - top
-            aim = W / top
-            dcw = even(min(sw, sh * aim))
-            dch = even(min(sh, dcw / aim))
             t1_trk, t2_trk = sorted(seg["tracks"][:2], key=lambda t: t["box"][0])
             bx1, by1, bw1, bh1 = [v * scale for v in t1_trk["box"]]
             bx2, by2, bw2, bh2 = [v * scale for v in t2_trk["box"]]
             x1 = even(min(max(bx1 + bw1 / 2 - dcw / 2, 0), max(0, sw - dcw)))
-            y1 = even(min(max(by1 + bh1 / 2 - dch * 0.42, 0), max(0, sh - dch)))
+            y1 = even(min(max(by1 + bh1 / 2 - dch * 0.38, 0), max(0, sh - dch)))
             x2 = even(min(max(bx2 + bw2 / 2 - dcw / 2, 0), max(0, sw - dcw)))
-            y2 = even(min(max(by2 + bh2 / 2 - dch * 0.42, 0), max(0, sh - dch)))
+            y2 = even(min(max(by2 + bh2 / 2 - dch * 0.38, 0), max(0, sh - dch)))
             parts.append(
                 f"{trim_prefix},split=2[d1_{i}][d2_{i}];"
                 f"[d1_{i}]crop={dcw}:{dch}:{x1}:{y1},scale={W}:{top}:flags=lanczos,setsar=1[ds1_{i}];"
@@ -816,7 +942,14 @@ def _build_dynamic_scene_graph(
 
     parts.append(f"{''.join(concat_in)}concat=n={n_seg}:v=1:a=0,format=yuv420p[framed]")
     shot_summary = [
-        {"t0": s["t0"], "t1": s["t1"], "kind": s["kind"], "why": s["why"]}
+        {
+            "t0": s["t0"],
+            "t1": s["t1"],
+            "kind": s["kind"],
+            "why": s["why"],
+            "track_ids": [t.get("track_id") for t in s.get("tracks", [])],
+            "dup_check": s.get("dup_check"),
+        }
         for s in merged
     ]
     return ";".join(parts), "dynamic_split", shot_summary
@@ -953,9 +1086,12 @@ def plan(
         want = "crop" if (live and live[0]["presence"] >= 0.45 and live[0]["size"] >= 0.045) else "blur"
 
     if want == "auto" and len(big) >= 2:
-        if abs(big[0]["cx"] - big[1]["cx"]) >= 0.25 and big[0]["presence"] >= 0.45 and big[1]["presence"] >= 0.45:
-            memory["_framing_reason"] = "two steady side-by-side speakers"
-            say("  look: duo (two steady speakers side-by-side)")
+        _, _, dcw, dch = _duo_pane_dims(sw, sh, W, H)
+        duo_ok, dup_diag = _duo_panels_valid(big[0], big[1], sw, sh, dcw, dch, scale)
+        memory["_last_layout_meta"]["duplicate_panel_checks"] = dup_diag
+        if duo_ok and big[0]["presence"] >= 0.45 and big[1]["presence"] >= 0.45:
+            memory["_framing_reason"] = "two distinct non-overlapping speakers side-by-side"
+            say("  look: duo (two distinct speakers side-by-side)")
             g, seam = duo_graph(cfg, info, big[0], big[1], scale)
             duo_faces = [(int(W * 0.2), int(H * 0.12), int(W * 0.6), int(H * 0.24)), (int(W * 0.2), int(H * 0.62), int(W * 0.6), int(H * 0.24))]
             return _finish(g, "duo", seam, face_rects=duo_faces)

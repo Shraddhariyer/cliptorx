@@ -239,13 +239,23 @@ def phrases(words: list[dict], size: int = 3, max_chars: int = 24) -> list[list[
         clause_end = txt.endswith(CLAUSE_END_PUNCT) and len(cur) >= 2
         next_len = visual_char_len(_clean_word(words[i + 1]["w"])) + 1 if i + 1 < len(words) else 0
         over_chars = cur_chars + next_len > max_chars and len(cur) >= 1
-        if len(cur) >= size or over_chars or nxt > 0.6 or sent_end or (clause_end and (len(cur) >= 2 or nxt > 0.25)):
+        if len(cur) >= size or over_chars or (nxt > 0.85 and len(cur) >= 2) or nxt > 1.15 or sent_end or (clause_end and (len(cur) >= 2 or nxt > 0.35)):
             out.append(cur)
             cur = []
             cur_chars = 0
     if cur:
         out.append(cur)
-    return out
+    # Merge isolated 1-word trailing/short groups with neighbor when gap is brief and line budget allows
+    merged_out: list[list[dict]] = []
+    for grp in out:
+        if len(grp) == 1 and merged_out and len(merged_out[-1]) < size + 1:
+            last_gap = float(grp[0]["s"]) - float(merged_out[-1][-1]["e"])
+            prev_chars = sum(visual_char_len(_clean_word(x["w"])) for x in merged_out[-1]) + len(merged_out[-1])
+            if last_gap <= 0.75 and prev_chars + visual_char_len(_clean_word(grp[0]["w"])) <= max_chars + 4:
+                merged_out[-1].extend(grp)
+                continue
+        merged_out.append(grp)
+    return merged_out
 
 
 def _enforce_max_two_lines(
@@ -303,17 +313,18 @@ def _preset_style(preset: str, cfg: dict) -> dict:
         cap_y = max(cap_y, 0.75)
     elif preset == "mrbeast":
         upper = True
-        size = int(round(base_size * 1.08))
-        outline = max(int(round(8 * res_scale)), outline + 2)
+        size = max(int(round(92 * res_scale)), int(round(base_size * 1.16)))
+        outline = max(int(round(9 * res_scale)), outline + 3)
         shadow = max(3, int(round(5 * res_scale)))
     elif preset == "pill":
         upper = bool(cfg["cap_upper"])
-        size = max(int(round(58 * res_scale)), int(round(base_size * 0.88)))
+        size = max(int(round(62 * res_scale)), int(round(base_size * 0.92)))
         outline = max(2, outline // 2)
         shadow = 0
     elif preset == "hormozi":
         upper = True
-        outline = max(int(round(6 * res_scale)), outline)
+        size = max(int(round(88 * res_scale)), int(round(base_size * 1.08)))
+        outline = max(int(round(7 * res_scale)), outline + 1)
         shadow = max(2, int(round(3 * res_scale)))
 
     # Keep captions inside safe vertical zone for mobile UI overlays

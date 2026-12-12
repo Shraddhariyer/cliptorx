@@ -27,8 +27,9 @@ def test_detect_shot_boundaries_and_dynamic_scene_graph():
     assert shots[0] == (0, 6)
     assert shots[1] == (6, 12)
 
-    # Track 1 in shot 1 (left), Track 2 & 3 in shot 2 (left + right both active -> duo)
+    # Track 1 in shot 1 (left), Track 2 & 3 in shot 2 (far apart left + right both active -> non-overlapping duo)
     t1 = {
+        "track_id": 0,
         "box": (30.0, 20.0, 60.0, 70.0),
         "presence": 0.5,
         "size": 0.18,
@@ -38,22 +39,24 @@ def test_detect_shot_boundaries_and_dynamic_scene_graph():
         "items": [(i, 30.0, 20.0, 60.0, 70.0, None) for i in range(6)],
     }
     t2 = {
-        "box": (40.0, 20.0, 50.0, 60.0),
+        "track_id": 1,
+        "box": (15.0, 20.0, 50.0, 60.0),
         "presence": 0.5,
         "size": 0.15,
         "alive": True,
-        "cx": 0.20,
+        "cx": 0.12,
         "mouth_series": np.array([0.0] * 6 + [1.8] * 6, dtype=np.float32),
-        "items": [(i, 40.0, 20.0, 50.0, 60.0, None) for i in range(6, 12)],
+        "items": [(i, 15.0, 20.0, 50.0, 60.0, None) for i in range(6, 12)],
     }
     t3 = {
-        "box": (210.0, 20.0, 50.0, 60.0),
+        "track_id": 2,
+        "box": (250.0, 20.0, 50.0, 60.0),
         "presence": 0.5,
         "size": 0.15,
         "alive": True,
-        "cx": 0.73,
+        "cx": 0.86,
         "mouth_series": np.array([0.0] * 6 + [1.7] * 6, dtype=np.float32),
-        "items": [(i, 210.0, 20.0, 50.0, 60.0, None) for i in range(6, 12)],
+        "items": [(i, 250.0, 20.0, 50.0, 60.0, None) for i in range(6, 12)],
     }
     cfg = config.load({"aspect": "9:16", "mode": "comedy"})
     info = {"width": 1920, "height": 1080}
@@ -63,6 +66,51 @@ def test_detect_shot_boundaries_and_dynamic_scene_graph():
     assert look == "dynamic_split"
     assert [s["kind"] for s in shot_plan] == ["crop", "duo"]
     assert "concat=n=2" in graph
+
+
+def test_duplicate_panel_rejection_and_background_filtering():
+    # Two subjects close together (e.g. cx=0.38 and cx=0.58) would duplicate in duo -> must reject duo
+    t_left = {"track_id": 0, "box": (100.0, 30.0, 40.0, 50.0), "cx": 0.375}
+    t_mid = {"track_id": 1, "box": (165.0, 30.0, 40.0, 50.0), "cx": 0.578}
+    _, _, dcw, dch = frame._duo_pane_dims(1920, 1080, 1080, 1920)
+    valid, diag = frame._duo_panels_valid(t_left, t_mid, 1920, 1080, dcw, dch, 6.0)
+    assert valid is False
+    assert diag["overlap_ratio"] >= 0.20 or diag["mutual_inclusion"] is True
+
+    # Background person (smaller, static mouth) vs foreground speaker
+    fg = {
+        "track_id": 0,
+        "box": (200.0, 20.0, 50.0, 60.0),
+        "size": 0.15,
+        "mouth_series": np.array([1.6] * 6, dtype=np.float32),
+        "items": [(i, 200.0, 20.0, 50.0, 60.0, None) for i in range(6)],
+    }
+    bg = {
+        "track_id": 1,
+        "box": (40.0, 25.0, 18.0, 22.0),
+        "size": 0.055,
+        "mouth_series": np.array([0.05] * 6, dtype=np.float32),
+        "items": [(i, 40.0, 25.0, 18.0, 22.0, None) for i in range(6)],
+    }
+    ranked = frame._shot_tracks([bg, fg], 0, 6, 6)
+    assert ranked[0]["track_id"] == 0
+    assert ranked[0]["is_background"] is False
+    assert ranked[1]["track_id"] == 1
+    assert ranked[1]["is_background"] is True
+
+
+def test_caption_phrase_grouping_avoids_isolated_trailing_word():
+    from cliptorx import subs
+
+    words = [
+        {"s": 0.0, "e": 0.3, "w": "I"},
+        {"s": 0.35, "e": 0.6, "w": "am"},
+        {"s": 0.65, "e": 0.9, "w": "here"},
+        {"s": 1.1, "e": 1.5, "w": "today"},
+    ]
+    groups = subs.phrases(words, size=3, max_chars=24)
+    # Trailing "today" should merge cleanly rather than flashing as a 1-word孤立 group
+    assert all(len(g) >= 2 for g in groups)
 
 
 def test_creator_posting_sheet_and_social_metadata(tmp_path):
