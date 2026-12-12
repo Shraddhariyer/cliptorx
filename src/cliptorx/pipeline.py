@@ -116,13 +116,16 @@ def process(source: str, opts, cfg: dict) -> dict:
             )
         elif not meta.get("is_local") and not live and tx_strategy in ("auto", "captions_assist"):
             with watch.lap("captions"):
-                cap_path, cap_is_auto, cap_note = media.fetch_remote_captions(
-                    source,
-                    args,
-                    work,
-                    meta,
-                    preferred_lang=lang_pref,
-                )
+                try:
+                    cap_path, cap_is_auto, cap_note = media.fetch_remote_captions(
+                        source,
+                        args,
+                        work,
+                        meta,
+                        preferred_lang=lang_pref,
+                    )
+                except Exception as exc:  # noqa: BLE001 - never abort the job over optional captions
+                    cap_path, cap_is_auto, cap_note = None, False, f"caption inspection failed ({str(exc)[:120]})"
             if cap_path:
                 try:
                     parsed_caps = transcribe.parse_external_captions(

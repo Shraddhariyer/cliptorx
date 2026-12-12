@@ -412,7 +412,10 @@ def fetch_remote_captions(
     if not chosen_manual and not chosen_auto:
         # Older cached meta.json might predate available_subtitles inspection; refresh once if keys absent
         if "available_subtitles" not in meta and "available_auto_captions" not in meta:
-            meta = metadata(source, args, work, refresh=True)
+            try:
+                meta = metadata(source, args, work, refresh=True)
+            except Exception as exc:  # noqa: BLE001 - caption inspection is best-effort
+                return None, False, f"caption track listing unavailable ({str(exc)[:120]})"
             manual_langs = list(meta.get("available_subtitles") or [])
             auto_langs = list(meta.get("available_auto_captions") or [])
             src_lang = meta.get("source_language")
