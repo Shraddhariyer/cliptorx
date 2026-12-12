@@ -5,8 +5,11 @@ from __future__ import annotations
 import subprocess
 import sys
 
+import numpy as np
+
 from cliptorx.common import resolve_font_spec
 from cliptorx.config import load
+from cliptorx.frame import tracks
 from cliptorx.subs import has_complex_script, iter_graphemes, phrases, select_script_font, write
 
 
@@ -117,3 +120,28 @@ def test_max_two_lines_and_ffmpeg_libass_multilingual_render(tmp_path):
     assert proc.returncode == 0
     assert png_path.is_file() and png_path.stat().st_size > 2000
     assert "fontselect:" in (proc.stderr or "")
+
+
+def test_temporal_tracks_keep_walking_performer_unified_and_dual_speakers_separate():
+    n, h, w = 16, 360, 640
+    rng = np.random.default_rng(42)
+    frames = rng.integers(20, 180, size=(n, h, w, 3), dtype=np.uint8)
+
+    # Single comedian walking from x=460 (72%) to x=220 (34%) across stage over 16 frames
+    walking_dets = [
+        (i, float(460 - i * 15), 110.0, 36.0, 42.0, None)
+        for i in range(n)
+    ]
+    tr_walk = tracks(walking_dets, frames)
+    assert len(tr_walk) == 1, f"Expected 1 unified stage performer track, got {len(tr_walk)}"
+    assert tr_walk[0]["presence"] == 1.0
+
+    # Two simultaneous speakers at x=140 and x=460 must remain 2 distinct tracks
+    duo_dets = []
+    for i in range(n):
+        duo_dets.append((i, 140.0, 110.0, 48.0, 52.0, None))
+        duo_dets.append((i, 460.0, 110.0, 48.0, 52.0, None))
+    tr_duo = tracks(duo_dets, frames)
+    assert len(tr_duo) == 2
+    assert tr_duo[0]["presence"] == 1.0 and tr_duo[1]["presence"] == 1.0
+

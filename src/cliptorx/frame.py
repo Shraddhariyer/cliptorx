@@ -98,7 +98,7 @@ def faces(frames: np.ndarray) -> list[tuple[int, float, float, float, float, tup
     used_yunet = False
     if model.exists() and hasattr(cv2, "FaceDetectorYN"):
         try:
-            det = cv2.FaceDetectorYN.create(str(model), "", (w, h), 0.65, 0.3, 50)
+            det = cv2.FaceDetectorYN.create(str(model), "", (w, h), 0.52, 0.3, 50)
             for i, f in enumerate(frames):
                 _, found = det.detect(np.ascontiguousarray(f))
                 for row in ([] if found is None else found):
@@ -117,42 +117,89 @@ def faces(frames: np.ndarray) -> list[tuple[int, float, float, float, float, tup
         except Exception:
             out.clear()
 
-    if not used_yunet:
+    detected_frames = {d[0] for d in out}
+    if not used_yunet or len(detected_frames) < max(3, int(len(frames) * 0.35)):
         cascade_cls = getattr(cv2, "CascadeClassifier", None) or (
             getattr(cv2.objdetect, "CascadeClassifier", None) if hasattr(cv2, "objdetect") else None
         )
         haar_dir = getattr(getattr(cv2, "data", None), "haarcascades", "")
         if cascade_cls is not None and haar_dir:
             try:
-                cascade = cascade_cls(haar_dir + "haarcascade_frontalface_default.xml")
-                if not cascade.empty():
-                    for i, f in enumerate(frames):
-                        gray = cv2.equalizeHist(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY))
-                        for x, y, fw, fh in cascade.detectMultiScale(gray, 1.1, 5, minSize=(14, 14)):
-                            mouth = (float(x + 0.2 * fw), float(y + 0.62 * fh), float(0.6 * fw), float(0.28 * fh))
-                            out.append((i, float(x), float(y), float(fw), float(fh), mouth))
+                frontal = cascade_cls(haar_dir + "haarcascade_frontalface_default.xml")
+                profile = cascade_cls(haar_dir + "haarcascade_profileface.xml")
+                upper = cascade_cls(haar_dir + "haarcascade_upperbody.xml")
+                for i, f in enumerate(frames):
+                    if i in detected_frames:
+                        continue
+                    gray = cv2.equalizeHist(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY))
+                    frame_hits: list[tuple[float, float, float, float]] = []
+                    if not frontal.empty():
+                        for x, y, fw, fh in frontal.detectMultiScale(gray, 1.1, 4, minSize=(14, 14)):
+                            frame_hits.append((float(x), float(y), float(fw), float(fh)))
+                    if not frame_hits and not profile.empty():
+                        for x, y, fw, fh in profile.detectMultiScale(gray, 1.1, 4, minSize=(14, 14)):
+                            frame_hits.append((float(x), float(y), float(fw), float(fh)))
+                        if not frame_hits:
+                            flipped = cv2.flip(gray, 1)
+                            for x, y, fw, fh in profile.detectMultiScale(flipped, 1.1, 4, minSize=(14, 14)):
+                                frame_hits.append((float(w - x - fw), float(y), float(fw), float(fh)))
+                    if not frame_hits and not upper.empty():
+                        for x, y, uw, uh in upper.detectMultiScale(gray, 1.1, 3, minSize=(36, 36)):
+                            # Estimate head region inside upper-body bounding box
+                            fw, fh = uw * 0.42, uh * 0.42
+                            fx = x + (uw - fw) * 0.5
+                            fy = y + uh * 0.08
+                            frame_hits.append((float(fx), float(fy), float(fw), float(fh)))
+                    for fx, fy, fw, fh in frame_hits[:2]:
+                        mouth = (float(fx + 0.2 * fw), float(fy + 0.62 * fh), float(0.6 * fw), float(0.28 * fh))
+                        out.append((i, fx, fy, fw, fh, mouth))
             except Exception:
                 pass
     return out
 
 
 def tracks(dets: list, frames: np.ndarray) -> list[dict]:
-    """Cluster frame detections into spatial face tracks with alive + mouth_activity stats."""
+    """Cluster frame detections into temporal/spatial face tracks with alive + mouth_activity stats."""
     if not dets:
         return []
     n, h, w = len(frames), frames.shape[1], frames.shape[2]
     groups: list[dict] = []
-    for d in sorted(dets, key=lambda x: (x[0], x[1], x[2])):
+    for d in sorted(dets, key=lambda x: (x[0], -x[3] * x[4])):
+        f_idx = int(d[0])
         cx, cy = d[1] + d[3] / 2, d[2] + d[4] / 2
+        best_g = None
+        best_dist = float("inf")
         for g in groups:
-            if abs(cx - g["cx"]) < 0.08 * w and abs(cy - g["cy"]) < 0.12 * h:
-                g["items"].append(d)
-                k = len(g["items"])
-                g["cx"] += (cx - g["cx"]) / k
-                g["cy"] += (cy - g["cy"]) / k
-                break
+            dt = f_idx - int(g["last_frame"])
+            if dt == 0:
+                # Two faces in the exact same frame only merge if nearly identical box
+                if abs(cx - g["last_cx"]) < 0.05 * w and abs(cy - g["last_cy"]) < 0.08 * h:
+                    best_g = g
+                    break
+                continue
+            max_dx = min(0.34, 0.09 + 0.045 * min(dt, 8)) * w
+            max_dy = min(0.22, 0.12 + 0.02 * min(dt, 8)) * h
+            dx, dy = abs(cx - g["last_cx"]), abs(cy - g["last_cy"])
+            if dx < max_dx and dy < max_dy and (dx + dy) < best_dist:
+                best_dist = dx + dy
+                best_g = g
+        if best_g is not None:
+            best_g["items"].append(d)
+            k = len(best_g["items"])
+            best_g["cx"] += (cx - best_g["cx"]) / k
+            best_g["cy"] += (cy - best_g["cy"]) / k
+            best_g["last_cx"] = cx
+            best_g["last_cy"] = cy
+            best_g["last_frame"] = f_idx
         else:
-            groups.append({"cx": cx, "cy": cy, "items": [d]})
+            groups.append({
+                "cx": cx,
+                "cy": cy,
+                "last_cx": cx,
+                "last_cy": cy,
+                "last_frame": f_idx,
+                "items": [d],
+            })
 
     gray = frames.mean(axis=3)
     out: list[dict] = []
@@ -652,7 +699,7 @@ def plan(
     memory["_last_hud"] = hud_info
     hud_fit, fg_rect = _map_hud_rects_pip_blur(hud_info, sw, sh, W, H)
     found = tracks(faces(frames), frames)
-    live = [t for t in found if t["alive"] and t["presence"] >= 0.3]
+    live = [t for t in found if t["alive"] and t["presence"] >= 0.26]
     big = [t for t in live if t["size"] >= cfg["big_face"]]
 
     is_cam_overlay_mode = want in ("stack", "stack_bottom", "pip") or mode_tag in ("gaming", "livestream", "reaction")
@@ -683,10 +730,14 @@ def plan(
             return _finish(crop_graph(cfg, info, big, len(frames), scale), "crop", None, face_rects=[(int(W * 0.24), int(H * 0.16), int(W * 0.52), int(H * 0.34))])
 
     if want in ("auto", "crop") and live and not is_cam_overlay_mode:
-        steady = [t for t in live if t["presence"] >= 0.45 and t["size"] >= 0.045]
+        min_pres = 0.28 if (want == "crop" or mode_tag in ("comedy", "podcast", "storytelling", "vlog")) else 0.40
+        min_sz = 0.026 if (want == "crop" or mode_tag in ("comedy", "podcast", "storytelling", "vlog")) else 0.042
+        steady = [t for t in live if t["presence"] >= min_pres and t["size"] >= min_sz]
         if steady:
+            memory["_framing_reason"] = f"portrait subject crop (presence={steady[0]['presence']:.2f}, size={steady[0]['size']:.3f})"
             say("  look: crop (follows camera subject)")
             return _finish(crop_graph(cfg, info, steady, len(frames), scale), "crop", None, face_rects=[(int(W * 0.24), int(H * 0.16), int(W * 0.52), int(H * 0.34))])
+        memory["_framing_reason"] = f"fallback to blur: subject track below threshold (top presence={live[0]['presence']:.2f}, size={live[0]['size']:.3f})"
         say("  look: blur (wide framing preserves scene)")
         return _finish(blur_graph(cfg, info), "blur", None, hud_rects=hud_fit, gameplay_rect=fg_rect)
 
