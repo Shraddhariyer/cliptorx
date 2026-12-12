@@ -715,6 +715,24 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
             initial_prompt=ctx.get("prompt_hint"),
             task=tx_task,
         )
+        # If validated source captions are far denser than the local refinement for this
+        # window, the local model likely dropped speech; use the source captions instead.
+        src_words = ctx.get("source_caption_words") or []
+        if src_words and tx_task == "transcribe":
+            win_s, win_e = start, start + length
+            src_win = [
+                {**w, "s": round(float(w["s"]) - win_s, 3), "e": round(float(w["e"]) - win_s, 3)}
+                for w in src_words
+                if win_s <= float(w["s"]) < win_e
+            ]
+            local_wpm = len(words) / max(1.0, length / 60.0)
+            if len(src_win) >= max(12, 2 * len(words)) and local_wpm < 70:
+                say(
+                    f"  local captions sparse ({len(words)} words); using validated source captions ({len(src_win)} words)",
+                    "warn",
+                )
+                words = src_win
+                caption_source = "source_captions_fallback"
     raw_words_snapshot = [dict(w) for w in words]
 
     active_part = src_part

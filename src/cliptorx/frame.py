@@ -6,7 +6,38 @@ import subprocess
 
 import numpy as np
 
-from .common import even, model_path, say
+from .common import even, model_path, say, writable_models_dir
+
+FACE_MODEL_URL = (
+    "https://github.com/opencv/opencv_zoo/raw/main/models/"
+    "face_detection_yunet/face_detection_yunet_2023mar.onnx"
+)
+_face_model_attempted = False
+
+
+def ensure_face_model():
+    """Return path to the YuNet face model, downloading it once (~230 KB) if missing."""
+    global _face_model_attempted
+    model = model_path("face_yunet.onnx")
+    if model.exists() and model.stat().st_size > 10_000:
+        return model
+    if _face_model_attempted:
+        return model
+    _face_model_attempted = True
+    dest = writable_models_dir() / "face_yunet.onnx"
+    try:
+        import urllib.request
+
+        tmp = dest.with_suffix(".onnx.part")
+        say("  downloading face detector for smart framing (~230 KB, one time)...", "step")
+        urllib.request.urlretrieve(FACE_MODEL_URL, tmp)
+        if tmp.stat().st_size > 10_000:
+            tmp.replace(dest)
+            return dest
+        tmp.unlink(missing_ok=True)
+    except Exception as exc:  # noqa: BLE001
+        say(f"  face detector unavailable ({str(exc)[:80]}); framing will fall back to blur", "warn")
+    return model
 
 SAMPLE_W = 640
 SAMPLE_FPS = 2
@@ -93,7 +124,7 @@ def faces(frames: np.ndarray) -> list[tuple[int, float, float, float, float, tup
     except AttributeError:
         pass
     h, w = frames.shape[1:3]
-    model = model_path("face_yunet.onnx")
+    model = ensure_face_model()
     out = []
     used_yunet = False
     if model.exists() and hasattr(cv2, "FaceDetectorYN"):

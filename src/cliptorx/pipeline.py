@@ -365,6 +365,7 @@ def process(source: str, opts, cfg: dict) -> dict:
             "prompt_hint": prompt_hint,
             "spike_db": spike_db,
             "tx_strategy_used": tx_strategy_used,
+            "source_caption_words": (parsed_caps or {}).get("words") if parsed_caps is not None else None,
         }
 
         prior_clips = {c["clip_id"]: c for c in db.list_clips(job_id)}

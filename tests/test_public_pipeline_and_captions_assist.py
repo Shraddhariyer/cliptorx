@@ -179,7 +179,9 @@ def test_official_pipeline_with_supplied_captions_and_highlights_and_48khz_audio
     assert res["tx_strategy_used"] == "external_captions"
     assert len(res["clips"]) == 1
     clip_rec = res["clips"][0]
-    assert clip_rec["caption_source"] == "whisper_refined"
+    # Stubbed local refinement returns only 2 words, far sparser than the 16-word supplied captions,
+    # so the pipeline must fall back to the validated source captions for this clip.
+    assert clip_rec["caption_source"] == "source_captions_fallback"
     assert clip_rec["start"] == 1.0 and clip_rec["end"] == 11.5
 
     rendered_mp4 = proj / clip_rec["file"]

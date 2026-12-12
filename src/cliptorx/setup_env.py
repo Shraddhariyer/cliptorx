@@ -301,7 +301,16 @@ def main(args: list[str] | None = None) -> int:
     if want_models:
         download_models(py_exe)
     else:
-        print("  [skip]    model pre-download skipped (pass --download-models to pre-cache Whisper/YuNet)")
+        print("  [skip]    Whisper pre-download skipped (downloads automatically on first clip)")
+        face = MODELS / "face_yunet.onnx"
+        if not face.exists() or face.stat().st_size < 10_000:
+            try:
+                MODELS.mkdir(parents=True, exist_ok=True)
+                urllib.request.urlretrieve(FACE_MODEL_URL, face)
+            except Exception as exc:  # noqa: BLE001
+                print(f"  [note] face detector download deferred ({exc}); it will retry on first clip")
+        if face.exists() and face.stat().st_size > 10_000:
+            good("face detector for smart framing (OpenCV YuNet, ~230 KB)")
     make_data_dir()
     smoke_ok = verify_smoke()
     print(format_creator_readiness_summary(
