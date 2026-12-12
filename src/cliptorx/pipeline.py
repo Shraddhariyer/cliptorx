@@ -81,6 +81,7 @@ def process(source: str, opts, cfg: dict) -> dict:
         _check_cancel()
         with watch.lap("look up"):
             db.update_status(job_id, "running", stage="ingest")
+            say("inspecting the source...", "step")
             meta = media.metadata(source, args, work)
         tag(meta["name"][:18])
         live = meta.get("live_status") == "is_live"
@@ -116,6 +117,7 @@ def process(source: str, opts, cfg: dict) -> dict:
             )
         elif not meta.get("is_local") and not live and tx_strategy in ("auto", "captions_assist"):
             with watch.lap("captions"):
+                say("finding available captions...", "step")
                 try:
                     cap_path, cap_is_auto, cap_note = media.fetch_remote_captions(
                         source,
@@ -270,6 +272,7 @@ def process(source: str, opts, cfg: dict) -> dict:
         _check_cancel()
         with watch.lap("vision"):
             db.update_status(job_id, "running", stage="vision")
+            say("analyzing the content...", "step")
             vis_src = meta["local_path"] if meta.get("is_local") else audio
             visual = vision.analyze_video_signals(vis_src, total, lo, hi, mode=str(cfg.get("mode", "auto")))
         spk_set = {w.get("spk") for w in (heard.get("words") or []) if w.get("spk")}
@@ -305,6 +308,7 @@ def process(source: str, opts, cfg: dict) -> dict:
         with watch.lap("pick"):
             emit_event("stage", stage="pick", source=source, mode=profile.name)
             db.update_status(job_id, "running", stage="pick")
+            say("selecting the strongest moments...", "step")
             if highlights_opt is not None:
                 raw_supplied = highlights.parse_highlights_spec(highlights_opt)
                 picks = highlights.validate_supplied_picks(
@@ -336,6 +340,11 @@ def process(source: str, opts, cfg: dict) -> dict:
                     visual=visual,
                 )
         db.save_checkpoint(job_id, "picked", {"count": len(picks), "supplied": bool(highlights_opt is not None)})
+        if picks:
+            say(f"selected {len(picks)} highlight(s):", "good")
+            for idx_p, p_item in enumerate(picks, 1):
+                p_dur = max(0.0, float(p_item.get("end", 0)) - float(p_item.get("start", 0)))
+                say(f"  {idx_p:02d}. {p_item.get('title') or p_item.get('type') or 'Highlight'} ({p_dur:.0f}s)", "info")
 
         day = datetime.date.today().isoformat()
         resume_dir = getattr(opts, "_resume_outdir", None)
@@ -375,8 +384,10 @@ def process(source: str, opts, cfg: dict) -> dict:
         resume_mode = bool(getattr(opts, "resume", False) and not getattr(opts, "repick", False))
 
         made = []
+        qa_by_clip_id: dict[str, dict] = {}
         with watch.lap("render"):
             emit_event("stage", stage="render", count=len(picks))
+            say("preparing selected clips...", "step")
             for i, pick in enumerate(picks, 1):
                 _check_cancel()
                 stem_guess = f"{i:02d}_{slug(pick.get('title') or pick.get('type'), 48)}"
@@ -416,6 +427,11 @@ def process(source: str, opts, cfg: dict) -> dict:
                         )
                     rec["technical_qa_score"] = qrep["score"]
                     rec["qa"] = {"passed": qrep["passed"], "score": qrep["score"]}
+                    if qrep.get("warnings"):
+                        q_notes = list(rec.get("quality_notes") or [])
+                        q_notes.extend(str(w) for w in qrep["warnings"])
+                        rec["quality_notes"] = q_notes
+                    qa_by_clip_id[rec["id"]] = qrep
                     db.upsert_clip(
                         job_id,
                         rec["id"],
@@ -445,13 +461,14 @@ def process(source: str, opts, cfg: dict) -> dict:
                 f"(quality_mode={cfg.get('quality_mode', 'quality_first')}, min_score={cfg.get('min_score', 40)})."
             )
         if made:
-            posting_sheet(outdir, video, made, summary, lo, hi)
+            say("verifying finished videos and preparing posting information...", "step")
+            posting_sheet(outdir, video, made, summary, lo, hi, cfg=cfg)
             dd = Path(cfg["_data_dir"]) if cfg.get("_data_dir") else None
             try:
                 creator.record_last_project_style(cfg, data_dir=dd)
             except OSError:
                 pass
-            qa_report = qa.verify_project(outdir, cfg=cfg, check_signals=True)
+            qa_report = qa.verify_project(outdir, cfg=cfg, check_signals=True, precomputed=qa_by_clip_id)
             qa_by_id = {c.get("id"): c for c in qa_report.get("clips", [])}
             for rec in made:
                 try:
@@ -507,37 +524,108 @@ def process(source: str, opts, cfg: dict) -> dict:
         db.close()
 
 
-def posting_sheet(outdir: Path, video: dict, clips: list[dict], summary: str, lo: float, hi: float) -> None:
+def posting_sheet(
+    outdir: Path,
+    video: dict,
+    clips: list[dict],
+    summary: str,
+    lo: float,
+    hi: float,
+    cfg: dict | None = None,
+) -> None:
+    src_ref = str(video.get("url") or video.get("local_path") or "").strip()
+    creator_name = str(video.get("name") or "").strip()
     lines = [
-        f"# {video['name']}: {video['title']}",
+        f"# {creator_name}: {video['title']}",
         "",
-        f"Source: {video['url']}  ",
-        f"Covered: {clock(lo)} to {clock(hi)}  ",
-        summary,
+        f"- **Source:** {src_ref}",
+        f"- **Covered:** {clock(lo)} to {clock(hi)}",
+        f"- **Project folder:** `{outdir}`",
+        f"- **Publish-ready folder:** `{outdir / 'publish'}`",
+        f"- **Run summary:** {summary}",
         "",
-        "Review every clip before posting.",
+        "> **Creator Note:** Review every clip before publishing. Only clip and repost creators who permit it, and credit the original creator where appropriate.",
         "",
     ]
-    for c in clips:
+    for idx, c in enumerate(clips, 1):
+        cid = str(c.get("id") or Path(str(c.get("file") or "")).stem)
+        pub_sub = cid[:28].rstrip("-_") or "clip"
+        title = str(c.get("title") or cid).strip()
+        start_s = float(c.get("start") or 0.0)
+        end_s = float(c.get("end") or 0.0)
+        src_range = f"{clock(start_s)} -> {clock(end_s)}"
+        res = str(c.get("resolution") or (f"{cfg['width']}x{cfg['height']}" if cfg else "1080x1920"))
+        aspect = str(c.get("aspect") or (cfg.get("aspect") if cfg else "9:16") or "9:16")
+        look = str(c.get("look") or "auto")
+        framing_reason = str(c.get("framing_reason") or "").strip()
+        look_desc = f"{look} ({framing_reason})" if framing_reason else look
+        cap_lang = str(c.get("language") or "auto")
+        cap_style = str(c.get("cap_preset") or (cfg.get("cap_preset") if cfg else "hormozi") or "hormozi")
+        ed_score = c.get("editorial_score") or c.get("score") or "-"
+        social_caption = str(c.get("caption") or "").strip()
+        tags_list = [str(t).strip() for t in (c.get("hashtags") or []) if str(t).strip()]
+        tags_str = " ".join(tags_list)
+        yt_desc = str(c.get("youtube_description") or f"{social_caption}\n\n{tags_str}".strip()).strip()
+        ig_cap = str(c.get("instagram_caption") or f"{social_caption}\n\n{tags_str}".strip()).strip()
+        tt_cap = str(c.get("tiktok_caption") or f"{social_caption} {' '.join(tags_list[:5])}".strip()).strip()
+        keywords = [str(k).strip() for k in (c.get("keywords") or []) if str(k).strip()]
+        thumb_rel = c.get("thumbnail") or f"thumbnails/{cid}.jpg"
+        check_rel = c.get("check_sheet") or f"checks/{cid}.jpg"
+        q_notes = [str(n).strip() for n in (c.get("quality_notes") or []) if str(n).strip()]
+
         lines += [
-            f"## {c['file']}",
+            f"## {idx:02d}. {title}",
             "",
-            f"**{c.get('title') or ''}**  ",
-            f"{c.get('type', 'moment')} · {c['seconds']:.0f}s · score {c.get('score', '-')} · "
-            f"from {clock(c['start'])} · look: {c['look']}",
+            f"- **Video file:** `{outdir / c['file']}` (publish copy: `{outdir / 'publish' / pub_sub / 'final.mp4'}`)",
+            f"- **Duration:** {c['seconds']:.0f}s · **Format:** {res} ({aspect})",
+            f"- **Source timestamp:** from {clock(start_s)} ({src_range})",
+            f"- **Layout:** {look_desc}",
+            f"- **Captions:** {cap_lang} ({cap_style})",
+            f"- **Editorial highlight score:** {ed_score}/100 _(estimate based on hook, context, engagement, and payoff — not a virality guarantee)_",
+            f"- **Thumbnail preview:** `{outdir / thumb_rel}` · **Contact sheet:** `{outdir / check_rel}`",
+            f"- **Why it works:** {c.get('why') or 'Self-contained moment with clear setup and payoff.'}",
+        ]
+        if q_notes:
+            lines.append(f"- **Quality notes:** {'; '.join(q_notes)}")
+        lines += [
             "",
-            "Caption to paste:",
+            "**Social media caption:**",
             "",
+            "```text",
+            social_caption,
             "```",
-            (c.get("caption") or "") + "\n" + " ".join(c.get("hashtags") or []),
+            "",
+            "**YouTube Shorts description:**",
+            "",
+            "```text",
+            yt_desc,
             "```",
             "",
-            f"_Why it works: {c.get('why') or ''}_",
+            "**Instagram Reels caption:**",
+            "",
+            "```text",
+            ig_cap,
+            "```",
+            "",
+            "**TikTok caption:**",
+            "",
+            "```text",
+            tt_cap,
+            "```",
+            "",
+            f"**Hashtags:** `{tags_str}`" if tags_str else "**Hashtags:** _None_",
+            f"**Suggested keywords:** {', '.join(keywords)}" if keywords else "",
             "",
             "---",
             "",
         ]
-    (outdir / "POSTING.md").write_text("\n".join(lines), encoding="utf-8")
+    lines += [
+        "## Follow-up Editing Options",
+        "",
+        "- Ask to adjust caption size/position/language, switch framing layout (`crop`, `duo`, `stack`, `blur`), trim or extend a clip's ending, remove watermarks/BGM, or cut additional moments from another part of the video.",
+        "",
+    ]
+    (outdir / "POSTING.md").write_text("\n".join(line for line in lines if line is not None), encoding="utf-8")
     write_json(
         outdir / "clips.json",
         {

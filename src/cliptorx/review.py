@@ -437,10 +437,23 @@ def populate_publish_folder(
             "clip_id": cid,
             "title": raw_title,
             "description": pkg_data.get("description") or rec.get("caption") or "",
+            "social_caption": pkg_data.get("social_caption") or rec.get("caption") or "",
+            "youtube_description": pkg_data.get("youtube_description") or rec.get("youtube_description") or "",
+            "instagram_caption": pkg_data.get("instagram_caption") or rec.get("instagram_caption") or "",
+            "tiktok_caption": pkg_data.get("tiktok_caption") or rec.get("tiktok_caption") or "",
             "hashtags": rec.get("hashtags") or pkg_data.get("hashtags") or [],
+            "keywords": pkg_data.get("keywords") or rec.get("keywords") or [],
             "platform_exports": plat_copied,
             "source_timestamps": {"start": rec.get("start"), "end": rec.get("end")},
+            "duration_seconds": rec.get("seconds"),
+            "resolution": pkg_data.get("resolution") or rec.get("resolution"),
+            "aspect": pkg_data.get("aspect") or rec.get("aspect"),
+            "layout": rec.get("look"),
+            "framing_reason": rec.get("framing_reason") or pkg_data.get("framing_reason"),
+            "caption_language": rec.get("language") or pkg_data.get("caption_language"),
+            "caption_style": rec.get("cap_preset") or pkg_data.get("caption_style"),
             "editorial_score": rec.get("editorial_score") or rec.get("score"),
+            "quality_notes": rec.get("quality_notes") or pkg_data.get("quality_notes") or [],
             "technical_qa": clip_qa,
         }
         write_json(cdir / "metadata.json", pkg_out)
@@ -448,10 +461,14 @@ def populate_publish_folder(
         caption_lines = [
             str(pkg_out.get("title") or ""),
             "",
-            str(rec.get("caption") or pkg_out.get("description") or ""),
+            str(pkg_out.get("social_caption") or rec.get("caption") or pkg_out.get("description") or ""),
             "",
             " ".join(str(t) for t in (pkg_out.get("hashtags") or [])),
         ]
+        if pkg_out.get("youtube_description"):
+            caption_lines += ["", "--- YouTube Shorts Description ---", str(pkg_out["youtube_description"])]
+        if pkg_out.get("keywords"):
+            caption_lines += ["", "Keywords: " + ", ".join(str(k) for k in pkg_out["keywords"])]
         (cdir / "caption.txt").write_text("\n".join(caption_lines).strip() + "\n", encoding="utf-8")
 
     return pub_root
@@ -519,6 +536,7 @@ def write_project_summary(
         "",
         f"- **Output folder:** `{project_dir}`",
         f"- **Publish-ready folder:** `{project_dir / 'publish'}`",
+        f"- **Posting guide:** `{project_dir / 'POSTING.md'}`",
         f"- **Source:** `{src_meta.get('url') or src_meta.get('local_path') or ''}` ({range_note})",
     ]
     if timing_summary:

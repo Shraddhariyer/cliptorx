@@ -837,7 +837,13 @@ def transcribe(
 
     np.seterr(all="ignore")
     model = whisper(model_name, device=device, compute_type=compute_type)
-    eff_beam = 2 if (model_name == "tiny" or (is_scan and device == "cpu")) else 5
+    proc_mode = str(cfg.get("processing_mode") or "balanced").lower()
+    if model_name == "tiny" or proc_mode == "fast":
+        eff_beam = 1
+    elif device == "cpu" and proc_mode != "quality_first":
+        eff_beam = 2
+    else:
+        eff_beam = 5
 
     def _decode_segments(lang_arg: str | None) -> tuple[list[dict], list[dict], object]:
         segs, inf = model.transcribe(

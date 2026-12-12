@@ -37,8 +37,9 @@ Moment types:
 
 Pick at most <<K>> moments from this window. Each moment MUST:
   - begin right on a clean hook, never on filler ("uh", "anyway", "so yeah", "okay so")
-  - stand alone without outside context and finish on a payoff
+  - stand alone without outside context, preserve natural comedic/storytelling pauses, and finish on a payoff
   - be <<MIN>>-<<MAX>> seconds long, inside <<LO>>-<<HI>>, and not overlap another pick
+  - base titles, captions, and reasoning strictly on actual transcript content without inventing events
 Return [] if nothing in this window is genuinely strong.
 
 Reply with ONLY a valid JSON array (no markdown fences, no commentary). Example:

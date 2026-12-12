@@ -16,10 +16,16 @@ During installation and processing, communicate meaningful stages in plain langu
 - `Configuring speech recognition models...`
 - `Verifying the editing engine...`
 - `Testing video discovery...`
-- `Finding the strongest moments...`
-- `Generating captions...`
+- `Inspecting the source...`
+- `Finding available captions...`
+- `Analyzing the content...`
+- `Selecting the strongest moments...` (and once selected, show proposed clip titles and durations)
+- `Preparing selected clips...`
+- `Generating and refining captions...`
+- `Tracking subjects and applying adaptive editing...`
 - `Rendering your clips...`
-- `Checking the finished videos...`
+- `Verifying finished videos...`
+- `Preparing posting information...`
 
 ## 0. Mandatory Installation Workflow ("Install Cliptorx")
 
@@ -100,9 +106,17 @@ When the user asks for trending videos or gives a topic without a link:
 
 ## 3. Creator Outputs
 
-When done, present:
-- Number of clips created
-- Clip titles and durations
-- Suggested captions & hashtags (from `POSTING.md`)
-- Output folder location
-- Any quality notes or recovery options (e.g. if zero highlights were found, offer to lower the threshold or try another section).
+Before writing your final response to the creator, **always read the generated `POSTING.md` and `PROJECT_SUMMARY.md`** in the project folder so every detail comes from verified engine output. Never invent dialogue, reactions, events, or audience statistics.
+
+Present a complete, ready-to-post delivery report including:
+- **Summary header:** Number of clips created, aspect ratio & caption language, project folder link, `POSTING.md` link, and source attribution / permission reminder.
+- **For every clip individually:**
+  1. **Clickable video file link** (and publish folder copy)
+  2. **Engaging, accurate title**
+  3. **Duration & source timestamp range** (e.g., `47s · from 0:15:31 (0:15:31 -> 0:16:18)`)
+  4. **Format, applied layout & caption style** (e.g., `1080x1920 (9:16) · dynamic_split / crop · Hindi (hormozi)`)
+  5. **Thumbnail preview** (clickable link to `thumbnails/<id>.jpg` or `checks/<id>.jpg`)
+  6. **Editorial highlight score** (explicitly framed as an estimate based on hook, context, engagement, and payoff — never as a guaranteed virality prediction) and **why this moment works**
+  7. **Ready-to-paste posting copy:** Social media caption, YouTube Shorts description, Instagram Reels caption, TikTok caption, hashtags, and suggested keywords
+  8. **Quality notes** (if any limitations or fallbacks occurred)
+- **Follow-up editing options:** Offer next steps (adjusting captions, switching layout, extending/trimming endings, removing watermarks/BGM, or cutting more moments).

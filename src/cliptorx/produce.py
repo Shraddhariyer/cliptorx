@@ -700,13 +700,29 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
 
     enhance = bool(cfg.get("speech_enhance", True))
     caption_source = "whisper_refined"
+    proc_mode = str(cfg.get("processing_mode") or "balanced").lower()
+    src_words = ctx.get("source_caption_words") or []
+    src_win: list[dict] = []
+    if src_words:
+        win_s, win_e = start, start + length
+        src_win = [
+            {**w, "s": round(float(w["s"]) - win_s, 3), "e": round(float(w["e"]) - win_s, 3)}
+            for w in src_words
+            if win_s <= float(w["s"]) < win_e
+        ]
+    req_cap_lang = cfg.get("caption_language")
+    tx_task = "translate" if (req_cap_lang == "en" and ctx["language"] not in ("en", None)) else "transcribe"
+
     if not info.get("has_audio", True) or (ctx.get("meta") and not ctx["meta"].get("has_audio", True)):
         words, cap_lang = [], str(ctx.get("language") or "en")
         caption_source = "silent"
+    elif proc_mode == "fast" and tx_task == "transcribe" and len(src_win) >= 12 and (len(src_win) / max(1.0, length / 60.0)) >= 60:
+        say(f"  using validated source captions ({len(src_win)} words, fast mode)", "info")
+        words, cap_lang = src_win, str(ctx.get("language") or "en")
+        caption_source = "source_captions_fast"
     else:
+        say("  generating and refining captions...", "info")
         samples = decode(src_part, transcribe.RATE, offset, length, enhance=enhance)
-        req_cap_lang = cfg.get("caption_language")
-        tx_task = "translate" if (req_cap_lang == "en" and ctx["language"] not in ("en", None)) else "transcribe"
         words, cap_lang = transcribe.transcribe(
             cfg["caption_model"],
             samples,
@@ -717,14 +733,7 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         )
         # If validated source captions are far denser than the local refinement for this
         # window, the local model likely dropped speech; use the source captions instead.
-        src_words = ctx.get("source_caption_words") or []
-        if src_words and tx_task == "transcribe":
-            win_s, win_e = start, start + length
-            src_win = [
-                {**w, "s": round(float(w["s"]) - win_s, 3), "e": round(float(w["e"]) - win_s, 3)}
-                for w in src_words
-                if win_s <= float(w["s"]) < win_e
-            ]
+        if src_win and tx_task == "transcribe":
             local_wpm = len(words) / max(1.0, length / 60.0)
             if len(src_win) >= max(12, 2 * len(words)) and local_wpm < 70:
                 say(
@@ -760,25 +769,9 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
     studio_dir.mkdir(parents=True, exist_ok=True)
     studio_src = studio_dir / "src.mp4"
     if cfg.get("keep_src", True):
-        # Store trimmed source slice with up to 8s trailing headroom so "extend clip" refinements have real frames
-        tail_headroom = min(8.0, max(0.0, float(info.get("duration") or 0.0) - (active_offset + active_length)))
-        keep_dur = active_length + (tail_headroom if active_part == src_part else 0.0)
-        if active_part == src_part and active_offset > 0.05:
-            run(
-                [
-                    "ffmpeg", "-y", "-v", "error", "-nostdin",
-                    "-ss", f"{active_offset:.3f}", "-t", f"{keep_dur:.3f}", "-i", str(active_part),
-                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-b:a", "192k", str(studio_src),
-                ],
-                timeout=600,
-            )
-            render_src = studio_src
-            render_offset = 0.0
-        else:
-            shutil.copy2(active_part, studio_src)
-            render_src = studio_src
-            render_offset = active_offset
+        shutil.copy2(active_part, studio_src)
+        render_src = studio_src
+        render_offset = active_offset
     else:
         render_src = active_part
         render_offset = active_offset
@@ -857,6 +850,7 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
             "id": stem,
             "file": dest.name,
             "length": round(active_length, 3),
+            "render_offset": round(render_offset, 3),
             "language": cap_lang,
             "title": pick.get("title") or "",
             "caption": pick.get("caption") or "",
@@ -899,6 +893,18 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
     if jc_tmp.exists():
         jc_tmp.unlink(missing_ok=True)
 
+    layout_meta = dict(memory.get("_last_layout_meta") or {})
+    framing_reason = str(layout_meta.get("framing_reason") or memory.get("_framing_reason") or "").strip() or None
+    quality_notes: list[str] = []
+    if caption_source == "source_captions_fallback":
+        quality_notes.append("Local Whisper refinement was sparse; used validated source captions.")
+    elif caption_source == "source_captions_fast":
+        quality_notes.append("Fast mode used validated source captions directly.")
+    if look == "blur" and framing_reason:
+        quality_notes.append(f"Framing fallback: {framing_reason}")
+    if conf < 0.45 and not ctx.get("meta", {}).get("is_local"):
+        quality_notes.append("Approximate boundary sync (~1s tolerance) because full stream audio was not downloaded.")
+
     clip_record = {
         "id": stem,
         "file": dest.name,
@@ -912,6 +918,11 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         "why": pick.get("why"),
         "score_breakdown": pick.get("score_breakdown"),
         "look": look,
+        "framing_reason": framing_reason,
+        "shot_plan": layout_meta.get("shot_plan"),
+        "resolution": f"{cfg['width']}x{cfg['height']}",
+        "aspect": str(cfg.get("aspect") or "9:16"),
+        "cap_preset": str(cfg.get("cap_preset") or "hormozi"),
         "start": round(start, 1),
         "end": round(end, 1),
         "seconds": round(rendered_dur, 1),
@@ -919,12 +930,18 @@ def make(index: int, pick: dict, ctx: dict, cfg: dict, memory: dict) -> dict:
         "language": cap_lang,
         "caption_source": caption_source,
         "tx_strategy_used": ctx.get("tx_strategy_used"),
+        "quality_notes": quality_notes,
         "clean_file": clean_rel,
         "thumbnail": thumb_rel,
+        "check_sheet": f"checks/{stem}.jpg" if (checks / f"{stem}.jpg").is_file() else None,
         "platform_exports": platform_files,
         "exports": [p.name for p in export_files],
     }
-    pkg = exports.build_social_metadata(pick, clip_record, words)
+    pkg = exports.build_social_metadata(pick, clip_record, words, video=ctx.get("meta"), cfg=cfg)
+    clip_record["keywords"] = pkg.get("keywords", [])
+    clip_record["youtube_description"] = pkg.get("youtube_description", "")
+    clip_record["instagram_caption"] = pkg.get("instagram_caption", "")
+    clip_record["tiktok_caption"] = pkg.get("tiktok_caption", "")
     pkg_dir = ctx["outdir"] / "packages"
     pkg_dir.mkdir(exist_ok=True)
     write_json(pkg_dir / f"{stem}.json", pkg)
@@ -1019,7 +1036,7 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
     memory: dict = {}
     look, _, export_files = _render_from_source(
         src,
-        0.0,
+        float(meta.get("render_offset") or 0.0),
         length,
         words,
         title,
@@ -1038,7 +1055,7 @@ def rerender_clip(outdir: Path, clip_id: str, overrides: dict, base_cfg: dict) -
         clean_dest = outdir / "clean" / f"{clip_id}.mp4"
         _render_from_source(
             src,
-            0.0,
+            float(meta.get("render_offset") or 0.0),
             length,
             words,
             None,

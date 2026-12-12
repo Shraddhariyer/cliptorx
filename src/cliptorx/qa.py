@@ -124,32 +124,35 @@ def verify_clip(
     long_silences = 0
 
     if check_signals and has_video:
-        blog = _run_ffmpeg_log([
-            "ffmpeg", "-v", "info", "-nostdin", "-i", str(mp4),
-            "-vf", "blackdetect=d=0.8:pix_th=0.10", "-an", "-f", "null", "-",
-        ])
-        black_spans = len(re.findall(r"black_start:", blog))
+        if has_audio:
+            sig_log = _run_ffmpeg_log([
+                "ffmpeg", "-v", "info", "-nostdin", "-i", str(mp4),
+                "-vf", "blackdetect=d=0.8:pix_th=0.10",
+                "-af", "ebur128=framelog=verbose,silencedetect=noise=-48dB:d=2.5",
+                "-f", "null", "-",
+            ])
+        else:
+            sig_log = _run_ffmpeg_log([
+                "ffmpeg", "-v", "info", "-nostdin", "-i", str(mp4),
+                "-vf", "blackdetect=d=0.8:pix_th=0.10", "-an", "-f", "null", "-",
+            ])
+        black_spans = len(re.findall(r"black_start:", sig_log))
         if black_spans > 0:
             warnings.append(f"{black_spans} black-frame segment(s) >= 0.8s detected")
 
         if has_audio:
-            alog = _run_ffmpeg_log([
-                "ffmpeg", "-v", "info", "-nostdin", "-i", str(mp4),
-                "-af", "ebur128=framelog=verbose,silencedetect=noise=-48dB:d=2.5",
-                "-vn", "-f", "null", "-",
-            ])
             expect_silent = meta.get("type") == "visual"
-            m_lufs = re.findall(r"\bI:\s*(-?\d+(?:\.\d+)?)\s*LUFS", alog)
+            m_lufs = re.findall(r"\bI:\s*(-?\d+(?:\.\d+)?)\s*LUFS", sig_log)
             if m_lufs:
                 lufs = float(m_lufs[-1])
                 if lufs < -55.0 and not expect_silent:
                     warnings.append(f"near-silent audio track (integrated loudness {lufs:.1f} LUFS)")
-            m_peak = re.findall(r"\bPeak:\s*(-?\d+(?:\.\d+)?)\s*dBFS", alog)
+            m_peak = re.findall(r"\bPeak:\s*(-?\d+(?:\.\d+)?)\s*dBFS", sig_log)
             if m_peak:
                 peak_db = float(m_peak[-1])
                 if peak_db >= -0.05:
                     warnings.append(f"audio peak hits {peak_db:.2f} dBFS (possible clipping)")
-            long_silences = len(re.findall(r"silence_end:", alog))
+            long_silences = len(re.findall(r"silence_end:", sig_log))
             if long_silences > 0 and not expect_silent:
                 warnings.append(f"{long_silences} prolonged silent pause(s) >= 2.5s detected")
 
@@ -199,6 +202,7 @@ def verify_project(
     project_dir: Path,
     cfg: dict[str, Any] | None = None,
     check_signals: bool = True,
+    precomputed: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Verify every clip in a rendered project directory and write `quality-report.json`."""
     clips_file = project_dir / "clips.json"
@@ -216,8 +220,13 @@ def verify_project(
         return report
 
     reports: list[dict[str, Any]] = []
+    cached = precomputed or {}
     for c in clips_meta:
+        cid = str(c.get("id") or "")
         fname = str(c.get("file") or "")
+        if cid and cid in cached:
+            reports.append(cached[cid])
+            continue
         rep = verify_clip(
             project_dir / fname,
             clip_meta=c,

@@ -76,6 +76,27 @@ def read_version(root: Path = ROOT) -> str:
     return m.group(1)
 
 
+def validate_version_consistency(root: Path = ROOT) -> str:
+    """Verify pyproject.toml, src/cliptorx/__init__.py, and skill manifest.json share one version."""
+    import json
+    import re
+
+    ver = read_version(root)
+    init_txt = (root / "src" / "cliptorx" / "__init__.py").read_text(encoding="utf-8")
+    m = re.search(r'^__version__\s*=\s*"([^"]+)"', init_txt, re.M)
+    init_ver = m.group(1) if m else ""
+    manifest_p = root / ".agents" / "skills" / "cliptorx" / "manifest.json"
+    manifest = json.loads(manifest_p.read_text(encoding="utf-8")) if manifest_p.is_file() else {}
+    man_ver = str(manifest.get("version") or "")
+    min_ver = str(manifest.get("min_cliptorx_version") or "")
+    if len({ver, init_ver, man_ver, min_ver}) != 1:
+        raise RuntimeError(
+            f"Version mismatch: pyproject={ver!r}, __init__={init_ver!r}, "
+            f"manifest.version={man_ver!r}, manifest.min_cliptorx_version={min_ver!r}"
+        )
+    return ver
+
+
 def should_include(rel_path: Path) -> bool:
     for part in rel_path.parts:
         if part in EXCLUDE_DIRS or part.endswith(".egg-info"):
@@ -88,7 +109,7 @@ def should_include(rel_path: Path) -> bool:
 
 
 def build_release_zip(out_dir: Path | None = None, root: Path = ROOT) -> tuple[Path, Path]:
-    version = read_version(root)
+    version = validate_version_consistency(root)
     dest_dir = out_dir or (root / "dist")
     dest_dir.mkdir(parents=True, exist_ok=True)
     archive_stem = f"cliptorx-v{version}"
@@ -127,7 +148,7 @@ def build_release_zip(out_dir: Path | None = None, root: Path = ROOT) -> tuple[P
 
 
 def build_skill_zip(out_dir: Path | None = None, root: Path = ROOT) -> tuple[Path, Path]:
-    version = read_version(root)
+    version = validate_version_consistency(root)
     dest_dir = out_dir or (root / "dist")
     dest_dir.mkdir(parents=True, exist_ok=True)
     skill_root = root / ".agents" / "skills" / "cliptorx"

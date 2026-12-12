@@ -629,9 +629,197 @@ def punch_zoom_filter(
         terms.append(f"if(between(t,{ts:.2f},{ts + 0.85:.2f}),{boost:.3f}*sin(PI*(t-{ts:.2f})/0.85),0)")
     zoom_expr = "1+" + "+".join(terms)
     return (
-        f"[{in_label}]scale=w='trunc(iw*({zoom_expr})/2)*2':h='-2':eval=frame,"
+        f"[{in_label}]scale=w='max({W},trunc(iw*({zoom_expr})/2)*2)':"
+        f"h='max({H},trunc(ih*({zoom_expr})/2)*2)':eval=frame,"
         f"crop={W}:{H}:(iw-{W})/2:(ih-{H})/2[{out_label}]"
     )
+
+
+def detect_shot_boundaries(frames: np.ndarray, fps: float = SAMPLE_FPS, min_shot_sec: float = 2.0) -> list[tuple[int, int]]:
+    """Detect shot/scene cut boundaries across sampled BGR frames -> [(start_idx, end_idx)]."""
+    n = len(frames)
+    if n <= 1:
+        return [(0, n)] if n == 1 else []
+    gray = frames.astype(np.float32).mean(axis=3)
+    diffs = np.abs(np.diff(gray, axis=0)).mean(axis=(1, 2))
+    med = float(np.median(diffs))
+    mad = float(np.median(np.abs(diffs - med)))
+    thresh = max(22.0, med + 3.5 * max(mad, 1.5))
+    min_gap = max(2, int(round(min_shot_sec * fps)))
+
+    cuts = [0]
+    for i, d in enumerate(diffs, 1):
+        if float(d) >= thresh and (i - cuts[-1]) >= min_gap and (n - i) >= min_gap:
+            cuts.append(i)
+    cuts.append(n)
+    return list(zip(cuts[:-1], cuts[1:]))
+
+
+def _shot_tracks(all_tracks: list[dict], f0: int, f1: int, n_frames: int) -> list[dict]:
+    """Slice face tracks into [f0, f1) and rank by speaking/reaction activity + presence."""
+    span = max(1, f1 - f0)
+    out: list[dict] = []
+    for t in all_tracks:
+        sub_items = [it for it in t["items"] if f0 <= int(it[0]) < f1]
+        if not sub_items:
+            continue
+        uniq_f = len({int(it[0]) for it in sub_items})
+        pres = uniq_f / span
+        if pres < 0.25:
+            continue
+        box = np.median(np.array([it[1:5] for it in sub_items]), axis=0)
+        ms = t.get("mouth_series")
+        mouth_act = float(np.mean(ms[f0:f1])) if ms is not None and len(ms) >= f1 else 0.0
+        out.append({
+            **t,
+            "box": tuple(float(v) for v in box),
+            "shot_presence": pres,
+            "shot_mouth": mouth_act,
+            "shot_items": sub_items,
+            "score": mouth_act * 2.0 + pres * 3.0 + float(t.get("size", 0.0)) * 8.0,
+        })
+    out.sort(key=lambda x: -x["score"])
+    return out
+
+
+def _build_dynamic_scene_graph(
+    cfg: dict,
+    info: dict,
+    shots: list[tuple[int, int]],
+    all_tracks: list[dict],
+    n_frames: int,
+    length: float,
+    scale: float,
+    mode_tag: str,
+) -> tuple[str, str, list[dict]] | None:
+    """Build a shot-aware filtergraph switching cleanly between speaker crop, duo split, and wide blur."""
+    if not shots or n_frames <= 0:
+        return None
+    W, H = int(cfg["width"]), int(cfg["height"])
+    sw, sh = info["width"], info["height"]
+    cw = even(min(sw, sh * W / H))
+    ch = even(min(sh, cw * H / W))
+    limit = max(0, sw - cw)
+
+    plan_segs: list[dict] = []
+    for f0, f1 in shots:
+        t0 = round((f0 / max(1, n_frames)) * length, 3)
+        t1 = round((f1 / max(1, n_frames)) * length, 3)
+        if t1 - t0 < 0.2:
+            continue
+        st = _shot_tracks(all_tracks, f0, f1, n_frames)
+        prominent = [x for x in st if x["size"] >= 0.035 and x["shot_presence"] >= 0.35]
+        if len(prominent) >= 2 and abs(prominent[0]["cx"] - prominent[1]["cx"]) >= 0.24:
+            m0, m1 = prominent[0]["shot_mouth"], prominent[1]["shot_mouth"]
+            both_active = (m0 > 0.4 and m1 > 0.4 and max(m0, m1) <= 1.75 * min(m0, m1))
+            if both_active or mode_tag == "interview":
+                plan_segs.append({
+                    "f0": f0, "f1": f1, "t0": t0, "t1": t1,
+                    "kind": "duo", "tracks": prominent[:2],
+                    "why": "Dual-speaker split for simultaneous dialogue/reaction",
+                })
+                continue
+        if prominent:
+            lead = prominent[0]
+            bx, by, bw, bh = [v * scale for v in lead["box"]]
+            px = even(min(max(0.0, bx + bw / 2 - cw / 2), limit))
+            py = even(min(max(0.0, by + bh * 0.5 - ch * 0.42), max(0.0, sh - ch)))
+            plan_segs.append({
+                "f0": f0, "f1": f1, "t0": t0, "t1": t1,
+                "kind": "crop", "x": px, "y": py, "tracks": [lead],
+                "why": "Speaker/reaction portrait crop",
+            })
+        else:
+            plan_segs.append({
+                "f0": f0, "f1": f1, "t0": t0, "t1": t1,
+                "kind": "blur", "tracks": [],
+                "why": "Wide shot preserved where no clear subject track was found",
+            })
+
+    if not plan_segs:
+        return None
+
+    # Merge adjacent segments of the same kind & nearly identical crop x
+    merged: list[dict] = []
+    for seg in plan_segs:
+        if (
+            merged
+            and merged[-1]["kind"] == seg["kind"]
+            and (seg["kind"] != "crop" or abs(merged[-1].get("x", 0) - seg.get("x", 0)) < 0.06 * sw)
+        ):
+            merged[-1]["f1"] = seg["f1"]
+            merged[-1]["t1"] = seg["t1"]
+        else:
+            merged.append(seg)
+
+    # If only 1 segment, let standard single-layout path handle smooth pan / duo / blur
+    if len(merged) == 1:
+        return None
+
+    # Limit to max 6 segments to avoid rapid layout switching
+    while len(merged) > 6:
+        shortest_idx = min(range(len(merged)), key=lambda idx: merged[idx]["t1"] - merged[idx]["t0"])
+        if shortest_idx > 0:
+            merged[shortest_idx - 1]["f1"] = merged[shortest_idx]["f1"]
+            merged[shortest_idx - 1]["t1"] = merged[shortest_idx]["t1"]
+            merged.pop(shortest_idx)
+        else:
+            merged[1]["f0"] = merged[0]["f0"]
+            merged[1]["t0"] = merged[0]["t0"]
+            merged.pop(0)
+
+    merged[0]["t0"] = 0.0
+    merged[-1]["t1"] = round(length, 3)
+
+    n_seg = len(merged)
+    split_labels = "".join(f"[segsrc{i}]" for i in range(n_seg))
+    parts = [f"[0:v]split={n_seg}{split_labels}"]
+    concat_in = []
+    for i, seg in enumerate(merged):
+        t0, t1 = seg["t0"], seg["t1"]
+        src_l = f"segsrc{i}"
+        out_l = f"segv{i}"
+        trim_prefix = f"[{src_l}]trim=start={t0:.3f}:end={t1:.3f},setpts=PTS-STARTPTS"
+        if seg["kind"] == "crop":
+            parts.append(
+                f"{trim_prefix},crop={cw}:{ch}:{seg['x']}:{seg['y']},"
+                f"scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p[{out_l}]"
+            )
+        elif seg["kind"] == "duo":
+            top = even(H * 0.5)
+            low = H - top
+            aim = W / top
+            dcw = even(min(sw, sh * aim))
+            dch = even(min(sh, dcw / aim))
+            t1_trk, t2_trk = sorted(seg["tracks"][:2], key=lambda t: t["box"][0])
+            bx1, by1, bw1, bh1 = [v * scale for v in t1_trk["box"]]
+            bx2, by2, bw2, bh2 = [v * scale for v in t2_trk["box"]]
+            x1 = even(min(max(bx1 + bw1 / 2 - dcw / 2, 0), max(0, sw - dcw)))
+            y1 = even(min(max(by1 + bh1 / 2 - dch * 0.42, 0), max(0, sh - dch)))
+            x2 = even(min(max(bx2 + bw2 / 2 - dcw / 2, 0), max(0, sw - dcw)))
+            y2 = even(min(max(by2 + bh2 / 2 - dch * 0.42, 0), max(0, sh - dch)))
+            parts.append(
+                f"{trim_prefix},split=2[d1_{i}][d2_{i}];"
+                f"[d1_{i}]crop={dcw}:{dch}:{x1}:{y1},scale={W}:{top}:flags=lanczos,setsar=1[ds1_{i}];"
+                f"[d2_{i}]crop={dcw}:{dch}:{x2}:{y2},scale={W}:{low}:flags=lanczos,setsar=1[ds2_{i}];"
+                f"[ds1_{i}][ds2_{i}]vstack=inputs=2,format=yuv420p[{out_l}]"
+            )
+        else:
+            parts.append(
+                f"{trim_prefix},split=2[bbg{i}][bfg{i}];"
+                f"[bbg{i}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+                f"boxblur=24:2,eq=brightness=-0.10[bbg_o{i}];"
+                f"[bfg{i}]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1[bfg_o{i}];"
+                f"[bbg_o{i}][bfg_o{i}]overlay=(W-w)/2:(H-h)/2,format=yuv420p[{out_l}]"
+            )
+        concat_in.append(f"[{out_l}]")
+
+    parts.append(f"{''.join(concat_in)}concat=n={n_seg}:v=1:a=0,format=yuv420p[framed]")
+    shot_summary = [
+        {"t0": s["t0"], "t1": s["t1"], "kind": s["kind"], "why": s["why"]}
+        for s in merged
+    ]
+    return ";".join(parts), "dynamic_split", shot_summary
 
 
 def _map_hud_rects_pip_blur(
@@ -735,7 +923,28 @@ def plan(
 
     is_cam_overlay_mode = want in ("stack", "stack_bottom", "pip") or mode_tag in ("gaming", "livestream", "reaction")
 
+    # Shot-aware dynamic framing for multi-shot conversational, panel, talent-show, interview, and comedy clips
+    if want in ("auto", "crop") and not is_cam_overlay_mode and found and len(frames) >= 6:
+        shots = detect_shot_boundaries(frames)
+        if len(shots) >= 2:
+            dyn = _build_dynamic_scene_graph(cfg, info, shots, found, len(frames), length, scale, mode_tag)
+            if dyn is not None:
+                d_graph, d_look, shot_plan = dyn
+                kinds_str = " -> ".join(s["kind"] for s in shot_plan)
+                memory["_framing_reason"] = f"scene-aware dynamic switching across {len(shot_plan)} shots ({kinds_str})"
+                say(f"  look: {d_look} ({len(shot_plan)} shots: {kinds_str})")
+                res = _finish(
+                    d_graph,
+                    d_look,
+                    None,
+                    face_rects=[(int(W * 0.24), int(H * 0.16), int(W * 0.52), int(H * 0.34))],
+                )
+                memory["_last_layout_meta"]["shot_plan"] = shot_plan
+                memory["_last_layout_meta"]["framing_reason"] = memory["_framing_reason"]
+                return res
+
     if want == "duo" and len(live) >= 2:
+        memory["_framing_reason"] = "explicit dual-speaker split layout"
         say("  look: duo (split-screen speakers)")
         g, seam = duo_graph(cfg, info, live[0], live[1], scale)
         duo_faces = [(int(W * 0.2), int(H * 0.12), int(W * 0.6), int(H * 0.24)), (int(W * 0.2), int(H * 0.62), int(W * 0.6), int(H * 0.24))]
@@ -745,24 +954,28 @@ def plan(
 
     if want == "auto" and len(big) >= 2:
         if abs(big[0]["cx"] - big[1]["cx"]) >= 0.25 and big[0]["presence"] >= 0.45 and big[1]["presence"] >= 0.45:
+            memory["_framing_reason"] = "two steady side-by-side speakers"
             say("  look: duo (two steady speakers side-by-side)")
             g, seam = duo_graph(cfg, info, big[0], big[1], scale)
             duo_faces = [(int(W * 0.2), int(H * 0.12), int(W * 0.6), int(H * 0.24)), (int(W * 0.2), int(H * 0.62), int(W * 0.6), int(H * 0.24))]
             return _finish(g, "duo", seam, face_rects=duo_faces)
         if cfg.get("speaker_switch", True) and big[0]["presence"] >= 0.4:
+            memory["_framing_reason"] = "active-speaker portrait crop across multiple faces"
             say("  look: crop (active-speaker tracking)")
             return _finish(crop_graph(cfg, info, big, len(frames), scale), "crop", None, face_rects=[(int(W * 0.24), int(H * 0.16), int(W * 0.52), int(H * 0.34))])
+        memory["_framing_reason"] = "wide blur fallback: multiple faces with low individual presence"
         say("  look: blur (multiple faces on screen)")
         return _finish(blur_graph(cfg, info), "blur", None, hud_rects=hud_fit, gameplay_rect=fg_rect)
 
     if want in ("auto", "crop") and big:
         if big[0]["presence"] >= 0.5:
+            memory["_framing_reason"] = f"portrait speaker crop (presence={big[0]['presence']:.2f}, size={big[0]['size']:.3f})"
             say("  look: crop (follows the face)")
             return _finish(crop_graph(cfg, info, big, len(frames), scale), "crop", None, face_rects=[(int(W * 0.24), int(H * 0.16), int(W * 0.52), int(H * 0.34))])
 
     if want in ("auto", "crop") and live and not is_cam_overlay_mode:
-        min_pres = 0.28 if (want == "crop" or mode_tag in ("comedy", "podcast", "storytelling", "vlog")) else 0.40
-        min_sz = 0.026 if (want == "crop" or mode_tag in ("comedy", "podcast", "storytelling", "vlog")) else 0.042
+        min_pres = 0.26 if (want == "crop" or mode_tag in ("comedy", "podcast", "storytelling", "vlog", "interview", "general")) else 0.40
+        min_sz = 0.024 if (want == "crop" or mode_tag in ("comedy", "podcast", "storytelling", "vlog", "interview", "general")) else 0.042
         steady = [t for t in live if t["presence"] >= min_pres and t["size"] >= min_sz]
         if steady:
             memory["_framing_reason"] = f"portrait subject crop (presence={steady[0]['presence']:.2f}, size={steady[0]['size']:.3f})"

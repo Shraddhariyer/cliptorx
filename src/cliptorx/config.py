@@ -22,12 +22,16 @@ WATERMARK_POSITIONS = ("bottom-right", "bottom-left", "top-right", "top-left")
 WATERMARK_MODES = ("persistent", "animated", "timed")
 GAME_PRESETS = ("valorant", "cs2", "bgmi", "gta", "minecraft")
 TX_STRATEGIES = ("auto", "captions_assist", "audio")
+PROCESSING_MODES = ("fast", "balanced", "quality_first")
 
 DEFAULTS: dict[str, Any] = {
     # Stream discovery
     "search_suffix": "stream",       # YouTube search = "<topic> <suffix>"; "" for any long video
     "search_when": "today",          # hour | today | week | month
     "max_age_hours": 48,             # watchlist videos older than this are skipped
+
+    # Performance & processing profile
+    "processing_mode": "balanced",   # fast | balanced | quality_first
 
     # Transcription & audio signals
     "tx_strategy": "auto",           # auto | captions_assist | audio
@@ -194,6 +198,11 @@ def _apply_derived(cfg: dict[str, Any], explicit: set[str]) -> dict[str, Any]:
         raise Problem(
             f"invalid tx_strategy '{cfg.get('tx_strategy')}'. "
             f"Choose from {', '.join(TX_STRATEGIES)}"
+        )
+    if cfg.get("processing_mode", "balanced") not in PROCESSING_MODES:
+        raise Problem(
+            f"invalid processing_mode '{cfg.get('processing_mode')}'. "
+            f"Choose from {', '.join(PROCESSING_MODES)}"
         )
     if cfg["min_len"] >= cfg["max_len"]:
         raise Problem(f"min_len ({cfg['min_len']}) must be less than max_len ({cfg['max_len']})")
