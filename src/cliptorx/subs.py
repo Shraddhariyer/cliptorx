@@ -9,9 +9,11 @@ Fixes common ASS subtitle issues:
 
 from __future__ import annotations
 
+import sys
+import unicodedata
 from pathlib import Path
 
-from .common import font_family_for_ass, font_file, write_json
+from .common import FONT_FAMILY_CANDIDATES, font_family_for_ass, resolve_font_spec, write_json
 
 BREATH = 1.0  # Gaps shorter than this keep the phrase on screen
 
@@ -61,51 +63,145 @@ def _clean_word(word: str) -> str:
     return str(word).replace("{", "").replace("}", "").replace("\\", "").strip()
 
 
-def select_script_font(words: list[dict], default_font: str) -> str:
-    """Choose a Unicode-capable font when captions contain complex scripts (Devanagari, Tamil, etc.)."""
-    import sys
+INDIC_VIRAMAS = frozenset({
+    "\u094d", "\u09cd", "\u0a4d", "\u0acd", "\u0b4d", "\u0bcd", "\u0c4d", "\u0ccd", "\u0d4d",
+})
+SENTENCE_END_PUNCT = (".", "!", "?", "।", "॥", "。", "！", "？", "؟")
+CLAUSE_END_PUNCT = (",", ";", ":", "،", "、")
 
-    sample = " ".join(str(w.get("w") or "") for w in words[:80])
+
+def iter_graphemes(text: str) -> list[str]:
+    """Segment `text` into Unicode grapheme/akshara clusters without splitting combining marks or conjuncts."""
+    clusters: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        buf = [ch]
+        i += 1
+        while i < n:
+            nxt = text[i]
+            cat = unicodedata.category(nxt)
+            prev = buf[-1]
+            if (
+                cat in ("Mn", "Mc", "Me")
+                or nxt in ("\u200c", "\u200d", "\ufe0f")
+                or prev == "\u200d"
+                or (prev in INDIC_VIRAMAS and cat.startswith("L"))
+            ):
+                buf.append(nxt)
+                i += 1
+            else:
+                break
+        clusters.append("".join(buf))
+    return clusters
+
+
+def visual_char_len(text: str) -> int:
+    """Estimate visual character count using grapheme clusters rather than raw combining codepoints."""
+    return len(iter_graphemes(text))
+
+
+def has_complex_script(words: list[dict] | str) -> bool:
+    """Return True when text contains combining marks or complex scripts requiring zero letter-spacing."""
+    sample = words if isinstance(words, str) else " ".join(str(w.get("w") or "") for w in words[:120])
+    for ch in sample:
+        cp = ord(ch)
+        if unicodedata.category(ch) in ("Mn", "Mc", "Me"):
+            return True
+        if (
+            0x0590 <= cp <= 0x08FF  # Hebrew, Arabic, Syriac
+            or 0x0900 <= cp <= 0x0DFF  # Devanagari, Tamil, Telugu, Marathi, Indic, Sinhala
+            or 0x0E00 <= cp <= 0x109F  # Thai, Lao, Tibetan, Myanmar
+            or 0x1100 <= cp <= 0x11FF  # Hangul Jamo
+            or 0x1780 <= cp <= 0x17FF  # Khmer
+            or 0x200C <= cp <= 0x200D  # ZWNJ / ZWJ
+        ):
+            return True
+    return False
+
+
+def select_script_font(words: list[dict], default_font: str) -> str:
+    """Choose an installed Unicode-capable font for Indic, Korean, or complex-script captions."""
+    sample = " ".join(str(w.get("w") or "") for w in words[:120])
     has_devanagari = any("\u0900" <= ch <= "\u097f" for ch in sample)
     has_tamil = any("\u0b80" <= ch <= "\u0bff" for ch in sample)
-    has_indic = has_devanagari or has_tamil or any("\u0980" <= ch <= "\u0d7f" for ch in sample)
-    if not has_indic:
-        return default_font
-    if sys.platform == "win32":
-        return "Nirmala UI"
-    if has_devanagari:
-        return "Noto Sans Devanagari"
-    if has_tamil:
-        return "Noto Sans Tamil"
-    return "Noto Sans"
+    has_telugu = any("\u0c00" <= ch <= "\u0c7f" for ch in sample)
+    has_other_indic = any("\u0980" <= ch <= "\u0d7f" for ch in sample) and not (has_tamil or has_telugu)
+    has_korean = any(
+        ("\uac00" <= ch <= "\ud7af") or ("\u1100" <= ch <= "\u11ff") or ("\u3130" <= ch <= "\u318f")
+        for ch in sample
+    )
+
+    group_key: str | None = None
+    fallback: str | None = None
+    if has_devanagari or has_other_indic:
+        group_key = "indic_bold"
+        fallback = "Nirmala UI" if sys.platform == "win32" else "Noto Sans Devanagari"
+    elif has_tamil:
+        group_key = "tamil_bold"
+        fallback = "Nirmala UI" if sys.platform == "win32" else "Noto Sans Tamil"
+    elif has_telugu:
+        group_key = "telugu_bold"
+        fallback = "Nirmala UI" if sys.platform == "win32" else "Noto Sans Telugu"
+    elif has_korean:
+        group_key = "korean_bold"
+        fallback = "Malgun Gothic" if sys.platform == "win32" else ("Apple SD Gothic Neo" if sys.platform == "darwin" else "Noto Sans KR")
+
+    if group_key:
+        for path, family, _ in FONT_FAMILY_CANDIDATES.get(group_key, []):
+            if Path(path).exists():
+                return family
+        return fallback or default_font
+    return default_font
 
 
-def _measure_px(text: str, font_size: int, font_path: str | None) -> float:
-    """Measure pixel width of a line using Pillow when font is available, else estimate."""
+def _measure_px(text: str, font_size: int, font_path: str | None, font_index: int = 0) -> float:
+    """Measure pixel width of a line using the exact rendering font face in Pillow, else estimate."""
     if font_path:
         try:
             from PIL import ImageFont
-            fnt = ImageFont.truetype(font_path, font_size)
+            fnt = ImageFont.truetype(font_path, font_size, index=font_index)
             return float(fnt.getlength(text))
         except Exception:
             pass
-    # Conservative monospace-weighted estimate for bold uppercase/mixed sans
-    return sum(0.68 * font_size if ch.isupper() else 0.54 * font_size for ch in text)
+    clusters = iter_graphemes(text)
+    return sum(0.68 * font_size if cl[:1].isupper() else 0.56 * font_size for cl in clusters)
 
 
-def _wrap_indices(texts: list[str], max_px: float, font_size: int, font_path: str | None) -> list[list[int]]:
+def _wrap_indices(
+    texts: list[str],
+    max_px: float,
+    font_size: int,
+    font_path: str | None,
+    font_index: int = 0,
+) -> list[list[int]]:
     """Split a list of display word strings into 1-2 balanced lines that fit inside `max_px`."""
     if not texts:
         return []
     full = " ".join(texts)
-    if _measure_px(full, font_size, font_path) <= max_px or len(texts) == 1:
+    if _measure_px(full, font_size, font_path, font_index) <= max_px or len(texts) == 1:
         return [list(range(len(texts)))]
+
+    # Prefer a balanced 2-line split when 2 lines can hold the phrase cleanly
+    best_split: int | None = None
+    best_diff = float("inf")
+    for split_at in range(1, len(texts)):
+        w1 = _measure_px(" ".join(texts[:split_at]), font_size, font_path, font_index)
+        w2 = _measure_px(" ".join(texts[split_at:]), font_size, font_path, font_index)
+        if w1 <= max_px and w2 <= max_px:
+            diff = abs(w1 - w2)
+            if diff < best_diff:
+                best_diff = diff
+                best_split = split_at
+    if best_split is not None:
+        return [list(range(0, best_split)), list(range(best_split, len(texts)))]
 
     lines: list[list[int]] = []
     cur: list[int] = []
-    for idx, tok in enumerate(texts):
+    for idx in range(len(texts)):
         cand = " ".join(texts[i] for i in [*cur, idx])
-        if cur and _measure_px(cand, font_size, font_path) > max_px:
+        if cur and _measure_px(cand, font_size, font_path, font_index) > max_px:
             lines.append(cur)
             cur = [idx]
         else:
@@ -135,13 +231,15 @@ def phrases(words: list[dict], size: int = 3, max_chars: int = 24) -> list[list[
         txt = _clean_word(w["w"])
         if not txt:
             continue
+        w_len = visual_char_len(txt)
         cur.append(w)
-        cur_chars += len(txt) + (1 if cur_chars else 0)
+        cur_chars += w_len + (1 if cur_chars else 0)
         nxt = words[i + 1]["s"] - w["e"] if i + 1 < len(words) else 9.0
-        punct = txt.endswith((".", "!", "?")) or (txt.endswith(",") and len(cur) >= 2)
-        next_len = len(_clean_word(words[i + 1]["w"])) + 1 if i + 1 < len(words) else 0
+        sent_end = txt.endswith(SENTENCE_END_PUNCT)
+        clause_end = txt.endswith(CLAUSE_END_PUNCT) and len(cur) >= 2
+        next_len = visual_char_len(_clean_word(words[i + 1]["w"])) + 1 if i + 1 < len(words) else 0
         over_chars = cur_chars + next_len > max_chars and len(cur) >= 1
-        if len(cur) >= size or over_chars or nxt > 0.6 or (punct and (len(cur) >= 2 or nxt > 0.25)):
+        if len(cur) >= size or over_chars or nxt > 0.6 or sent_end or (clause_end and (len(cur) >= 2 or nxt > 0.25)):
             out.append(cur)
             cur = []
             cur_chars = 0
@@ -150,12 +248,43 @@ def phrases(words: list[dict], size: int = 3, max_chars: int = 24) -> list[list[
     return out
 
 
+def _enforce_max_two_lines(
+    groups: list[list[dict]],
+    *,
+    upper: bool,
+    max_line_px: float,
+    font_size: int,
+    font_path: str | None,
+    font_index: int = 0,
+) -> list[list[dict]]:
+    """Subdivide any phrase group that would wrap onto >2 lines so captions stay at 1-2 lines."""
+    refined: list[list[dict]] = []
+    queue = list(groups)
+    while queue:
+        grp = queue.pop(0)
+        if len(grp) <= 2:
+            refined.append(grp)
+            continue
+        texts = [_clean_word(w["w"]).upper() if upper else _clean_word(w["w"]) for w in grp]
+        wrapped = _wrap_indices(texts, max_line_px, font_size, font_path, font_index)
+        if len(wrapped) <= 2:
+            refined.append(grp)
+        else:
+            mid = max(1, len(grp) // 2)
+            queue.insert(0, grp[mid:])
+            queue.insert(0, grp[:mid])
+    return refined
+
+
 def _preset_style(preset: str, cfg: dict) -> dict:
-    """Return styling parameters for a caption preset."""
-    size = int(cfg["cap_size"])
+    """Return resolution-aware styling parameters for a caption preset."""
+    h_px = max(360, int(cfg.get("height") or 1920))
+    res_scale = max(0.5, min(1.5, h_px / 1920.0))
+    base_size = int(round(int(cfg["cap_size"]) * res_scale))
+    size = base_size
     upper = bool(cfg["cap_upper"])
-    outline = int(cfg["cap_outline"])
-    shadow = 2
+    outline = max(2, int(round(int(cfg["cap_outline"]) * res_scale)))
+    shadow = max(1, int(round(2 * res_scale)))
     spacing = 1
     bold = -1
     outline_color = "&H00000000"
@@ -164,27 +293,28 @@ def _preset_style(preset: str, cfg: dict) -> dict:
 
     if preset == "minimal" or preset == "cinematic":
         upper = False
-        size = max(54, int(size * (0.76 if preset == "cinematic" else 0.82)))
-        outline = max(2, outline // 2)
-        shadow = 2 if preset == "minimal" else 3
+        min_floor = int(round((56 if preset == "cinematic" else 60) * res_scale))
+        size = max(min_floor, int(round(base_size * (0.78 if preset == "cinematic" else 0.86))))
+        outline = max(int(round(4 * res_scale)), outline // 2 + 1)
+        shadow = max(2, int(round((3 if preset == "cinematic" else 2) * res_scale)))
         spacing = 2 if preset == "cinematic" else 1
-        bold = 0
-        back_color = "&H66000000"
-        cap_y = max(cap_y, 0.76)
+        bold = -1 if preset == "minimal" else 0
+        back_color = "&H78000000"
+        cap_y = max(cap_y, 0.75)
     elif preset == "mrbeast":
         upper = True
-        size = int(size * 1.08)
-        outline = max(8, outline + 2)
-        shadow = 5
+        size = int(round(base_size * 1.08))
+        outline = max(int(round(8 * res_scale)), outline + 2)
+        shadow = max(3, int(round(5 * res_scale)))
     elif preset == "pill":
         upper = bool(cfg["cap_upper"])
-        size = max(54, int(size * 0.88))
+        size = max(int(round(58 * res_scale)), int(round(base_size * 0.88)))
         outline = max(2, outline // 2)
         shadow = 0
     elif preset == "hormozi":
         upper = True
-        outline = max(6, outline)
-        shadow = 3
+        outline = max(int(round(6 * res_scale)), outline)
+        shadow = max(2, int(round(3 * res_scale)))
 
     # Keep captions inside safe vertical zone for mobile UI overlays
     cap_y = min(max(0.15, cap_y), 0.82)
@@ -287,8 +417,10 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
     use_spk_colors = bool(cfg.get("speaker_colors"))
     use_dual = bool(cfg.get("dual_language"))
 
-    font_name = select_script_font(words, font_family_for_ass(cfg.get("cap_font")))
-    font_path = font_file("bold")
+    default_family = font_family_for_ass(cfg.get("cap_font"))
+    chosen_family = select_script_font(words, default_family)
+    font_name, font_path, font_index = resolve_font_spec(chosen_family, bold=bool(st["bold"]))
+    complex_script = has_complex_script(words)
 
     w_px, h_px = int(cfg["width"]), int(cfg["height"])
     x = w_px // 2
@@ -305,7 +437,7 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
         outline_color=st["outline_color"],
         back_color=st["back_color"],
         bold=st["bold"],
-        spacing=0 if font_name != font_family_for_ass(cfg.get("cap_font")) else st["spacing"],
+        spacing=0 if complex_script else st["spacing"],
         outline=st["outline"],
         shadow=st["shadow"],
         box_color=box_col,
@@ -323,13 +455,21 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
         if float(w["e"]) > 0 and float(w["s"]) < length and _clean_word(w["w"])
     ]
     groups = phrases(valid_words, int(cfg["cap_words"]), int(cfg.get("cap_max_chars", 24)))
+    groups = _enforce_max_two_lines(
+        groups,
+        upper=bool(st["upper"]),
+        max_line_px=max_line_px,
+        font_size=st["size"],
+        font_path=font_path,
+        font_index=font_index,
+    )
 
     raw_events: list[dict] = []
     for gi, group in enumerate(groups):
         texts = [_clean_word(w["w"]) for w in group]
         if st["upper"]:
             texts = [t.upper() for t in texts]
-        wrapped = _wrap_indices(texts, max_line_px, st["size"], font_path)
+        wrapped = _wrap_indices(texts, max_line_px, st["size"], font_path, font_index)
         hard_stop = groups[gi + 1][0]["s"] if gi + 1 < len(groups) else length
         tr_text = next((_clean_word(w["tr"]) for w in group if w.get("tr")), None) if use_dual else None
 
@@ -371,7 +511,9 @@ def write(words: list[dict], length: float, path: Path, cfg: dict) -> Path | Non
         measured_widths: list[float] = []
         for line_idxs in wrapped:
             parts: list[str] = []
-            measured_widths.append(_measure_px(" ".join(texts[j] for j in line_idxs), st["size"], font_path))
+            measured_widths.append(
+                _measure_px(" ".join(texts[j] for j in line_idxs), st["size"], font_path, font_index)
+            )
             for j in line_idxs:
                 t = texts[j]
                 is_kw = t.lower().strip(".,!?") in kw_set

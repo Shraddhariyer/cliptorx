@@ -387,21 +387,112 @@ def font_file(kind: str, override: str | None = None) -> str | None:
     return None
 
 
+FONT_FAMILY_CANDIDATES: dict[str, list[tuple[str, str, int]]] = {
+    "indic_bold": [
+        ("C:/Windows/Fonts/Nirmala.ttc", "Nirmala UI", 1),
+        ("C:/Windows/Fonts/NirmalaB.ttf", "Nirmala UI", 0),
+        ("C:/Windows/Fonts/mangalb.ttf", "Mangal", 0),
+        ("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf", "Noto Sans Devanagari", 0),
+        ("/usr/share/fonts/noto/NotoSansDevanagari-Bold.ttf", "Noto Sans Devanagari", 0),
+        ("/System/Library/Fonts/Kohinoor.ttc", "Kohinoor Devanagari", 1),
+    ],
+    "indic_regular": [
+        ("C:/Windows/Fonts/Nirmala.ttc", "Nirmala UI", 0),
+        ("C:/Windows/Fonts/mangal.ttf", "Mangal", 0),
+        ("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf", "Noto Sans Devanagari", 0),
+        ("/usr/share/fonts/noto/NotoSansDevanagari-Regular.ttf", "Noto Sans Devanagari", 0),
+        ("/System/Library/Fonts/Kohinoor.ttc", "Kohinoor Devanagari", 0),
+    ],
+    "tamil_bold": [
+        ("C:/Windows/Fonts/Nirmala.ttc", "Nirmala UI", 1),
+        ("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", "Noto Sans Tamil", 0),
+        ("/usr/share/fonts/noto/NotoSansTamil-Bold.ttf", "Noto Sans Tamil", 0),
+        ("/System/Library/Fonts/Supplemental/Tamil Sangam MN.ttc", "Tamil Sangam MN", 1),
+    ],
+    "tamil_regular": [
+        ("C:/Windows/Fonts/Nirmala.ttc", "Nirmala UI", 0),
+        ("/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf", "Noto Sans Tamil", 0),
+        ("/usr/share/fonts/noto/NotoSansTamil-Regular.ttf", "Noto Sans Tamil", 0),
+        ("/System/Library/Fonts/Supplemental/Tamil Sangam MN.ttc", "Tamil Sangam MN", 0),
+    ],
+    "telugu_bold": [
+        ("C:/Windows/Fonts/Nirmala.ttc", "Nirmala UI", 1),
+        ("/usr/share/fonts/truetype/noto/NotoSansTelugu-Bold.ttf", "Noto Sans Telugu", 0),
+        ("/usr/share/fonts/noto/NotoSansTelugu-Bold.ttf", "Noto Sans Telugu", 0),
+        ("/System/Library/Fonts/KohinoorTelugu.ttc", "Kohinoor Telugu", 1),
+    ],
+    "telugu_regular": [
+        ("C:/Windows/Fonts/Nirmala.ttc", "Nirmala UI", 0),
+        ("/usr/share/fonts/truetype/noto/NotoSansTelugu-Regular.ttf", "Noto Sans Telugu", 0),
+        ("/usr/share/fonts/noto/NotoSansTelugu-Regular.ttf", "Noto Sans Telugu", 0),
+        ("/System/Library/Fonts/KohinoorTelugu.ttc", "Kohinoor Telugu", 0),
+    ],
+    "korean_bold": [
+        ("C:/Windows/Fonts/malgunbd.ttf", "Malgun Gothic", 0),
+        ("C:/Windows/Fonts/malgun.ttf", "Malgun Gothic", 0),
+        ("/System/Library/Fonts/AppleSDGothicNeo.ttc", "Apple SD Gothic Neo", 2),
+        ("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "Noto Sans CJK KR", 1),
+        ("/usr/share/fonts/truetype/noto/NotoSansKR-Bold.ttf", "Noto Sans KR", 0),
+    ],
+    "korean_regular": [
+        ("C:/Windows/Fonts/malgun.ttf", "Malgun Gothic", 0),
+        ("/System/Library/Fonts/AppleSDGothicNeo.ttc", "Apple SD Gothic Neo", 0),
+        ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "Noto Sans CJK KR", 1),
+        ("/usr/share/fonts/truetype/noto/NotoSansKR-Regular.ttf", "Noto Sans KR", 0),
+    ],
+    "latin_bold": [
+        ("C:/Windows/Fonts/ariblk.ttf", "Arial Black", 0),
+        ("C:/Windows/Fonts/segoeuib.ttf", "Segoe UI", 0),
+        ("C:/Windows/Fonts/arialbd.ttf", "Arial", 0),
+        ("/System/Library/Fonts/Supplemental/Arial Black.ttf", "Arial Black", 0),
+        ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", "Arial", 0),
+        ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "DejaVu Sans", 0),
+        ("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "Liberation Sans", 0),
+    ],
+    "latin_regular": [
+        ("C:/Windows/Fonts/segoeui.ttf", "Segoe UI", 0),
+        ("C:/Windows/Fonts/arial.ttf", "Arial", 0),
+        ("/System/Library/Fonts/Supplemental/Arial.ttf", "Arial", 0),
+        ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "DejaVu Sans", 0),
+        ("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "Liberation Sans", 0),
+    ],
+}
+
+NAMED_FONT_MAP: dict[str, tuple[list[tuple[str, int]], list[tuple[str, int]]]] = {
+    "nirmala ui": ([("C:/Windows/Fonts/Nirmala.ttc", 1), ("C:/Windows/Fonts/NirmalaB.ttf", 0)], [("C:/Windows/Fonts/Nirmala.ttc", 0)]),
+    "mangal": ([("C:/Windows/Fonts/mangalb.ttf", 0)], [("C:/Windows/Fonts/mangal.ttf", 0)]),
+    "malgun gothic": ([("C:/Windows/Fonts/malgunbd.ttf", 0)], [("C:/Windows/Fonts/malgun.ttf", 0)]),
+    "segoe ui": ([("C:/Windows/Fonts/segoeuib.ttf", 0)], [("C:/Windows/Fonts/segoeui.ttf", 0)]),
+    "arial": ([("C:/Windows/Fonts/arialbd.ttf", 0), ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 0)], [("C:/Windows/Fonts/arial.ttf", 0), ("/System/Library/Fonts/Supplemental/Arial.ttf", 0)]),
+    "arial black": ([("C:/Windows/Fonts/ariblk.ttf", 0), ("/System/Library/Fonts/Supplemental/Arial Black.ttf", 0)], [("C:/Windows/Fonts/ariblk.ttf", 0)]),
+    "impact": ([("C:/Windows/Fonts/impact.ttf", 0), ("/System/Library/Fonts/Supplemental/Impact.ttf", 0)], [("C:/Windows/Fonts/impact.ttf", 0)]),
+    "dejavu sans": ([("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 0)], [("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 0)]),
+    "noto sans devanagari": ([("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf", 0)], [("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf", 0)]),
+    "noto sans tamil": ([("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 0)], [("/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf", 0)]),
+    "noto sans telugu": ([("/usr/share/fonts/truetype/noto/NotoSansTelugu-Bold.ttf", 0)], [("/usr/share/fonts/truetype/noto/NotoSansTelugu-Regular.ttf", 0)]),
+}
+
+
+def resolve_font_spec(family: str, *, bold: bool = True) -> tuple[str, str | None, int]:
+    """Return `(family_name, font_file_path, face_index)` so Pillow measurement matches libass."""
+    key = (family or "").strip().lower()
+    if key in NAMED_FONT_MAP:
+        bold_list, reg_list = NAMED_FONT_MAP[key]
+        for path, idx in (bold_list + reg_list if bold else reg_list + bold_list):
+            if Path(path).exists():
+                return family, path, idx
+    for group in FONT_FAMILY_CANDIDATES.values():
+        for path, cand_fam, idx in group:
+            if cand_fam.lower() == key and Path(path).exists():
+                return family, path, idx
+    return family, font_file("bold" if bold else "sans"), 0
+
+
 def font_family_for_ass(override: str | None = None) -> str:
     """Resolve a reliable installed font family name for libass subtitles."""
     if override:
         return override
-    candidates = [
-        ("C:/Windows/Fonts/ariblk.ttf", "Arial Black"),
-        ("C:/Windows/Fonts/impact.ttf", "Impact"),
-        ("C:/Windows/Fonts/segoeuib.ttf", "Segoe UI"),
-        ("C:/Windows/Fonts/arialbd.ttf", "Arial"),
-        ("/System/Library/Fonts/Supplemental/Arial Black.ttf", "Arial Black"),
-        ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", "Arial"),
-        ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "DejaVu Sans"),
-        ("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "Liberation Sans"),
-    ]
-    for path, family in candidates:
+    for path, family, _ in FONT_FAMILY_CANDIDATES["latin_bold"]:
         if Path(path).exists():
             return family
     return "Arial"
