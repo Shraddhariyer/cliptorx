@@ -1,6 +1,15 @@
 # Changelog
 
-All notable changes to `myclip` are documented in this file.
+All notable changes to `cliptorx` are documented in this file.
+
+## [0.3.0b7] - 2026-12-12 — Self-Contained Creator Skill, Multilingual Shaping & Caption-Assisted Pipeline (tag `v0.3.0-beta.7`)
+
+### Fixed
+- **Self-contained creator skill ZIP:** `cliptorx-skill-v0.3.0b7.zip` bundles the full Cliptorx processing engine alongside `SKILL.md` so AI coding agents recognize and run Cliptorx directly without manual CLI commands.
+- **Multilingual Unicode shaping & typography:** Unified Pillow/libass font measurement (`resolve_font_spec`), forced `Spacing=0` for complex/Indic scripts (eliminating Devanagari dotted-circle `◌` artifacts), added Indic danda `।` phrase breaking, and raised `minimal`/`cinematic` font size floors.
+- **Subject framing & YuNet auto-download:** Auto-downloads `face_yunet.onnx` (~230 KB) during setup and on first framing use, and tracks moving performers across profile turns for portrait cropping.
+- **Public caption-assisted & supplied-highlights pipeline:** Added `--captions`, `--highlights`, `--snap-highlights`, and `--tx-strategy` (`auto | captions_assist | audio`) to `cliptorx clip` / `analyze` / `resume`, with non-fatal remote caption fallback and sparse local-caption fallback.
+- **Interrupted job recovery & cross-drive exports:** Reconciles dead/stale running jobs to `interrupted` with cached block reuse on resume, exports audio at 48 kHz, and uses `shutil.move` for cross-drive output paths.
 
 ## [0.3.0b6] - 2026-12-11 — GNU AGPL-3.0 License & No-Code Creator Experience (tag `v0.3.0-beta.6`)
 
