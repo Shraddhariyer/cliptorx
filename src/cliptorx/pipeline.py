@@ -489,10 +489,14 @@ def process(source: str, opts, cfg: dict) -> dict:
             "timings": {k: round(v, 2) for k, v in watch.parts.items()},
             "summary": summary,
         }
-    except Exception as exc:
+    except BaseException as exc:
         if type(exc).__name__ == "NeedAgent":
             db.update_status(job_id, "waiting_agent", stage="pick")
-        elif not db.is_cancelled(job_id):
+        elif db.is_cancelled(job_id):
+            db.update_status(job_id, "cancelled", error="Cancelled by user")
+        elif isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            db.update_status(job_id, "interrupted", error="Interrupted by signal before completion (resumable)")
+        else:
             db.update_status(job_id, "failed", error=str(exc)[:400])
         raise
     finally:

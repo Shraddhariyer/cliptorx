@@ -1007,7 +1007,7 @@ def scan(
         curve = np.full(secs, -60.0, dtype=np.float32)
         return {"words": [], "language": cfg.get("language") or "en", "volume": curve, "silent": True}
 
-    size = cfg["block_minutes"] * 60
+    size = max(1, int(round(float(cfg["block_minutes"]) * 60)))
     folder = work / "blocks"
     folder.mkdir(exist_ok=True)
     first, last = int(lo // size), int(max(lo, hi - 0.01) // size)

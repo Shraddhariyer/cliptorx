@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -12,6 +14,36 @@ from typing import Any
 
 from . import migration
 from .common import DATA_DIR
+
+STALE_LEGACY_JOB_SEC = 900.0  # 15 min fallback window for legacy rows without a recorded PID
+
+
+def _is_pid_alive(pid: int) -> bool:
+    """Return True if OS process `pid` is currently running."""
+    if pid <= 0:
+        return False
+    if pid == os.getpid():
+        return True
+    if os.name == "nt":
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return ctypes.get_last_error() == 5  # ERROR_ACCESS_DENIED => process exists
+        try:
+            exit_code = ctypes.c_ulong(0)
+            ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
+            return bool(ok and exit_code.value == 259)  # STILL_ACTIVE == 259
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
 
 
 def default_db_path(data_dir: Path | None = None) -> Path:
@@ -48,6 +80,7 @@ class JobStore:
                     title TEXT,
                     error TEXT,
                     cancelled INTEGER NOT NULL DEFAULT 0,
+                    pid INTEGER,
                     config_json TEXT,
                     spec_json TEXT,
                     created_at REAL NOT NULL,
@@ -73,6 +106,9 @@ class JobStore:
                 );
                 """
             )
+            cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(jobs)").fetchall()}
+            if "pid" not in cols:
+                self._conn.execute("ALTER TABLE jobs ADD COLUMN pid INTEGER")
             self._conn.commit()
 
     def close(self) -> None:
@@ -92,18 +128,20 @@ class JobStore:
     ) -> str:
         jid = job_id or uuid.uuid4().hex[:12]
         now = time.time()
+        cur_pid = os.getpid()
         with self._lock:
             self._conn.execute(
                 """
                 INSERT INTO jobs (
                     job_id, source, fingerprint, project_dir, status, stage, mode, title,
-                    error, cancelled, config_json, spec_json, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, 'queued', 'init', ?, ?, NULL, 0, ?, ?, ?, ?)
+                    error, cancelled, pid, config_json, spec_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'queued', 'init', ?, ?, NULL, 0, ?, ?, ?, ?, ?)
                 ON CONFLICT(job_id) DO UPDATE SET
-                    project_dir=excluded.project_dir,
+                    project_dir=COALESCE(excluded.project_dir, jobs.project_dir),
                     status='running',
                     error=NULL,
                     cancelled=0,
+                    pid=excluded.pid,
                     updated_at=excluded.updated_at
                 """,
                 (
@@ -113,6 +151,7 @@ class JobStore:
                     str(project_dir) if project_dir else None,
                     mode,
                     title,
+                    cur_pid,
                     json.dumps(cfg or {}, default=str),
                     json.dumps(spec, default=str) if spec else None,
                     now,
@@ -132,13 +171,14 @@ class JobStore:
         error: str | None = None,
     ) -> None:
         now = time.time()
+        active_pid = os.getpid() if status in ("running", "queued", "cancelling") else None
         with self._lock:
             cur = self._conn.execute("SELECT stage, project_dir, title FROM jobs WHERE job_id=?", (job_id,)).fetchone()
             if not cur:
                 return
             self._conn.execute(
                 """
-                UPDATE jobs SET status=?, stage=?, project_dir=?, title=?, error=?, updated_at=?
+                UPDATE jobs SET status=?, stage=?, project_dir=?, title=?, error=?, pid=?, updated_at=?
                 WHERE job_id=?
                 """,
                 (
@@ -147,6 +187,7 @@ class JobStore:
                     str(project_dir) if project_dir is not None else cur["project_dir"],
                     title if title is not None else cur["title"],
                     error,
+                    active_pid,
                     now,
                     job_id,
                 ),
@@ -230,8 +271,47 @@ class JobStore:
             )
             self._conn.commit()
 
-    def get_job(self, job_id: str) -> dict[str, Any] | None:
+    def reconcile_stale_jobs(self, stale_after_sec: float = STALE_LEGACY_JOB_SEC) -> list[str]:
+        """Detect orphaned/killed running jobs and transition them to 'interrupted' or 'cancelled'."""
+        now = time.time()
+        reconciled: list[str] = []
         with self._lock:
+            rows = self._conn.execute(
+                "SELECT job_id, status, cancelled, pid, error, updated_at FROM jobs "
+                "WHERE status IN ('running', 'queued', 'cancelling')"
+            ).fetchall()
+            for r in rows:
+                pid_val = r["pid"]
+                if pid_val is not None:
+                    worker_dead = not _is_pid_alive(int(pid_val))
+                else:
+                    worker_dead = (now - float(r["updated_at"] or 0.0)) >= float(stale_after_sec)
+                if not worker_dead:
+                    continue
+                is_canc = bool(r["cancelled"])
+                new_status = "cancelled" if is_canc else "interrupted"
+                default_err = (
+                    "Job cancelled"
+                    if is_canc
+                    else (
+                        f"Worker process {pid_val} exited before completion (resumable)"
+                        if pid_val is not None
+                        else "Stale running job marked interrupted (resumable)"
+                    )
+                )
+                self._conn.execute(
+                    "UPDATE jobs SET status=?, pid=NULL, error=COALESCE(error, ?), updated_at=? WHERE job_id=?",
+                    (new_status, default_err, now, r["job_id"]),
+                )
+                reconciled.append(str(r["job_id"]))
+            if reconciled:
+                self._conn.commit()
+        return reconciled
+
+    def get_job(self, job_id: str, *, reconcile: bool = True) -> dict[str, Any] | None:
+        with self._lock:
+            if reconcile:
+                self.reconcile_stale_jobs()
             row = self._conn.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
             if not row:
                 return None
@@ -245,10 +325,12 @@ class JobStore:
             d["clips"] = self.list_clips(job_id)
             return d
 
-    def list_jobs(self, limit: int = 30) -> list[dict[str, Any]]:
+    def list_jobs(self, limit: int = 30, *, reconcile: bool = True) -> list[dict[str, Any]]:
         with self._lock:
+            if reconcile:
+                self.reconcile_stale_jobs()
             rows = self._conn.execute(
-                "SELECT job_id, source, project_dir, status, stage, mode, title, error, cancelled, created_at, updated_at "
+                "SELECT job_id, source, project_dir, status, stage, mode, title, error, cancelled, pid, created_at, updated_at "
                 "FROM jobs ORDER BY updated_at DESC LIMIT ?",
                 (limit,),
             ).fetchall()
