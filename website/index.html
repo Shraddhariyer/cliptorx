@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cliptorx — Raw footage. Refined stories.</title>
+  <meta name="description" content="Turn long-form videos and streams into engaging short clips using your preferred AI agent. Cliptorx handles highlight selection, framing, animated captions and rendering on your computer." />
+  <meta property="og:title" content="Cliptorx — Raw footage. Refined stories." />
+  <meta property="og:description" content="Turn long-form videos and streams into engaging short clips using your preferred AI agent." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://shraddhariyer.github.io/cliptorx/" />
+  <meta property="og:image" content="https://shraddhariyer.github.io/cliptorx/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="notice-banner">
+    Local video processing &mdash; <strong>no video uploads happen here</strong>. Cliptorx is free (AGPL-3.0); your external AI agent may consume its own subscription allowance or API credits.
+  </div>
+
+  <header class="topbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="Cliptorx Home">
+        <img src="./assets/icon.svg" alt="Cliptorx logo" width="30" height="30" />
+        <span>Cliptor<span class="brand-x">x</span></span>
+      </a>
+      <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="navLinks">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="3" y1="7" x2="21" y2="7"/>
+          <line x1="3" y1="12" x2="21" y2="12"/>
+          <line x1="3" y1="17" x2="21" y2="17"/>
+        </svg>
+      </button>
+      <nav class="nav-links" id="navLinks" aria-label="Primary navigation">
+        <a href="#transform">How it works</a>
+        <a href="#under-the-hood">Under the Hood</a>
+        <a href="#playground">Layouts</a>
+        <a href="#results">Verified Runs</a>
+        <a href="https://github.com/Shraddhariyer/cliptorx#readme" target="_blank" rel="noopener">Docs</a>
+        <a href="https://github.com/Shraddhariyer/cliptorx" target="_blank" rel="noopener">GitHub</a>
+        <a href="#download" class="btn primary" style="padding:7px 14px;font-size:0.84rem;">Download</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero container">
+      <div class="hero-top">
+        <div class="hero-tagline">Cliptorx &bull; AI-Agent Video Clipping</div>
+        <h1>Raw footage. <span>Refined stories.</span></h1>
+        <p class="hero-sub">
+          Turn long-form videos and streams into engaging short clips using your preferred AI agent. Cliptorx handles highlight selection, framing, animated captions and rendering on your computer.
+        </p>
+        <div class="hero-actions">
+          <a href="./cliptorx.zip" class="btn primary">Download ZIP</a>
+        </div>
+        <div class="hero-meta">
+          AGPL-3.0 License &bull; Verify with <a href="./SHA256SUMS.txt" style="color:var(--accent);text-decoration:none;"><code>SHA256SUMS.txt</code></a> &bull; <a href="https://github.com/Shraddhariyer/cliptorx" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none;">GitHub</a>
+        </div>
+      </div>
+
+      <!-- Cinematic Sliding Showcase -->
+      <div class="showcase-wrap" aria-label="Illustrative 9:16 category showcase">
+        <div class="showcase-bar">
+          <span>ILLUSTRATIVE CATEGORY PREVIEWS (9:16) &bull; Hover or focus to pause</span>
+          <div class="slider-controls">
+            <button class="slider-btn" id="reelPrev" type="button" aria-label="Previous clips">&larr;</button>
+            <button class="slider-btn" id="reelNext" type="button" aria-label="Next clips">&rarr;</button>
+          </div>
+        </div>
+
+        <div class="reel-viewport" id="reelViewport" tabindex="0">
+          <div class="reel-track">
+            <article class="reel-card"><img src="./assets/samples/podcast.jpg" alt="Podcast studio vertical preview" /><div class="reel-overlay"><span class="reel-cat">Podcast</span><div class="reel-cap">THE <span>EXACT</span> MOMENT</div></div></article>
+            <article class="reel-card"><img src="./assets/samples/interview.jpg" alt="Documentary interview vertical preview" /><div class="reel-overlay"><span class="reel-cat">Interview</span><div class="reel-cap">FULL <span>Q&amp;A</span> CONTEXT</div></div></article>
+            <article class="reel-card"><img src="./assets/samples/travel.jpg" alt="Travel vlog vertical preview" /><div class="reel-overlay"><span class="reel-cat">Travel &amp; Vlog</span><div class="reel-cap">GOLDEN HOUR <span>REEL</span></div></div></article>
+            <article class="reel-card"><img src="./assets/samples/fitness.jpg" alt="Fitness training vertical preview" /><div class="reel-overlay"><span class="reel-cat">Fitness</span><div class="reel-cap"><span>FULL-BODY</span> FRAMING</div></div></article>
+            <article class="reel-card"><img src="./assets/samples/cooking.jpg" alt="Culinary plating vertical preview" /><div class="reel-overlay"><span class="reel-cat">Cooking</span><div class="reel-cap">HANDS &amp; <span>CRAFT</span></div></div></article>
+            <article class="reel-card"><img src="./assets/samples/education.jpg" alt="Education studio vertical preview" /><div class="reel-overlay"><span class="reel-cat">Education</span><div class="reel-cap">CLEAR <span>EXPLANATION</span></div></div></article>
+            <article class="reel-card"><img src="./assets/samples/product.jpg" alt="Product review vertical preview" /><div class="reel-overlay"><span class="reel-cat">Product Review</span><div class="reel-cap">MACRO <span>DETAIL</span></div></div></article>
+            <article class="reel-card"><img src="./assets/samples/business.jpg" alt="Business keynote vertical preview" /><div class="reel-overlay"><span class="reel-cat">Business</span><div class="reel-cap">KEY <span>TAKEAWAY</span></div></div></article>
+            <article class="reel-card"><img src="./assets/samples/storytelling.jpg" alt="Filmmaker storytelling vertical preview" /><div class="reel-overlay"><span class="reel-cat">Storytelling</span><div class="reel-cap">CINEMATIC <span>PACING</span></div></div></article>
+            <!-- Seamless loop duplicate set -->
+            <article class="reel-card" aria-hidden="true"><img src="./assets/samples/podcast.jpg" alt="" /><div class="reel-overlay"><span class="reel-cat">Podcast</span><div class="reel-cap">THE <span>EXACT</span> MOMENT</div></div></article>
+            <article class="reel-card" aria-hidden="true"><img src="./assets/samples/interview.jpg" alt="" /><div class="reel-overlay"><span class="reel-cat">Interview</span><div class="reel-cap">FULL <span>Q&amp;A</span> CONTEXT</div></div></article>
+            <article class="reel-card" aria-hidden="true"><img src="./assets/samples/travel.jpg" alt="" /><div class="reel-overlay"><span class="reel-cat">Travel &amp; Vlog</span><div class="reel-cap">GOLDEN HOUR <span>REEL</span></div></div></article>
+            <article class="reel-card" aria-hidden="true"><img src="./assets/samples/fitness.jpg" alt="" /><div class="reel-overlay"><span class="reel-cat">Fitness</span><div class="reel-cap"><span>FULL-BODY</span> FRAMING</div></div></article>
+            <article class="reel-card" aria-hidden="true"><img src="./assets/samples/cooking.jpg" alt="" /><div class="reel-overlay"><span class="reel-cat">Cooking</span><div class="reel-cap">HANDS &amp; <span>CRAFT</span></div></div></article>
+          </div>
+        </div>
+
+        <div class="waveform-strip" aria-hidden="true">
+          <div class="waveform-head">
+            <span>AUDIO WAVEFORM &amp; HIGHLIGHT SEGMENTS</span>
+            <span style="color:var(--accent);">3 HIGHLIGHTS DETECTED</span>
+          </div>
+          <div class="waveform-bars">
+            <div class="w-bar" style="height:26%"></div><div class="w-bar" style="height:40%"></div>
+            <div class="w-bar hl" style="height:82%"></div><div class="w-bar hl" style="height:96%"></div><div class="w-bar hl" style="height:74%"></div>
+            <div class="w-bar" style="height:30%"></div><div class="w-bar" style="height:22%"></div><div class="w-bar" style="height:34%"></div>
+            <div class="w-bar hl" style="height:88%"></div><div class="w-bar hl" style="height:94%"></div><div class="w-bar hl" style="height:68%"></div>
+            <div class="w-bar" style="height:28%"></div><div class="w-bar" style="height:24%"></div>
+            <div class="w-bar hl" style="height:84%"></div><div class="w-bar hl" style="height:90%"></div><div class="w-bar hl" style="height:72%"></div>
+            <div class="w-bar" style="height:36%"></div><div class="w-bar" style="height:24%"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Stage Interactive Video Transformation -->
+    <section id="transform" class="section section-alt reveal">
+      <div class="container">
+        <div class="eyebrow">How Cliptorx Works</div>
+        <h2>One long stream. Ready-to-post vertical clips.</h2>
+        <p class="section-sub">Audio-first downloading, local Faster-Whisper transcription, AI-assisted highlight selection, automatic 9:16 framing, and animated ASS captions on your computer.</p>
+
+        <div class="stage-tabs" role="tablist" aria-label="Transformation stages">
+          <button class="stage-tab active" type="button" role="tab" aria-selected="true" data-stage="input">01 &mdash; Online Source (Audio First)</button>
+          <button class="stage-tab" type="button" role="tab" aria-selected="false" data-stage="process">02 &mdash; Local Pipeline</button>
+          <button class="stage-tab" type="button" role="tab" aria-selected="false" data-stage="output">03 &mdash; Vertical Clips &amp; POSTING.md</button>
+        </div>
+
+        <div class="stage-panel">
+          <div class="stage-view active" id="stage-input">
+            <div class="input-frame-wrap">
+              <img src="./assets/samples/input-studio-16x9.jpg" alt="16:9 studio stream source preview" />
+              <div style="display:flex;justify-content:space-between;margin-top:10px;font-size:0.82rem;color:var(--muted);">
+                <span>Supported Online Video / Stream Link (<code>yt-dlp</code>)</span>
+                <span>Video fetched only for chosen clip timestamps</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-view" id="stage-process">
+            <div class="pipeline-steps">
+              <div class="pipe-node active"><strong>1. Listen Locally</strong><span>Faster-Whisper scan + volume &amp; chat replay spikes</span></div>
+              <div class="pipe-node active"><strong>2. AI Moment Pick</strong><span>Compatible AI agent selects hooks, titles &amp; hashtags</span></div>
+              <div class="pipe-node active"><strong>3. Face &amp; Framing</strong><span>OpenCV YuNet detects faces for crop, stack, or blur</span></div>
+              <div class="pipe-node active"><strong>4. Captions &amp; Title</strong><span>Whisper <code>small</code> + word-by-word ASS &amp; title card</span></div>
+              <div class="pipe-node active"><strong>5. Render &amp; Deliver</strong><span>FFmpeg -14 LUFS + <code>checks/*.jpg</code> &amp; <code>POSTING.md</code></span></div>
+            </div>
+          </div>
+
+          <div class="stage-view" id="stage-output">
+            <div class="output-trio">
+              <div class="output-item">
+                <img src="./assets/samples/output-clip-1.jpg" alt="Vertical clip with crop layout" />
+                <div class="output-item-meta"><span>Crop &bull; Face Focus</span><span>9:16</span></div>
+              </div>
+              <div class="output-item">
+                <img src="./assets/samples/output-clip-2.jpg" alt="Vertical clip with blur layout" />
+                <div class="output-item-meta"><span>Blur &bull; Full Frame</span><span>9:16</span></div>
+              </div>
+              <div class="output-item">
+                <img src="./assets/samples/output-clip-3.jpg" alt="Vertical clip with stack layout" />
+                <div class="output-item-meta"><span>Stack &bull; Cam + Feed</span><span>9:16</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Under the Hood -->
+    <section id="under-the-hood" class="section reveal">
+      <div class="container">
+        <div class="eyebrow">Under the Hood</div>
+        <h2>Lightweight Python engine built for AI coding agents.</h2>
+        <p class="section-sub">Built on the Stream Clips architecture with <code>yt-dlp</code> audio-first fetching, Faster-Whisper (hardware-aware CUDA or CPU <code>int8</code> fallback), OpenCV YuNet face detection, script-aware ASS captions, and FFmpeg rendering.</p>
+
+        <div class="hood-grid">
+          <div class="arch-box">
+            <svg class="arch-svg" viewBox="0 0 640 250" role="img" aria-label="Cliptorx local pipeline diagram">
+              <rect x="14" y="20" width="150" height="58" rx="6" fill="#111111" stroke="#FF6333" stroke-width="1.5"/>
+              <text x="89" y="45" text-anchor="middle" fill="#F3EFE7" font-size="13" font-weight="700">AI Agent / CLI</text>
+              <text x="89" y="64" text-anchor="middle" fill="#969696" font-size="11">streamclips.py</text>
+
+              <rect x="240" y="20" width="160" height="58" rx="6" fill="#111111" stroke="rgba(243,239,231,0.3)" stroke-width="1.5"/>
+              <text x="320" y="45" text-anchor="middle" fill="#F3EFE7" font-size="13" font-weight="700">Discover &amp; Audio</text>
+              <text x="320" y="64" text-anchor="middle" fill="#969696" font-size="11">yt-dlp + chat replay</text>
+
+              <rect x="470" y="20" width="156" height="58" rx="6" fill="#111111" stroke="rgba(243,239,231,0.3)" stroke-width="1.5"/>
+              <text x="548" y="45" text-anchor="middle" fill="#F3EFE7" font-size="13" font-weight="700">Block Cache</text>
+              <text x="548" y="64" text-anchor="middle" fill="#969696" font-size="11">~/StreamClips/.cache</text>
+
+              <rect x="14" y="150" width="185" height="72" rx="6" fill="#111111" stroke="rgba(243,239,231,0.3)" stroke-width="1.5"/>
+              <text x="106" y="178" text-anchor="middle" fill="#F3EFE7" font-size="13" font-weight="700">Faster-Whisper + CV</text>
+              <text x="106" y="198" text-anchor="middle" fill="#969696" font-size="11">CUDA/CPU + YuNet</text>
+
+              <rect x="230" y="150" width="180" height="72" rx="6" fill="#111111" stroke="rgba(243,239,231,0.3)" stroke-width="1.5"/>
+              <text x="320" y="178" text-anchor="middle" fill="#F3EFE7" font-size="13" font-weight="700">FFmpeg + ASS</text>
+              <text x="320" y="198" text-anchor="middle" fill="#969696" font-size="11">Crop/Stack/Blur, -14 LUFS</text>
+
+              <rect x="440" y="150" width="186" height="72" rx="6" fill="#111111" stroke="#FF6333" stroke-width="1.5"/>
+              <text x="533" y="178" text-anchor="middle" fill="#F3EFE7" font-size="13" font-weight="700">Creator Output</text>
+              <text x="533" y="198" text-anchor="middle" fill="#969696" font-size="11">MP4, POSTING.md, checks/</text>
+
+              <line x1="164" y1="49" x2="240" y2="49" stroke="#FF6333" stroke-width="2" class="arch-flow"/>
+              <line x1="400" y1="49" x2="470" y2="49" stroke="#FF6333" stroke-width="2" class="arch-flow"/>
+              <line x1="320" y1="78" x2="106" y2="150" stroke="#969696" stroke-width="1.5" class="arch-flow"/>
+              <line x1="199" y1="186" x2="230" y2="186" stroke="#FF6333" stroke-width="2" class="arch-flow"/>
+              <line x1="410" y1="186" x2="440" y2="186" stroke="#FF6333" stroke-width="2" class="arch-flow"/>
+            </svg>
+            <div class="tech-tags">
+              <span class="tech-tag">Python</span>
+              <span class="tech-tag">FFmpeg</span>
+              <span class="tech-tag">Faster-Whisper</span>
+              <span class="tech-tag">OpenCV / YuNet</span>
+              <span class="tech-tag">yt-dlp</span>
+              <span class="tech-tag">ASS Subtitles</span>
+              <span class="tech-tag">CPU &amp; CUDA Fallback</span>
+            </div>
+          </div>
+
+          <div class="terminal-card">
+            <div class="terminal-bar">
+              <span>CLI Workflow Example</span>
+              <button class="copy-btn" type="button" data-copy='python scripts/streamclips.py clip "https://www.youtube.com/watch?v=..." --topic "podcast" --clips 3'>Copy Command</button>
+            </div>
+            <pre><code>$ python scripts/streamclips.py clip "https://www.youtube.com/watch?v=..." \
+  --topic "podcast" --clips 3
+
+[00:05] &gt; downloading the audio track...
+[00:40] &gt; listening to 3 min of audio (Whisper tiny)...
+[01:10] + picked 3 candidate moments
+[02:16] + saved 01_highlight.mp4 (crop, Whisper small captions, -14 LUFS)
+[02:17] + wrote POSTING.md, clips.json &amp; checks/*.jpg</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Supported 9:16 Layouts -->
+    <section id="playground" class="section section-alt reveal">
+      <div class="container">
+        <div class="eyebrow">9:16 Layouts &amp; Captions</div>
+        <h2>Automatic framing with word-by-word captions.</h2>
+        <p class="section-sub">Cliptorx automatically picks between <code>crop</code>, <code>stack</code>, and <code>blur</code> 9:16 layouts, adds a title bar, and burns in animated ASS captions.</p>
+
+        <div class="playground">
+          <div>
+            <div class="pg-group">
+              <div class="pg-label">Framing Layout</div>
+              <div class="pg-btns">
+                <button class="pg-btn active" type="button" data-pg-frame="crop">Crop</button>
+                <button class="pg-btn" type="button" data-pg-frame="stack">Stack</button>
+                <button class="pg-btn" type="button" data-pg-frame="blur">Blur</button>
+              </div>
+            </div>
+            <p style="font-size:0.88rem;color:var(--muted);line-height:1.6;">
+              <strong>Animated ASS Captions:</strong> Highlight the active spoken word in gold using script-appropriate fonts (<code>Arial Black</code> for Latin/Hinglish, <code>Nirmala UI</code> for Hindi/Tamil/Telugu on Windows, <code>Malgun Gothic</code> for Korean).
+            </p>
+          </div>
+
+          <div>
+            <div class="pg-phone ratio-9-16" id="pgPhone">
+              <div class="pg-frame-area" id="pgFrameArea"><strong style="color:var(--text)">Speaker Crop (9:16)</strong><span>Follows detected face</span></div>
+              <div class="pg-cap style-hormozi" id="pgCap">CLEAR <span class="hl">WORDS</span> STAND OUT</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Verified Runs & Compatibility -->
+    <section id="results" class="section reveal">
+      <div class="container">
+        <div class="eyebrow">Verified Capabilities</div>
+        <h2>Tested end-to-end on Windows across 4 video categories.</h2>
+        <p class="section-sub">Every run below executed the full <code>scripts/streamclips.py clip</code> workflow locally on Windows 11 (CPU <code>int8</code>) with Faster-Whisper and FFmpeg.</p>
+
+        <div class="table-wrap" style="margin-bottom:20px;">
+          <table>
+            <thead>
+              <tr><th>Category</th><th>Layout</th><th>Captions</th><th>Deliverables</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>English Podcast</td><td><code>crop</code></td><td>Whisper <code>small</code> (<code>en</code>)</td><td>9:16 MP4, title card, <code>POSTING.md</code>, <code>clips.json</code>, <code>checks/*.jpg</code></td></tr>
+              <tr><td>Hinglish Livestream</td><td><code>crop</code></td><td>Whisper <code>small</code> (<code>--language hinglish</code>)</td><td>9:16 MP4, Romanized Hinglish + English vocabulary preserved</td></tr>
+              <tr><td>Gaming Esports</td><td><code>stack</code></td><td>Facecam top + gameplay HUD below</td><td>9:16 MP4, title card on seam, <code>POSTING.md</code>, contact sheet</td></tr>
+              <tr><td>Educational Lecture</td><td><code>stack</code></td><td>Whisper <code>small</code> (Devanagari ASS)</td><td>9:16 MP4, presenter + slide stack, <code>POSTING.md</code>, contact sheet</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Environment / Agent</th><th>Status</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Windows 11 (Python 3.12+)</td><td class="tag-verified">Tested</td><td><code>scripts/setup_env.py</code>, <code>scripts/streamclips.py</code>, <code>--brain agent</code>, live YouTube URLs.</td></tr>
+              <tr><td>macOS &amp; Linux</td><td>Untested here</td><td>Upstream Stream Clips setup scripts included; not end-to-end verified in this release.</td></tr>
+              <tr><td>AI Agents (<code>claude</code>, <code>codex</code>, <code>gemini</code>, <code>opencode</code>, <code>--brain agent</code>)</td><td>Supported</td><td>Moment selection runs via your agent and may consume your subscription allowance or API credits.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download & Limitations -->
+    <section id="download" class="section section-alt">
+      <div class="container">
+        <div class="grid-2" style="margin-bottom:24px;">
+          <article class="card">
+            <h3>Install &amp; Download</h3>
+            <p style="margin-bottom:12px;">1. Download Cliptorx (<code>cliptorx.zip</code>). &bull; 2. Install it using a compatible AI agent (<code>scripts/setup_env.py</code>). &bull; 3. Provide a supported online video link and describe what you want. &bull; 4. Receive generated clips, captions, contact sheets &amp; <code>POSTING.md</code>.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+              <a href="./cliptorx.zip" class="btn primary">Download ZIP</a>
+            </div>
+            <p style="font-size:0.78rem;">Verify downloads against <a href="./SHA256SUMS.txt" style="color:var(--accent);text-decoration:none;"><code>SHA256SUMS.txt</code></a></p>
+          </article>
+
+          <article class="card">
+            <h3>Honest Limitations</h3>
+            <p><strong>1)</strong> External AI agents may consume your own subscription allowance or API credits. <strong>2)</strong> Transcription accuracy varies with audio noise and regional languages (use <code>--language hinglish</code> for mixed Hindi/English or <code>--language hi</code> for Devanagari). <strong>3)</strong> Direct local <code>.mp4</code> paths are not supported; provide a <code>yt-dlp</code>-supported online URL. <strong>4)</strong> CPU rendering takes ~2&ndash;4 min per clip without a compatible GPU encoder.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span><strong>Cliptorx</strong> &bull; Raw footage. Refined stories. &bull; AGPL-3.0 License &bull; Created and developed by Shraddha Iyer. Copyright &copy; 2026 Shraddha Iyer. Built upon Stream Clips.</span>
+      <div>
+        <a href="https://github.com/Shraddhariyer/cliptorx" target="_blank" rel="noopener">GitHub</a> &bull;
+        <a href="https://github.com/Shraddhariyer/cliptorx#readme" target="_blank" rel="noopener">Docs</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>

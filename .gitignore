@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Output, media & local state
+/StreamClips/
+/local_test_media/
+/Cliptorx/
+/MyClip/
+/workspace/
+/output/
+/.cliptorx/
+/.myclip/
+/profiles/
+/brand-kits/
+settings.json
+active_profile.txt
+.migrated-from-myclip.json
+*.mp4
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.ass
+*.srt
+*.vtt
+*.onnx
+
+# Keep example & fixture files
+!watchlist.example.txt
+!tests/fixtures/*.wav
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+/dist/
+local_acceptance_evidence/
+local_test_media/
+/review/
+/private-archives/
+stream-clips-original.zip
